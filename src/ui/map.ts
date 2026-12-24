@@ -28,6 +28,81 @@ export interface MapLive {
   chipCount: number;
   chipTotal: number;
   police: readonly { x: number; z: number }[];
+  /** Challenge starts. */
+  markers: readonly MapMarker[];
+  /** Where she asked to be shown the way to, if anywhere. */
+  waypoint: { x: number; z: number } | null;
+}
+
+export type MarkerKind = 'race' | 'smash' | 'getaway';
+
+export interface MapMarker {
+  x: number;
+  z: number;
+  kind: MarkerKind;
+  /** Best medal so far: 0 none, 1 bronze, 2 silver, 3 gold. */
+  medal: number;
+}
+
+export const MEDAL_COLOURS = ['#f6e7c8', '#cd7f45', '#cfd6de', '#ffcf3a'];
+
+/** A challenge icon: a chequered flag tile, a starburst or a beacon, ringed in its medal colour. */
+export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: number, y: number, r: number, medal: number): void {
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fillStyle = '#1c2b45';
+  c.fill();
+  c.lineWidth = Math.max(1.5, r * 0.22);
+  c.strokeStyle = MEDAL_COLOURS[medal] ?? MEDAL_COLOURS[0]!;
+  c.stroke();
+  const s = r * 0.55;
+  if (kind === 'race') {
+    for (let i = 0; i < 2; i++)
+      for (let j = 0; j < 2; j++) {
+        c.fillStyle = (i + j) % 2 ? '#1c2b45' : '#f6e7c8';
+        c.fillRect(-s + i * s, -s + j * s, s, s);
+      }
+    c.strokeStyle = '#f6e7c8';
+    c.lineWidth = Math.max(1, r * 0.08);
+    c.strokeRect(-s, -s, s * 2, s * 2);
+  } else if (kind === 'smash') {
+    c.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const rr = i % 2 ? s * 0.45 : s * 1.05;
+      c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    c.closePath();
+    c.fillStyle = '#f2932e';
+    c.fill();
+  } else {
+    c.beginPath();
+    c.arc(0, 0, s, Math.PI / 2, (Math.PI * 3) / 2);
+    c.fillStyle = '#3d7bff';
+    c.fill();
+    c.beginPath();
+    c.arc(0, 0, s, -Math.PI / 2, Math.PI / 2);
+    c.fillStyle = '#ff3b3b';
+    c.fill();
+  }
+  c.restore();
+}
+
+/** Her arrow, pointing up at rotation 0. */
+export function drawHeroArrow(c: CanvasRenderingContext2D, s: number, lineWidth: number): void {
+  c.beginPath();
+  c.moveTo(0, -s * 1.3);
+  c.lineTo(s * 0.9, s);
+  c.lineTo(0, s * 0.45);
+  c.lineTo(-s * 0.9, s);
+  c.closePath();
+  c.fillStyle = '#f2932e';
+  c.fill();
+  c.lineWidth = lineWidth;
+  c.strokeStyle = INK;
+  c.stroke();
 }
 
 const SEA = '#3d8f96';
@@ -138,24 +213,27 @@ export class CityMap {
       c.lineWidth = 1.5 * dpr;
       c.stroke();
     }
+    // challenges
+    for (const m of live.markers) {
+      const [x, y] = this.px(m.x, m.z);
+      drawMarker(c, m.kind, x, y, 9 * dpr, m.medal);
+    }
+    // the way she asked for
+    if (live.waypoint) {
+      const [x, y] = this.px(live.waypoint.x, live.waypoint.z);
+      c.beginPath();
+      c.arc(x, y, 14 * dpr, 0, Math.PI * 2);
+      c.lineWidth = 3 * dpr;
+      c.strokeStyle = '#ffcf3a';
+      c.stroke();
+    }
     // her
     const [hx, hy] = this.px(live.hero.x, live.hero.z);
     c.save();
     c.translate(hx, hy);
     // facing 0 looks along +z, which is down the map
     c.rotate(-live.hero.facing + Math.PI);
-    const s = 9 * dpr;
-    c.beginPath();
-    c.moveTo(0, -s * 1.3);
-    c.lineTo(s * 0.9, s);
-    c.lineTo(0, s * 0.45);
-    c.lineTo(-s * 0.9, s);
-    c.closePath();
-    c.fillStyle = '#f2932e';
-    c.fill();
-    c.lineWidth = 2.5 * dpr;
-    c.strokeStyle = INK;
-    c.stroke();
+    drawHeroArrow(c, 9 * dpr, 2.5 * dpr);
     c.restore();
     c.beginPath();
     c.arc(hx, hy, 22 * dpr, 0, Math.PI * 2);
@@ -166,111 +244,151 @@ export class CityMap {
     this.legend.innerHTML =
       `<b>GULLHAVEN</b><span class="me">You</span><span class="chip">Golden chips ${live.chipCount}/${live.chipTotal}</span>` +
       (live.police.length ? '<span class="cop">Police</span>' : '') +
-      '<span class="ramp">Ramps</span><span class="keys-only"><kbd>M</kbd> or <kbd>Esc</kbd> close</span><span class="touch-only">Tap anywhere to close</span>';
+      '<span class="ramp">Ramps</span>' +
+      (live.markers.length ? '<span class="challenge">Challenges</span>' : '') +
+      '<span class="keys-only"><kbd>M</kbd> or <kbd>Esc</kbd> close</span><span class="touch-only">Tap anywhere to close</span>';
   }
 
   private drawBase(w: number, h: number, dpr: number): HTMLCanvasElement {
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const c = cv.getContext('2d')!;
-    const d = this.data;
-    const b = d.bounds;
-    const sea = d.seaLevel ?? -1e9;
+    return paintTown(this.data, w, h, { scale: this.scale, ox: this.ox, oy: this.oy, dpr, k: this.k, labels: true, backdrop: true });
+  }
+}
+
+const TERRAIN_STEP = 4;
+const terrainCache = new WeakMap<MapData, HTMLCanvasElement>();
+
+/** Land and sea as one pixel per 4 m cell, made once and shared by the map and the minimap. */
+function terrainImage(d: MapData): HTMLCanvasElement {
+  const cached = terrainCache.get(d);
+  if (cached) return cached;
+  const b = d.bounds;
+  const sea = d.seaLevel ?? -1e9;
+  const step = TERRAIN_STEP;
+  const cols = Math.ceil((b.maxX - b.minX) / step);
+  const rows = Math.ceil((b.maxZ - b.minZ) / step);
+  const small = document.createElement('canvas');
+  small.width = cols;
+  small.height = rows;
+  const sc = small.getContext('2d')!;
+  const img = sc.createImageData(cols, rows);
+  const pix = img.data;
+  const rgb = (hex: string, light: number, i: number) => {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * (1 + light))));
+    pix[i] = f((n >> 16) & 255);
+    pix[i + 1] = f((n >> 8) & 255);
+    pix[i + 2] = f(n & 255);
+    pix[i + 3] = 255;
+  };
+  for (let r = 0; r < rows; r++) {
+    const z = b.minZ + r * step;
+    for (let k = 0; k < cols; k++) {
+      const x = b.minX + k * step;
+      const i = (r * cols + k) * 4;
+      const y = d.heightAt(x + step / 2, z + step / 2);
+      if (y < sea) {
+        rgb(y < sea - 6 ? SEA_DEEP : SEA, 0, i);
+        continue;
+      }
+      const gx = d.heightAt(x + step, z + step / 2) - d.heightAt(x, z + step / 2);
+      const gz = d.heightAt(x + step / 2, z + step) - d.heightAt(x + step / 2, z);
+      const light = Math.max(-0.18, Math.min(0.12, (gx + gz) * 0.05));
+      const steep = Math.hypot(gx, gz) > 2.6;
+      rgb(steep ? ROCK : y < sea + 2.2 ? SAND : GRASS, light, i);
+    }
+  }
+  sc.putImageData(img, 0, 0);
+  terrainCache.set(d, small);
+  return small;
+}
+
+/** How to lay the town onto a canvas: pixels per metre and where the bounds' corner lands. */
+export interface TownView {
+  scale: number;
+  ox: number;
+  oy: number;
+  dpr: number;
+  /** Label scale (small screens). */
+  k: number;
+  /** Street names and place labels (the minimap leaves them out). */
+  labels: boolean;
+  /** Fill the whole canvas with the dark backdrop first. */
+  backdrop: boolean;
+}
+
+/** The town drawn once: terrain, buildings, roads, ramps and, optionally, labels. */
+export function paintTown(d: MapData, w: number, h: number, v: TownView): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext('2d')!;
+  const b = d.bounds;
+  const dpr = v.dpr;
+  const px = (x: number, z: number): [number, number] => [v.ox + (x - b.minX) * v.scale, v.oy + (z - b.minZ) * v.scale];
+  if (v.backdrop) {
     c.fillStyle = 'rgba(16, 24, 40, 0.92)';
     c.fillRect(0, 0, w, h);
+  }
 
-    // land and sea, shaded by slope (light from the north west): one pixel
-    // per 4 m cell, then scaled up smoothly, so hills shade without banding
-    const step = 4;
-    const cols = Math.ceil((b.maxX - b.minX) / step);
-    const rows = Math.ceil((b.maxZ - b.minZ) / step);
-    const small = document.createElement('canvas');
-    small.width = cols;
-    small.height = rows;
-    const sc = small.getContext('2d')!;
-    const img = sc.createImageData(cols, rows);
-    const pix = img.data;
-    const rgb = (hex: string, light: number, i: number) => {
-      const n = parseInt(hex.slice(1), 16);
-      const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * (1 + light))));
-      pix[i] = f((n >> 16) & 255);
-      pix[i + 1] = f((n >> 8) & 255);
-      pix[i + 2] = f(n & 255);
-      pix[i + 3] = 255;
-    };
-    for (let r = 0; r < rows; r++) {
-      const z = b.minZ + r * step;
-      for (let k = 0; k < cols; k++) {
-        const x = b.minX + k * step;
-        const i = (r * cols + k) * 4;
-        const y = d.heightAt(x + step / 2, z + step / 2);
-        if (y < sea) {
-          rgb(y < sea - 6 ? SEA_DEEP : SEA, 0, i);
-          continue;
-        }
-        const gx = d.heightAt(x + step, z + step / 2) - d.heightAt(x, z + step / 2);
-        const gz = d.heightAt(x + step / 2, z + step) - d.heightAt(x + step / 2, z);
-        const light = Math.max(-0.18, Math.min(0.12, (gx + gz) * 0.05));
-        const steep = Math.hypot(gx, gz) > 2.6;
-        rgb(steep ? ROCK : y < sea + 2.2 ? SAND : GRASS, light, i);
-      }
-    }
-    sc.putImageData(img, 0, 0);
-    c.imageSmoothingEnabled = true;
-    c.imageSmoothingQuality = 'high';
-    const [x0, y0] = this.px(b.minX, b.minZ);
-    c.drawImage(small, x0, y0, cols * step * this.scale, rows * step * this.scale);
+  // land and sea, shaded by slope (light from the north west): one pixel
+  // per 4 m cell, scaled up smoothly, so hills shade without banding
+  const small = terrainImage(d);
+  const step = TERRAIN_STEP;
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  const [x0, y0] = px(b.minX, b.minZ);
+  c.drawImage(small, x0, y0, small.width * step * v.scale, small.height * step * v.scale);
 
-    // buildings
-    c.fillStyle = BUILDING;
-    c.strokeStyle = 'rgba(28, 43, 69, 0.55)';
-    c.lineWidth = 1 * dpr;
-    for (const l of d.lots) {
-      const [px, py] = this.px(l.x, l.z);
-      c.save();
-      c.translate(px, py);
-      c.rotate(-l.yaw);
-      c.fillRect((-l.w / 2) * this.scale, (-l.d / 2) * this.scale, l.w * this.scale, l.d * this.scale);
-      c.strokeRect((-l.w / 2) * this.scale, (-l.d / 2) * this.scale, l.w * this.scale, l.d * this.scale);
-      c.restore();
-    }
+  // buildings
+  c.fillStyle = BUILDING;
+  c.strokeStyle = 'rgba(28, 43, 69, 0.55)';
+  c.lineWidth = 1 * dpr;
+  for (const l of d.lots) {
+    const [lx, ly] = px(l.x, l.z);
+    c.save();
+    c.translate(lx, ly);
+    c.rotate(-l.yaw);
+    c.fillRect((-l.w / 2) * v.scale, (-l.d / 2) * v.scale, l.w * v.scale, l.d * v.scale);
+    c.strokeRect((-l.w / 2) * v.scale, (-l.d / 2) * v.scale, l.w * v.scale, l.d * v.scale);
+    c.restore();
+  }
 
-    // roads: casing, then fill
-    const path = (r: MapRoad) => {
-      c.beginPath();
-      r.pts.forEach((p, i) => {
-        const [x, y] = this.px(p.x, p.z);
-        if (i === 0) c.moveTo(x, y);
-        else c.lineTo(x, y);
-      });
-      if (r.closed) c.closePath();
-    };
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    for (const r of d.roads) {
-      path(r);
-      c.strokeStyle = CASING;
-      c.lineWidth = Math.max(2 * dpr, r.half * 2 * this.scale + 2.5 * dpr);
-      c.stroke();
-    }
-    for (const r of d.roads) {
-      path(r);
-      c.strokeStyle = r.kind === 'pier' ? PIER : r.kind === 'main' ? '#ffe9b8' : ROAD;
-      c.lineWidth = Math.max(1.2 * dpr, r.half * 2 * this.scale);
-      c.stroke();
-    }
+  // roads: casing, then fill
+  const path = (r: MapRoad) => {
+    c.beginPath();
+    r.pts.forEach((p, i) => {
+      const [x, y] = px(p.x, p.z);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+    if (r.closed) c.closePath();
+  };
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (const r of d.roads) {
+    path(r);
+    c.strokeStyle = CASING;
+    c.lineWidth = Math.max(2 * dpr, r.half * 2 * v.scale + 2.5 * dpr);
+    c.stroke();
+  }
+  for (const r of d.roads) {
+    path(r);
+    c.strokeStyle = r.kind === 'pier' ? PIER : r.kind === 'main' ? '#ffe9b8' : ROAD;
+    c.lineWidth = Math.max(1.2 * dpr, r.half * 2 * v.scale);
+    c.stroke();
+  }
 
-    // street names along the longer roads
-    c.font = `600 ${Math.round(10.5 * dpr * Math.max(0.8, this.k))}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
+  // street names along the longer roads
+  if (v.labels) {
+    c.font = `600 ${Math.round(10.5 * dpr * Math.max(0.8, v.k))}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     for (const r of d.roads) {
       if (r.pts.length < 30 || r.kind === 'plaza' || r.kind === 'yard') continue;
       const mid = r.pts[Math.floor(r.pts.length / 2)]!;
       const nxt = r.pts[Math.min(r.pts.length - 1, Math.floor(r.pts.length / 2) + 3)]!;
-      const [x, y] = this.px(mid.x, mid.z);
-      const [x2, y2] = this.px(nxt.x, nxt.z);
+      const [x, y] = px(mid.x, mid.z);
+      const [x2, y2] = px(nxt.x, nxt.z);
       let a = Math.atan2(y2 - y, x2 - x);
       if (a > Math.PI / 2) a -= Math.PI;
       if (a < -Math.PI / 2) a += Math.PI;
@@ -284,39 +402,38 @@ export class CityMap {
       c.fillText(r.name, 0, 0);
       c.restore();
     }
-
-    // ramps
-    for (const r of d.ramps) {
-      const [x, y] = this.px(r.x, r.z);
-      c.save();
-      c.translate(x, y);
-      c.rotate(-r.yaw + Math.PI);
-      const s = 6 * dpr;
-      c.beginPath();
-      c.moveTo(0, -s);
-      c.lineTo(s * 0.8, s * 0.7);
-      c.lineTo(-s * 0.8, s * 0.7);
-      c.closePath();
-      c.fillStyle = '#d8412f';
-      c.fill();
-      c.strokeStyle = '#fff';
-      c.lineWidth = 1.2 * dpr;
-      c.stroke();
-      c.restore();
-    }
-
-    // places
-    for (const p of d.places) {
-      const [x, y] = this.px(p.x, p.z);
-      c.font = p.big ? `${Math.round(22 * dpr * this.k)}px 'Anton', 'Impact', sans-serif` : `600 ${Math.round(12 * dpr * Math.max(0.8, this.k))}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
-      const text = p.big ? p.name.toUpperCase() : p.name;
-      c.lineWidth = (p.big ? 5 : 3.5) * dpr * this.k;
-      c.strokeStyle = 'rgba(28, 43, 69, 0.85)';
-      c.strokeText(text, x, y);
-      c.fillStyle = p.big ? '#f6e7c8' : '#ffe9b8';
-      c.fillText(text, x, y);
-    }
-    return cv;
   }
-}
 
+  // ramps
+  for (const r of d.ramps) {
+    const [x, y] = px(r.x, r.z);
+    c.save();
+    c.translate(x, y);
+    c.rotate(-r.yaw + Math.PI);
+    const s = 6 * dpr;
+    c.beginPath();
+    c.moveTo(0, -s);
+    c.lineTo(s * 0.8, s * 0.7);
+    c.lineTo(-s * 0.8, s * 0.7);
+    c.closePath();
+    c.fillStyle = '#d8412f';
+    c.fill();
+    c.strokeStyle = '#fff';
+    c.lineWidth = 1.2 * dpr;
+    c.stroke();
+    c.restore();
+  }
+
+  // places
+  for (const p of v.labels ? d.places : []) {
+    const [x, y] = px(p.x, p.z);
+    c.font = p.big ? `${Math.round(22 * dpr * v.k)}px 'Anton', 'Impact', sans-serif` : `600 ${Math.round(12 * dpr * Math.max(0.8, v.k))}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
+    const text = p.big ? p.name.toUpperCase() : p.name;
+    c.lineWidth = (p.big ? 5 : 3.5) * dpr * v.k;
+    c.strokeStyle = 'rgba(28, 43, 69, 0.85)';
+    c.strokeText(text, x, y);
+    c.fillStyle = p.big ? '#f6e7c8' : '#ffe9b8';
+    c.fillText(text, x, y);
+  }
+  return cv;
+}

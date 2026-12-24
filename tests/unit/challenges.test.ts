@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { formatResult, formatTime, isBetter, medalFor, rewardFor, smashPoints } from '../../src/challenges/rules';
+import { defaultSave, exportCode, importCode, sanitize } from '../../src/core/save';
+import { statGroups } from '../../src/core/stats';
+
+describe('challenge rules', () => {
+  it('awards medals by time for races and by points for smash sprees', () => {
+    const times = [30, 24, 20] as const; // bronze, silver, gold
+    expect(medalFor('race', 19.9, times)).toBe(3);
+    expect(medalFor('race', 20, times)).toBe(3);
+    expect(medalFor('race', 22, times)).toBe(2);
+    expect(medalFor('race', 29, times)).toBe(1);
+    expect(medalFor('race', 31, times)).toBe(0);
+    expect(medalFor('getaway', 25, times)).toBe(1);
+    const points = [10, 20, 30] as const;
+    expect(medalFor('smash', 9, points)).toBe(0);
+    expect(medalFor('smash', 10, points)).toBe(1);
+    expect(medalFor('smash', 29, points)).toBe(2);
+    expect(medalFor('smash', 45, points)).toBe(3);
+    expect(medalFor('race', Number.NaN, times)).toBe(0);
+  });
+
+  it('knows which way is better', () => {
+    expect(isBetter('race', 20, undefined)).toBe(true);
+    expect(isBetter('race', 20, 21)).toBe(true);
+    expect(isBetter('race', 22, 21)).toBe(false);
+    expect(isBetter('smash', 22, 21)).toBe(true);
+    expect(isBetter('smash', 21, 21)).toBe(false);
+  });
+
+  it('pays each medal once, topping up on an upgrade', () => {
+    const r = [100, 250, 500] as const;
+    expect(rewardFor(0, 0, r)).toBe(0);
+    expect(rewardFor(0, 1, r)).toBe(100);
+    expect(rewardFor(1, 3, r)).toBe(400);
+    expect(rewardFor(3, 3, r)).toBe(0);
+    expect(rewardFor(3, 1, r)).toBe(0);
+  });
+
+  it('scores smashes and words results', () => {
+    expect(smashPoints('bin')).toBe(1);
+    expect(smashPoints('gull')).toBe(2);
+    expect(smashPoints('lamp')).toBe(3);
+    expect(formatTime(9.56)).toBe('9.5 s');
+    expect(formatTime(64.25)).toBe('1:04.2');
+    expect(formatTime(600)).toBe('10:00.0');
+    expect(formatTime(-1)).toBe('-');
+    expect(formatResult('smash', 1)).toBe('1 point');
+    expect(formatResult('smash', 31)).toBe('31 points');
+    expect(formatResult('race', 46)).toBe('46.0 s');
+  });
+});
+
+describe('challenge records in the save', () => {
+  it('keeps good records and drops anything odd', () => {
+    const s = sanitize({
+      version: 2,
+      challenges: {
+        harbour: { best: 18.4, medal: 3 },
+        'market-smash': { best: 31, medal: 9 },
+        loop: { best: 'fast', medal: 2 },
+        __proto__: { best: 1, medal: 3 },
+        'Bad Id!': { best: 1, medal: 1 },
+        hill: { best: -4, medal: -1 },
+      },
+    });
+    expect(s.challenges).toEqual({ harbour: { best: 18.4, medal: 3 }, 'market-smash': { best: 31, medal: 3 }, hill: { best: 0, medal: 0 } });
+    expect(Object.getPrototypeOf(s.challenges)).toBe(Object.prototype);
+    // a hostile save straight from JSON, where __proto__ is an ordinary key
+    const hostile = sanitize(JSON.parse('{"version":2,"challenges":{"__proto__":{"best":1,"medal":3},"cones":{"best":12,"medal":1}}}'));
+    expect(hostile.challenges).toEqual({ cones: { best: 12, medal: 1 } });
+    expect(Object.getPrototypeOf(hostile.challenges)).toBe(Object.prototype);
+  });
+
+  it('defaults the minimap on and the records empty', () => {
+    const d = defaultSave();
+    expect(d.settings.minimap).toBe(true);
+    expect(d.challenges).toEqual({});
+    expect(sanitize({ settings: { minimap: false } }).settings.minimap).toBe(false);
+    expect(sanitize({ settings: { minimap: 'no' } }).settings.minimap).toBe(true);
+  });
+
+  it('travel in a save code', () => {
+    const d = defaultSave();
+    d.challenges.harbour = { best: 18.4, medal: 3 };
+    d.stats.challengesDone = 4;
+    const back = importCode(exportCode(d), d.settings);
+    expect(back?.challenges.harbour).toEqual({ best: 18.4, medal: 3 });
+    expect(back?.stats.challengesDone).toBe(4);
+  });
+
+  it('show on the Progress screen', () => {
+    const d = defaultSave();
+    d.challenges.harbour = { best: 18.4, medal: 3 };
+    d.challenges.loop = { best: 70, medal: 1 };
+    d.stats.challengesDone = 5;
+    const g = statGroups(d, { count: 0, total: 20 }, 9).find((x) => x.title === 'Challenges')!;
+    expect(g.rows).toContainEqual(['Challenges tried', '2 of 9']);
+    expect(g.rows).toContainEqual(['Gold medals', '1']);
+    expect(g.rows).toContainEqual(['Bronze medals', '1']);
+    expect(g.rows).toContainEqual(['Finished', '5']);
+  });
+});

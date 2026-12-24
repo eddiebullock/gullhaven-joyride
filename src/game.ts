@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { AudioSystem } from './audio/audio';
 import { CameraRig } from './camera/rig';
+import { Challenges } from './challenges/challenges';
 import { HERO_FIRST_NAME } from './config/personal';
 import { VEHICLES, WORLD, type VehicleKind } from './config/tuning';
 import { DEVICE } from './core/device';
@@ -29,7 +30,9 @@ import { Fx } from './fx/fx';
 import { createHeroModel, type HeroModel } from './player/model';
 import { Hero } from './player/hero';
 import { Hud } from './ui/hud';
-import { CityMap, type MapLive } from './ui/map';
+import { CityMap, type MapData, type MapLive } from './ui/map';
+import { Minimap } from './ui/minimap';
+import { el } from './ui/dom';
 import { DISTRICTS } from './world/layout';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
@@ -68,6 +71,12 @@ export class Game {
   readonly fx = new Fx();
   feel!: Feel;
   life!: Life;
+  challenges!: Challenges;
+  /** The round map in the corner (the city only). */
+  minimap: Minimap | null = null;
+  /** Somewhere she asked to be shown the way to. */
+  waypoint: { x: number; z: number } | null = null;
+  private mapDataCache: MapData | null = null;
   private hurtAt = new WeakMap<Vehicle, number>();
   private wetTime = 0;
   /** False while the title screen is up. */
@@ -89,16 +98,21 @@ export class Game {
   /** The town map (M), built the first time it is opened. */
   private map: CityMap | null = null;
   private mapOpen = false;
+  /** Shadows as last applied, to know when materials must recompile. */
+  private lastShadows: boolean | null = null;
   /** Seconds since the last autosave. */
   private autosaveT = 0;
   /** A save code was loaded: never write the old progress over it. */
   private replaced = false;
+  /** When the graphics context was lost (0 while it is fine). */
+  private lostAt = 0;
+  private lostCard: HTMLDivElement | null = null;
   /** Photo mode: the world frozen, a free camera, no HUD. */
   private photo: { pos: Vector3; yaw: number; pitch: number; fov: number; save: boolean; exit: boolean } | null = null;
 
   constructor(
     container: HTMLElement,
-    uiRoot: HTMLElement,
+    private uiRoot: HTMLElement,
     readonly opts: GameOptions,
   ) {
     this.save = loadSave();
@@ -132,10 +146,15 @@ export class Game {
       settings: () => this.save.settings,
       update: (patch) => this.updateSettings(patch),
       stats: () => this.statsLine(),
-      progress: () => statGroups(this.save, { count: this.life?.chips.count ?? 0, total: this.life?.chips.total ?? 20 }),
+      progress: () =>
+        statGroups(this.save, { count: this.life?.chips.count ?? 0, total: this.life?.chips.total ?? 20 }, this.challenges?.list.length ?? 0),
       exportCode: () => exportCode(this.save),
       importCode: (code) => this.loadCode(code),
       skipTime: () => this.skipTime(),
+      challenges: () => this.challenges?.rows() ?? [],
+      challengeActive: () => this.challenges?.active?.name ?? null,
+      showWay: (id) => this.showWay(id),
+      giveUp: () => this.challenges?.giveUp(),
     });
     this.quality.onChange = () => this.applyQuality();
     this.applyQuality();
@@ -148,8 +167,9 @@ export class Game {
       this.persist('hidden');
       if (this.playing && !this.pause.open) this.setPaused(true);
     });
+    // pagehide, not beforeunload: it fires on phones too and keeps the
+    // back-forward cache working
     window.addEventListener('pagehide', () => this.persist('pagehide'));
-    window.addEventListener('beforeunload', () => this.persist('unload'));
     // iOS can leave audio interrupted after a call or an app switch
     window.addEventListener(
       'pointerdown',
@@ -159,6 +179,49 @@ export class Game {
       { passive: true },
     );
     this.events.on('toast', (t) => this.hud.toast(t.text, t.ms, t.tone));
+    // phones take the GPU away from background tabs and under memory
+    // pressure; three.js rebuilds its side when it comes back, we rebuild ours
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', () => this.contextLost());
+    canvas.addEventListener('webglcontextrestored', () => this.contextRestored());
+  }
+
+  private contextLost(): void {
+    this.lostAt = performance.now();
+    this.persist('context-lost');
+    if (this.playing && !this.pause.open) this.setPaused(true);
+    window.setTimeout(() => this.checkContext(), 4000);
+  }
+
+  /** Still no graphics a while later, with the page in view: offer a reload. */
+  private checkContext(): void {
+    if (!this.lostAt || this.lostCard) return;
+    if (document.hidden) {
+      window.setTimeout(() => this.checkContext(), 2000);
+      return;
+    }
+    const card = el('div', 'overlay lost', '', this.uiRoot);
+    card.setAttribute('data-testid', 'context-lost');
+    const panel = el('div', 'panel interactive', '', card);
+    el('h2', '', 'The graphics stopped', panel);
+    el('p', 'note', 'The browser took the graphics away, which phones do when memory runs short. Her progress is saved.', panel);
+    const btns = el('div', 'btns', '', panel);
+    const reload = el('button', 'primary', 'Reload', btns);
+    reload.onclick = () => {
+      this.persist('reload');
+      location.reload();
+    };
+    this.lostCard = card;
+  }
+
+  private contextRestored(): void {
+    this.lostAt = 0;
+    this.lostCard?.remove();
+    this.lostCard = null;
+    this.sky.resetGpu();
+    this.sky.updateEnv(this.renderer, this.scene, true);
+    this.lastShadows = null;
+    this.applyQuality();
   }
 
   /** Build the world and its contents. Heavy; called once during boot. */
@@ -229,15 +292,73 @@ export class Game {
       playing: () => this.playing,
       writeSave: () => this.write(),
     });
+    this.challenges = new Challenges({
+      events: this.events,
+      save: this.save,
+      world: this.world,
+      groundAt: (x, z, from) => this.physics.groundHeight(x, z, from),
+      hero: () => this.hero,
+      heat: () => this.life.wanted.level,
+      raiseHeat: (level) => this.life.wanted.raise(level),
+      policeOn: () => this.save.settings.wardens,
+      addMoney: (n) => this.life.addMoney(n),
+      writeSave: () => this.write(),
+      restoreProps: (x, z, r, clear) => this.world.props?.restore(x, z, r, clear),
+      placeVehicle: (v, x, y, z, yaw) => {
+        const g = this.physics.groundHeight(x, z, y + 4) ?? y;
+        v.place(x, g + 0.3, z, yaw);
+        this.cam.snapBehind(yaw);
+      },
+      sound: (name) => {
+        const a = this.audio;
+        if (name === 'tick') a.play('click', { volume: 0.9, pitch: 0.8 });
+        else if (name === 'go') a.play('chip', { volume: 0.9, pitch: 1.2 });
+        else if (name === 'check') a.play('chip', { volume: 0.7, pitch: 1.5 });
+        else if (name === 'win') a.play('cash', { volume: 1 });
+        else a.play('alarm', { volume: 0.3, pitch: 0.7 });
+      },
+      banner: (title, sub, tone, ms) => this.hud.showBanner(title, sub, ms, tone),
+      countdown: (text) => this.hud.countdown(text),
+      toast: (text, tone) => this.events.emit('toast', { text, ms: 2400, tone }),
+    });
+    this.scene.add(this.challenges.markers);
+    if (this.world.roads) {
+      this.minimap = new Minimap(this.uiRoot, this.mapData());
+      this.minimap.setVisible(false);
+    }
     const b = this.world.bounds;
     this.cam.titlePath.center.set((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
     this.cam.titlePath.radius = Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.33;
     this.physics.step();
     for (const v of this.vehicles) v.afterStep();
+    progress(0.95, 'Warming up');
+    await nextFrame();
     // Reflections, then compile shaders before the first visible frame
     this.sky.updateEnv(this.renderer, this.scene, true);
-    this.renderer.compile(this.scene, this.cam.camera);
+    await this.warmUp();
     progress(1, 'Ready');
+  }
+
+  /**
+   * Compile every shader the first frames need while the loading bar is up,
+   * so the title never freezes. Materials are compiled for the target they
+   * will really draw into (the post-processing target when it is on, which
+   * needs different shader variants from the screen), in parallel where the
+   * browser supports it, then one hidden frame compiles the shadow, bloom and
+   * grading passes too.
+   */
+  private async warmUp(): Promise<void> {
+    const r = this.renderer;
+    r.setRenderTarget(this.post.target);
+    try {
+      await r.compileAsync(this.scene, this.cam.camera);
+    } catch {
+      r.compile(this.scene, this.cam.camera);
+    }
+    r.setRenderTarget(null);
+    this.cam.updateTitle(0);
+    this.renderer.info.reset();
+    this.post.render(0);
   }
 
   spawnVehicle(kind: VehicleKind, x: number, y: number, z: number, yaw: number, color?: number): Vehicle {
@@ -249,6 +370,11 @@ export class Game {
 
   start(): void {
     this.loop.start();
+    // the minimap's town picture, painted while nothing else is happening
+    const idle = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const paint = () => this.minimap?.prepare();
+    if (idle) idle(paint, { timeout: 3000 });
+    else setTimeout(paint, 500);
   }
 
   /** Called from the Play button. */
@@ -263,6 +389,8 @@ export class Game {
     this.renderer.domElement.focus({ preventScroll: true });
     this.save.hintsSeen = true;
     this.stats.beginSession();
+    // a ring she is already standing in waits until she has left it once
+    this.challenges.disarmNear(this.hero.pos.x, this.hero.pos.z);
     this.persist('play');
     requestPersistence();
     if (back) this.events.emit('toast', { text: back, ms: 3200, tone: 'good' });
@@ -289,14 +417,27 @@ export class Game {
     const ground = (x: number, z: number) => this.physics.groundHeight(x, z, road.y + 6) ?? road.y;
     let line = 'Welcome back. Carrying on where you left off';
     const kind = r.vehicle && Object.hasOwn(VEHICLES, r.vehicle) ? (r.vehicle as VehicleKind) : null;
+    // never drop the car onto another one (that flings them both): try
+    // further along the road either way until there is room
+    const clear = (x: number, z: number) => this.vehicles.every((o) => !o.active || Math.hypot(o.phys.pos.x - x, o.phys.pos.z - z) > 6.5);
+    let spot: { x: number; z: number } | null = null;
     if (kind) {
-      const v = this.spawnVehicle(kind, road.x, ground(road.x, road.z) + 0.6, road.z, yaw);
+      for (const off of [0, 9, -9, 18, -18, 27, -27]) {
+        const p = off === 0 ? road : this.world.nearestRoad(road.x + sx * off, road.z + cz * off);
+        if (Number.isFinite(p.x) && clear(p.x, p.z)) {
+          spot = { x: p.x, z: p.z };
+          break;
+        }
+      }
+    }
+    if (kind && spot) {
+      const v = this.spawnVehicle(kind, spot.x, ground(spot.x, spot.z) + 0.6, spot.z, yaw);
       v.phys.readState();
       line = `Welcome back. Your ${v.spec.name} is right here`;
       // stand on the driver's side (right-hand drive), clear of the body
       const side = v.spec.body[0] + 1.3;
-      const hx = road.x - cz * side;
-      const hz = road.z + sx * side;
+      const hx = spot.x - cz * side;
+      const hz = spot.z + sx * side;
       this.hero.placeFeet(hx, ground(hx, hz), hz);
     } else {
       this.hero.placeFeet(road.x, ground(road.x, road.z), road.z);
@@ -368,7 +509,17 @@ export class Game {
     if (this.playing) {
       hero.fixedUpdate(dt);
       const v = hero.vehicle;
-      if (v && hero.state === 'driving') this.drivePlayerVehicle(v);
+      if (v && hero.state === 'driving') {
+        this.drivePlayerVehicle(v);
+        if (this.challenges.holding) {
+          // the countdown: on the line, going nowhere
+          const p = v.phys.input;
+          p.throttle = 0;
+          p.brake = 0;
+          p.boost = false;
+          p.handbrake = true;
+        }
+      }
       if (this.input.pressed('reset')) this.unstick();
     }
     this.life.fixedBefore(dt);
@@ -378,7 +529,10 @@ export class Game {
     hero.afterStep();
     this.life.fixedAfter(dt);
     this.drainImpacts();
-    if (this.playing) this.checkWater(dt);
+    if (this.playing) {
+      this.checkWater(dt);
+      this.challenges.step(dt);
+    }
   }
 
   /** Into the sea: a moment to enjoy the splash, then back on the road. */
@@ -405,6 +559,10 @@ export class Game {
   private drivePlayerVehicle(v: Vehicle): void {
     const inp = this.input;
     const p = v.phys.input;
+    if (this.challenges.bot && this.challenges.phase === 'running') {
+      this.challenges.drive(v);
+      return;
+    }
     if (this.autopilot) {
       this.driveAuto(v);
       return;
@@ -487,7 +645,7 @@ export class Game {
     this.frameCount++;
     this.lastFrameDt = dt;
     this.handleUiKeys();
-    if (!this.loop.paused) this.quality.sample(dt);
+    if (!this.loop.paused) this.quality.sample(dt, this.playing);
 
     for (const v of this.vehicles) v.render(alpha);
     const hero = this.hero;
@@ -550,6 +708,8 @@ export class Game {
       this.updateStunts();
       this.updateHud(dt);
     }
+    this.challenges.animate(dt);
+    this.updateMinimap();
     this.touch.setMode(this.touchMode());
     this.hud.touch = this.touch.active;
     if (this.playing && !this.loop.paused && !this.photo) {
@@ -605,8 +765,14 @@ export class Game {
   }
 
   private buildMap(): CityMap | null {
+    if (!this.world.roads) return null;
+    return new CityMap(this.uiRoot, this.mapData());
+  }
+
+  /** The town as the maps draw it, worked out once and shared. */
+  private mapData(): MapData {
+    if (this.mapDataCache) return this.mapDataCache;
     const w = this.world;
-    if (!w.roads) return null;
     const lm = w.landmarks;
     const place = (k: string, name: string, big: boolean, dx = 0, dz = 0) => (lm[k] ? [{ name, x: lm[k].x + dx, z: lm[k].z + dz, big }] : []);
     const places = [
@@ -620,15 +786,39 @@ export class Game {
       ...place('launch', 'Jumpers Point', false, 0, -16),
       ...place('crane', 'The Quay', false, -46, 60),
     ];
-    return new CityMap(this.hud.root.parentElement ?? document.body, {
+    this.mapDataCache = {
       bounds: w.bounds,
       seaLevel: w.seaLevel,
       heightAt: (x, z) => w.heightAt(x, z),
-      roads: w.roads.roads.map((r) => ({ name: r.def.name, kind: r.def.kind, half: r.half, closed: r.closed, pts: r.pts })),
+      roads: (w.roads?.roads ?? []).map((r) => ({ name: r.def.name, kind: r.def.kind, half: r.half, closed: r.closed, pts: r.pts })),
       lots: w.lots ?? [],
       places,
       ramps: w.ramps ?? [],
-    });
+    };
+    return this.mapDataCache;
+  }
+
+  /** The corner map: only while she is out in the world with nothing over it. */
+  private updateMinimap(): void {
+    const mm = this.minimap;
+    if (!mm) return;
+    const show = this.playing && !this.photo && !this.mapOpen && !this.pause.open && this.save.settings.minimap;
+    mm.setVisible(show);
+    if (!show || this.loop.paused) return;
+    const w = this.waypoint;
+    if (w) {
+      const p = this.hero.vehicle && this.hero.state === 'driving' ? this.hero.vehicle.phys.pos : this.hero.pos;
+      if (Math.hypot(p.x - w.x, p.z - w.z) < 14) this.waypoint = null;
+    }
+    mm.update(this.mapLive(), this.cam.yaw);
+  }
+
+  /** From the Challenges screen: point the maps at a start ring. */
+  private showWay(id: string): void {
+    const c = this.challenges.list.find((x) => x.id === id);
+    if (!c) return;
+    this.waypoint = { x: c.start.x, z: c.start.z };
+    this.events.emit('toast', { text: `${c.name}: follow the arrow on the map`, ms: 2600 });
   }
 
   private mapLive(): MapLive {
@@ -647,6 +837,8 @@ export class Game {
         heat > 0
           ? this.vehicles.filter((o) => o.active && o.driver === 'ai' && (o.kind === 'police' || o.kind === 'warden')).map((o) => ({ x: o.phys.pos.x, z: o.phys.pos.z }))
           : [],
+      markers: this.challenges.mapMarkers(),
+      waypoint: this.challenges.target ?? this.waypoint,
     };
   }
 
@@ -836,19 +1028,21 @@ export class Game {
   }
 
   private updateHud(dt: number): void {
+    this.hud.setChallenge(this.challenges.panel());
     const hero = this.hero;
     const v = hero.vehicle;
     if (v && hero.state === 'driving') {
       this.hud.setVehicle(v.spec.name, this.audio.stationName);
       this.hud.setSpeed(v.phys.speed, v.phys.boostFuel / 3);
-      this.hud.setPrompt('');
+      this.hud.setPrompt(this.challenges.prompt);
       this.hud.updateHints(dt, 'car');
     } else {
       this.hud.setVehicle(null);
       const c = hero.enterCandidate();
       const lifePrompt = this.life.promptHtml;
       const verb = c && c.driver === 'ai' ? 'Pull out the driver of the' : c?.wrecked ? '' : 'Take the';
-      this.hud.setPrompt(lifePrompt || (c && verb ? `<kbd>F</kbd> ${verb} ${c.spec.name}` : ''));
+      // a start ring she is standing in says so before any nearby car does
+      this.hud.setPrompt(lifePrompt || this.challenges.prompt || (c && verb ? `<kbd>F</kbd> ${verb} ${c.spec.name}` : ''));
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));
@@ -940,6 +1134,7 @@ export class Game {
     const s = this.save.settings;
     this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
     if (patch.quality) this.quality.set(patch.quality);
+    if (patch.wardens !== undefined) this.challenges?.refresh();
     this.events.emit('settings:changed', {});
   }
 
@@ -948,7 +1143,7 @@ export class Game {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     // phones: fill rate is the limit, and their screens are small and dense
     const cap = DEVICE.mobile ? 1.25 : 1.5;
-    this.renderer.setPixelRatio(Math.min(q.pixelRatio * Math.max(1, dpr * 0.75), cap, dpr));
+    this.renderer.setPixelRatio(Math.min(q.pixelRatio * Math.max(1, dpr * 0.75), cap, dpr) * this.quality.resScale);
     this.renderer.shadowMap.enabled = q.shadows;
     this.sky.light.castShadow = q.shadows;
     this.sky.setShadowMapSize(q.shadowMap);
@@ -966,18 +1161,23 @@ export class Game {
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     this.fx.budget = q.effects;
     this.fx.setViewportHeight(window.innerHeight * this.renderer.getPixelRatio(), this.cam.camera.fov);
-    // Materials must recompile when shadows toggle.
-    this.scene.traverse((o) => {
-      const m = (o as { material?: { needsUpdate: boolean } }).material;
-      if (m) m.needsUpdate = true;
-    });
+    // Materials must recompile when shadows toggle (and only then: a render
+    // scale change needs no new shaders)
+    if (q.shadows !== this.lastShadows) {
+      this.lastShadows = q.shadows;
+      this.scene.traverse((o) => {
+        const m = (o as { material?: { needsUpdate: boolean } }).material;
+        if (m) m.needsUpdate = true;
+      });
+    }
   }
 
   private statsLine(): string {
     const s = this.save;
     const best = s.bestJump;
     const chips = (this.life as Life | undefined)?.chips;
-    return `Cash $${s.money.toLocaleString('en-GB')} · Golden chips ${chips?.count ?? 0}/${chips?.total ?? 20} · ${s.smashed} smashed · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air`;
+    const golds = Object.values(s.challenges).filter((r) => r.medal === 3).length;
+    return `Cash $${s.money.toLocaleString('en-GB')} · Golden chips ${chips?.count ?? 0}/${chips?.total ?? 20} · ${s.smashed} smashed · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air · Golds ${golds}/${this.challenges?.list.length ?? 0}`;
   }
 
   private resize(): void {

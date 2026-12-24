@@ -36,9 +36,13 @@ async function boot(): Promise<void> {
   }
   const fill = document.getElementById('boot-fill') as HTMLElement | null;
   const msg = document.getElementById('boot-msg') as HTMLElement | null;
+  // boot timings, for the tests and for anyone curious (window.__bootLog)
+  const log: { step: string; t: number }[] = [{ step: 'script', t: performance.now() }];
+  (window as unknown as { __bootLog: typeof log }).__bootLog = log;
   const progress = (f: number, m: string) => {
     if (fill) fill.style.width = `${Math.round(5 + f * 95)}%`;
     if (msg) msg.textContent = m;
+    log.push({ step: m, t: performance.now() });
   };
   progress(0.05, 'Putting the kettle on');
   await initPhysics();
@@ -51,6 +55,7 @@ async function boot(): Promise<void> {
   if (debug) installDebug(game);
   game.start();
 
+  requestAnimationFrame(() => log.push({ step: 'first frame', t: performance.now() }));
   const bootEl = document.getElementById('boot');
   bootEl?.classList.add('gone');
   setTimeout(() => bootEl?.remove(), 700);

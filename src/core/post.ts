@@ -65,6 +65,11 @@ export class Post {
     private samples = 4,
   ) {}
 
+  /** The target the scene is drawn into: the post chain's when it is on, else the screen. */
+  get target(): WebGLRenderTarget | null {
+    return this.enabled && this.composer ? this.composer.renderTarget1 : null;
+  }
+
   /** `cssGrade`: without post, warm the picture with a cheap CSS filter instead. */
   setEnabled(on: boolean, bloom: boolean, cssGrade = true): void {
     this.enabled = on;

@@ -23,6 +23,24 @@ export interface DebugApi {
   play(): Promise<void>;
   /** Write the save now. */
   persist(reason?: string): boolean;
+  /** Every challenge: id, kind, start, checkpoints, medals. */
+  challenges(): {
+    id: string;
+    kind: string;
+    start: { x: number; y: number; z: number; yaw: number };
+    checkpoints: { x: number; y: number; z: number }[];
+    medals: readonly number[];
+    limit: number;
+    length: number;
+  }[];
+  /** Start one where she is (tests; skips the countdown unless asked). */
+  startChallenge(id: string, countdown?: boolean): void;
+  /** Move her vehicle (or her) to a point, stopped, facing yaw. */
+  moveTo(x: number, z: number, yaw?: number): void;
+  /** Set the challenge clock (tests). */
+  challengeTime(t: number): void;
+  /** Drive races along the line by themselves (calibration). */
+  raceBot(on: boolean): void;
   game: Game;
 }
 
@@ -123,6 +141,19 @@ export function installDebug(game: Game): void {
         touchMode: game.touch.root.dataset.mode ?? 'off',
         paused: game.pause.open,
         stats: { ...game.save.stats },
+        challenge: game.challenges
+          ? {
+              id: game.challenges.active?.id ?? null,
+              phase: game.challenges.phase,
+              t: game.challenges.t,
+              cp: game.challenges.cp,
+              points: game.challenges.points,
+              prompt: game.challenges.prompt,
+            }
+          : null,
+        challenges: JSON.parse(JSON.stringify(game.save.challenges)) as unknown,
+        waypoint: game.waypoint,
+        minimap: game.minimap ? game.minimap.root.style.display !== 'none' : false,
         resume: game.save.resume ? { ...game.save.resume } : null,
         savedAt: game.save.savedAt,
         input: { moveX: game.input.moveX, moveY: game.input.moveY, throttle: game.input.throttle, brake: game.input.brake },
@@ -146,6 +177,35 @@ export function installDebug(game: Game): void {
     },
     persist(reason = 'test') {
       return game.persist(reason);
+    },
+    challenges() {
+      return game.challenges.list.map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        start: { ...c.start },
+        checkpoints: c.checkpoints.map((p) => ({ x: p.x, y: p.y, z: p.z })),
+        medals: [...c.medals],
+        limit: c.limit,
+        length: c.length,
+      }));
+    },
+    startChallenge(id, countdown = false) {
+      const c = game.challenges.list.find((x) => x.id === id);
+      if (!c) throw new Error(`no challenge ${id}`);
+      game.challenges.begin(c, !countdown);
+    },
+    moveTo(x, z, yaw) {
+      const h = game.hero;
+      const v = h.state === 'driving' ? h.vehicle : null;
+      const y = game.physics.groundHeight(x, z, game.world.heightAt(x, z) + 30) ?? game.world.heightAt(x, z);
+      if (v) v.place(x, y + 0.3, z, yaw ?? Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+      else h.placeFeet(x, y + 0.1, z);
+    },
+    challengeTime(t) {
+      game.challenges.t = t;
+    },
+    raceBot(on) {
+      game.challenges.bot = on;
     },
   };
   (window as unknown as { __game: DebugApi }).__game = api;

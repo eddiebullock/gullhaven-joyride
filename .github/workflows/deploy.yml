@@ -43,8 +43,8 @@ jobs:
       - name: Install Playwright system libraries
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      - name: Browser tests - smoke, phone, progress (production build from a subpath)
-        run: npx playwright test smoke mobile progress
+      - name: Browser tests - smoke, phone, progress, challenges, context loss (production build from a subpath)
+        run: npx playwright test smoke mobile progress challenges context
         env:
           CI: 'true'
       - name: Package for itch.io

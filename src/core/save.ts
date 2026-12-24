@@ -37,6 +37,15 @@ export interface Stats {
   cashEarned: number;
   cashLost: number;
   photos: number;
+  /** Challenges finished (any result but a failure). */
+  challengesDone: number;
+}
+
+/** Her best at one challenge: a time in seconds or a score, and the medal it earned. */
+export interface ChallengeRecord {
+  best: number;
+  /** 0 none, 1 bronze, 2 silver, 3 gold. */
+  medal: number;
 }
 
 /** Where she was, so the next session carries on from there. */
@@ -60,6 +69,7 @@ export interface SaveData {
     wardens: boolean;
     radioStation: number;
     mouseLook: boolean;
+    minimap: boolean;
   };
   chips: number[];
   bestJump: { distance: number; airtime: number };
@@ -70,6 +80,8 @@ export interface SaveData {
   smashed: number;
   stats: Stats;
   resume: Resume | null;
+  /** Best result per challenge id. */
+  challenges: Record<string, ChallengeRecord>;
   /** Epoch milliseconds of the last write. */
   savedAt: number;
 }
@@ -104,6 +116,7 @@ export function defaultStats(): Stats {
     cashEarned: 0,
     cashLost: 0,
     photos: 0,
+    challengesDone: 0,
   };
 }
 
@@ -118,6 +131,7 @@ export function defaultSave(): SaveData {
       wardens: true,
       radioStation: 0,
       mouseLook: true,
+      minimap: true,
     },
     chips: [],
     bestJump: { distance: 0, airtime: 0 },
@@ -126,6 +140,7 @@ export function defaultSave(): SaveData {
     smashed: 0,
     stats: defaultStats(),
     resume: null,
+    challenges: {},
     savedAt: 0,
   };
 }
@@ -168,6 +183,7 @@ const INT_STATS: (keyof Stats)[] = [
   'cashEarned',
   'cashLost',
   'photos',
+  'challengesDone',
 ];
 
 /**
@@ -187,6 +203,7 @@ export function sanitize(input: unknown): SaveData {
     wardens: bool(s.wardens, ds.wardens),
     radioStation: int(s.radioStation, ds.radioStation, 0, 99),
     mouseLook: bool(s.mouseLook, ds.mouseLook),
+    minimap: bool(s.minimap, ds.minimap),
   };
   const chips = Array.isArray(p.chips)
     ? [...new Set(p.chips.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 1000))].slice(0, 1000)
@@ -217,6 +234,16 @@ export function sanitize(input: unknown): SaveData {
     };
   }
 
+  // challenge ids are short slugs; anything else is dropped
+  const challenges: Record<string, ChallengeRecord> = {};
+  const ch = obj(p.challenges);
+  for (const id of Object.keys(ch).slice(0, 64)) {
+    if (!/^[a-z0-9-]{1,32}$/.test(id)) continue;
+    const c = obj(ch[id]);
+    if (typeof c.best !== 'number' || !Number.isFinite(c.best)) continue;
+    challenges[id] = { best: num(c.best, 0, 0, 1e6), medal: int(c.medal, 0, 0, 3) };
+  }
+
   return {
     version: 2,
     settings,
@@ -227,6 +254,7 @@ export function sanitize(input: unknown): SaveData {
     smashed: int(p.smashed, 0),
     stats,
     resume,
+    challenges,
     savedAt: num(p.savedAt, 0),
   };
 }

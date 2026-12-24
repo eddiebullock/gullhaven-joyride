@@ -54,6 +54,7 @@ export class Quality {
 
   set(level: QualityLevel): void {
     this.setting = level;
+    this.resScale = 1;
     const tier = level === 'auto' ? this.tier : level;
     this.samples.length = 0;
     this.cooldown = 3;
@@ -69,8 +70,20 @@ export class Quality {
     this.onChange?.(tier);
   }
 
-  /** Feed the real frame interval (seconds). Only acts in Auto. */
-  sample(dt: number): void {
+  /**
+   * Render scale on top of the tier (0.6 to 1). When even Low is too slow,
+   * Auto draws fewer pixels instead of giving up, and gives them back when
+   * frames are smooth again.
+   */
+  resScale = 1;
+
+  /**
+   * Feed the real frame interval (seconds). Only acts in Auto. While she is
+   * playing, Auto never turns shadows and post-processing on (Low to Medium):
+   * that recompiles every shader and freezes the game for a moment, so it
+   * only happens on the title screen.
+   */
+  sample(dt: number, playing = false): void {
     if (this.setting !== 'auto') return;
     if (this.cooldown > 0) {
       this.cooldown -= dt;
@@ -80,19 +93,34 @@ export class Quality {
     this.samples.push(dt);
     this.sampleTime += dt;
     if (this.sampleTime < 2.5) return;
-    const sorted = [...this.samples].sort((a, b) => a - b);
-    const median = sorted[Math.floor(sorted.length / 2)]!;
-    const p90 = sorted[Math.floor(sorted.length * 0.9)]!;
+    this.samples.sort((a, b) => a - b);
+    const median = this.samples[Math.floor(this.samples.length / 2)]!;
+    const p90 = this.samples[Math.floor(this.samples.length * 0.9)]!;
     this.samples.length = 0;
     this.sampleTime = 0;
     const i = ORDER.indexOf(this.tier);
-    if ((median > 1 / 40 || p90 > 1 / 26) && i > 0) {
-      this.apply(ORDER[i - 1]!);
-      this.cooldown = 4;
+    const slow = median > 1 / 40 || p90 > 1 / 26;
+    const smooth = median < 1 / 58 && p90 < 1 / 50;
+    if (slow) {
       this.goodStreak = 0;
-    } else if (median < 1 / 58 && p90 < 1 / 50 && i < this.ceiling) {
+      if (i > 0) {
+        this.apply(ORDER[i - 1]!);
+        this.cooldown = 4;
+      } else if (this.resScale > 0.6) {
+        this.resScale = Math.max(0.6, Math.round((this.resScale - 0.1) * 10) / 10);
+        this.cooldown = 2;
+        this.onChange?.(this.tier);
+      }
+    } else if (smooth) {
       this.goodStreak++;
-      if (this.goodStreak >= 4) {
+      if (this.resScale < 1) {
+        if (this.goodStreak >= 2) {
+          this.resScale = Math.min(1, Math.round((this.resScale + 0.1) * 10) / 10);
+          this.goodStreak = 0;
+          this.cooldown = 3;
+          this.onChange?.(this.tier);
+        }
+      } else if (i < this.ceiling && !(playing && this.tier === 'low') && this.goodStreak >= 4) {
         this.apply(ORDER[i + 1]!);
         this.cooldown = 6;
         this.goodStreak = 0;

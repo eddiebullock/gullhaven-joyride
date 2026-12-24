@@ -318,6 +318,30 @@ export class Smashables {
     this.fallen.splice(this.fallen.indexOf(f), 1);
   }
 
+  /**
+   * Stand every knocked prop within `r` of (x, z) back up (a smash challenge
+   * starting), except any whose home is within 4 m of `clear` (where she is).
+   */
+  restore(x: number, z: number, r: number, clear?: { x: number; z: number }): number {
+    let n = 0;
+    for (const p of this.props) {
+      if (!p.hit || Math.hypot(p.home.x - x, p.home.z - z) > r) continue;
+      if (clear && Math.hypot(p.home.x - clear.x, p.home.z - clear.z) < 4) continue;
+      _q.setFromAxisAngle(_y, p.homeYaw);
+      p.body.setTranslation(p.home, false);
+      p.body.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }, false);
+      p.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+      p.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+      p.body.sleep();
+      p.hit = false;
+      p.awake = false;
+      this.sync(p);
+      p.mesh.instanceMatrix.needsUpdate = true;
+      n++;
+    }
+    return n;
+  }
+
   update(dt: number, fx: number, fz: number, playerNear: (x: number, z: number) => boolean): void {
     const touched = new Set<InstancedMesh>();
     for (const p of this.props) {

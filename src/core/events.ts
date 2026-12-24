@@ -40,6 +40,10 @@ export interface GameEvents {
   smash: { kind: string; byPlayer: boolean };
   /** The game wrote its save. */
   saved: { reason: string; ok: boolean };
+  /** A challenge began (after the countdown). */
+  'challenge:start': { id: string };
+  /** A challenge ended: finished (with any medal, 0 for none) or failed. */
+  'challenge:end': { id: string; finished: boolean; medal: number; value: number; best: boolean };
 }
 
 export type CrimeKind =

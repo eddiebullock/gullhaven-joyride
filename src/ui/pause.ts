@@ -1,6 +1,9 @@
-// Pause menu: resume, progress and stats, save codes, volume, graphics,
-// police, controls, skip time, fullscreen and reset position.
+// Pause menu: resume, challenges, progress and stats, save codes, volume,
+// graphics, police, the minimap, controls, skip time, fullscreen and reset
+// position.
 
+import type { ChallengeRow } from '../challenges/challenges';
+import { MEDAL_NAMES } from '../challenges/rules';
 import type { QualityLevel, SaveData } from '../core/save';
 import type { StatGroup } from '../core/stats';
 import { el, escapeHtml } from './dom';
@@ -16,7 +19,14 @@ export interface PauseActions {
   /** True if the code was valid and has been loaded (the page reloads). */
   importCode(code: string): boolean;
   skipTime(): void;
+  challenges(): ChallengeRow[];
+  /** The name of the challenge under way, if any. */
+  challengeActive(): string | null;
+  showWay(id: string): void;
+  giveUp(): void;
 }
+
+const KIND_NAMES = { race: 'Race', smash: 'Smash', getaway: 'Getaway' } as const;
 
 const CONTROLS: [string, string, string][] = [
   ['<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows', 'Move', 'Steer, accelerate, brake'],
@@ -104,6 +114,18 @@ export class PauseMenu {
     const resume = el('button', 'primary', 'Resume', btns);
     resume.setAttribute('data-testid', 'resume');
     resume.onclick = () => this.actions.resume();
+    const running = this.actions.challengeActive();
+    if (running) {
+      const give = el('button', '', 'Give up challenge', btns);
+      give.setAttribute('data-testid', 'give-up');
+      give.onclick = () => {
+        this.actions.giveUp();
+        this.actions.resume();
+      };
+    }
+    const chal = el('button', '', 'Challenges', btns);
+    chal.setAttribute('data-testid', 'challenges');
+    chal.onclick = () => this.renderChallenges();
     const progress = el('button', '', 'Progress', btns);
     progress.setAttribute('data-testid', 'progress');
     progress.onclick = () => this.renderProgress();
@@ -160,9 +182,55 @@ export class PauseMenu {
         this.renderMain();
       };
     }
+    const mrow = el('div', 'row', '', this.body);
+    el('span', '', 'Minimap', mrow);
+    const mseg = el('div', 'seg', '', mrow);
+    mseg.setAttribute('data-testid', 'minimap-setting');
+    for (const on of [true, false]) {
+      const b = el('button', s.minimap === on ? 'on' : '', on ? 'On' : 'Off', mseg);
+      b.onclick = () => {
+        this.actions.update({ minimap: on });
+        this.renderMain();
+      };
+    }
     const stats = el('div', 'row statline', '', this.body);
     stats.textContent = this.actions.stats();
     if (!this.touch) setTimeout(() => resume.focus({ preventScroll: true }), 30);
+  }
+
+  private renderChallenges(): void {
+    this.body.innerHTML = '';
+    this.body.scrollTop = 0;
+    el('h2', '', 'Challenges', this.body);
+    el(
+      'p',
+      'note',
+      'Glowing rings round town: yellow for races, orange for smash sprees, blue for getaways. Stop inside one to start. Each medal pays once.',
+      this.body,
+    );
+    const list = el('div', 'challenges', '', this.body);
+    list.setAttribute('data-testid', 'challenge-list');
+    for (const c of this.actions.challenges()) {
+      const row = el('div', `crow ${c.kind}`, '', list);
+      row.setAttribute('data-id', c.id);
+      const info = el('div', 'cinfo', '', row);
+      el('div', 'cname', `${escapeHtml(c.name)} <span class="ckind">${KIND_NAMES[c.kind]}</span>`, info);
+      el('div', 'cblurb', escapeHtml(c.blurb), info);
+      el('div', 'ctargets', escapeHtml(c.targets), info);
+      if (c.available) el('div', 'cblock', escapeHtml(c.available), info);
+      const side = el('div', 'cside', '', row);
+      el('div', `cmedal m${c.medal}`, MEDAL_NAMES[c.medal] ?? '', side);
+      el('div', 'cbest', escapeHtml(c.best), side);
+      const way = el('button', '', 'Show the way', side);
+      way.onclick = () => {
+        this.actions.showWay(c.id);
+        this.actions.resume();
+      };
+    }
+    const btns = el('div', 'btns', '', this.body);
+    const back = el('button', 'primary', 'Back', btns);
+    back.onclick = () => this.renderMain();
+    if (!this.touch) setTimeout(() => back.focus({ preventScroll: true }), 30);
   }
 
   private renderProgress(): void {

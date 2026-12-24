@@ -1,6 +1,6 @@
 # Smal Joyride: evaluation and the mobile and progress brief
 
-Written 24 December 2026, at tag `m6-polish` (commit 7e29e1b). Part 1 is an honest look at where the game stands. Part 2 is the implementation brief built from it: a self-contained prompt that an engineer or agent could pick up cold. Part 3 records what was built from it.
+Written 24 December 2026, at tag `m6-polish` (commit 7e29e1b). Part 1 is an honest look at where the game stands. Part 2 is the implementation brief built from it: a self-contained prompt that an engineer or agent could pick up cold. Part 3 records what was built from it. Part 4 is the second round: the minimap, challenges, loading time and a glitch sweep, at tag `m8-challenges`.
 
 ---
 
@@ -143,3 +143,41 @@ Still open, in priority order:
 2. **Minimap or compass while driving (D4).** On a phone the full map is a button away, which is fine but slower than a glance.
 3. **Light challenges (D5)**, such as time trials between landmarks and smash runs against the clock, with best times kept in the save.
 4. **Photo camera collision (D2)** and **Medium's triangle budget (C1)**.
+
+---
+
+## Part 4: round two (minimap, challenges, loading, glitches)
+
+Asked for: the minimap and challenges from the open list, plus attention to efficiency, loading times, glitches and anything unforeseen, and to keep evaluating and building on the game.
+
+### What the measurements showed
+
+Boot was profiled step by step (`tests/e2e/boot.spec.ts` prints the table; `window.__bootLog` has the same numbers in any browser).
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| E1 | The main bundle was 5.2 MB (1.9 MB gzipped), 4 MB of it the physics engine's WebAssembly inlined as base64 text, parsed before anything ran. | major | A build plugin loads the `.wasm` file Rapier already ships, preloaded in parallel. JavaScript is now 1 MB (270 kB gzipped); the wasm is 1.2 MB gzipped. Decision 56. |
+| E2 | Streaming wasm compilation cost about 0.9 s on the main thread. | minor | Bytes instead of streaming: under 10 ms. Decision 57. |
+| E3 | The first frame after the title froze for about 5 s, compiling every physically based material a second time for the post-processing target. | major | Everything compiles behind the loading bar for the right target, then one hidden frame. Ready to first frame went from 5.1 s to about 10 ms; Play appears sooner. Decision 58. |
+| E4 | Auto quality on Low had nowhere to go when frames were still slow, and switching up mid-game recompiled every shader in a visible stall. | minor | A render scale on Low (down to 60%), and no switching up from Low while playing. Decision 59. |
+| E5 | Every quality change flagged every material for recompiling, even when nothing shader-related changed. | minor | Only when shadows change. |
+| E6 | A `beforeunload` listener kept the page out of the back-forward cache. | minor | Removed; `pagehide` and `visibilitychange` already save. Decision 60. |
+| G1 | A resumed car could be dropped onto a car parked in the same spot, flinging both. | minor | It goes in the nearest clear spot along the road. (A first fix that simply skipped the car was caught by the progress test: after a short drive, the car she started from is usually parked right there.) |
+| G2 | The map legend showed a stray dot before the key hint. | minor | Fixed. |
+| G3 | Nothing handled a lost WebGL context, which phones cause routinely: the game would come back frozen or black. | major | Save and pause on loss, rebuild reflections and quality on restore, offer a reload if it never returns. `tests/e2e/context.spec.ts` loses and restores the context for real. Decision 69. |
+| D4 | No minimap. | minor | Added (decision 66). |
+| D5 | No light goals. | minor | Nine challenges (decisions 61 to 65, 67). |
+
+Vehicle geometry turned out not to matter for boot (0.4 to 1.7 ms per car), and the city build itself is a small share; the big costs were the inlined wasm and the duplicated shader compiles.
+
+### What was built
+
+- **Minimap** (`src/ui/minimap.ts`): turns with the camera, shows police, challenge rings (pinned to the rim when off the edge), the next checkpoint or a waypoint, north and her arrow. It shares the town picture code with the map (`paintTown` in `src/ui/map.ts`), is painted in an idle moment after loading, redraws every other frame and never while hidden, and has a menu setting.
+- **Challenges** (`src/challenges/`): four races built from junction names in the road layout, three smash sprees and two getaways. Start by stopping in a ring; a countdown holds a racing car on the line; the clock runs on physics time; medals pay once; bests and medals save and travel in save codes. A HUD panel shows the clock and medal targets, banners are medal-coloured, the map and minimap mark the starts, and the menu has a Challenges screen with Show the way, plus Give up while one runs. Medal times were calibrated with a bot that drives each race line.
+- **Tests:** `tests/unit/challenges.test.ts` (medals, rewards, formatting, sanitising records, save codes, Progress rows), `tests/unit/quality.test.ts` (Auto's render scale and its rules), `tests/e2e/challenges.spec.ts` (a race started from its ring through every checkpoint to gold, paid once; a smash spree; a getaway; failing on foot; Give up; Show the way; the minimap and its setting; the map markers), `tests/e2e/context.spec.ts` (losing the graphics context, with and without it coming back) and `tests/e2e/boot.spec.ts` (boot steps and download sizes).
+
+### Still open, in priority order
+
+1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone.
+2. **Photo camera collision (D2)** and **Medium's triangle budget (C1)**.
+3. More challenges are cheap to add now (a race is a list of junctions): a stunt challenge at Jumpers Point and a night-time race would fit.

@@ -124,9 +124,12 @@ export interface StatGroup {
 }
 
 /** Every stat, grouped and worded for a British reader. */
-export function statGroups(save: SaveData, chips: { count: number; total: number }): StatGroup[] {
+export function statGroups(save: SaveData, chips: { count: number; total: number }, challengeTotal = 0): StatGroup[] {
   const s = save.stats;
   const bj = save.bestJump;
+  const medals = [0, 0, 0, 0];
+  for (const r of Object.values(save.challenges)) medals[r.medal] = (medals[r.medal] ?? 0) + 1;
+  const tried = Object.keys(save.challenges).length;
   return [
     {
       title: 'Overall',
@@ -150,6 +153,16 @@ export function statGroups(save: SaveData, chips: { count: number; total: number
         ['Total airtime', formatDuration(s.totalAirtime)],
         ['Big crashes', count(s.bigCrashes)],
         ['Vehicles wrecked', count(s.carsWrecked)],
+      ],
+    },
+    {
+      title: 'Challenges',
+      rows: [
+        ['Challenges tried', challengeTotal ? `${tried} of ${challengeTotal}` : count(tried)],
+        ['Finished', count(s.challengesDone)],
+        ['Gold medals', count(medals[3]!)],
+        ['Silver medals', count(medals[2]!)],
+        ['Bronze medals', count(medals[1]!)],
       ],
     },
     {

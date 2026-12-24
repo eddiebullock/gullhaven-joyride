@@ -205,6 +205,12 @@ export class Sky {
   }
 
   /** Rebuild the reflection map from the sky when the light has changed enough. */
+  /** The graphics context came back: rebuild the reflection generator from scratch. */
+  resetGpu(): void {
+    this.pmrem = null;
+    this.envTarget = null;
+  }
+
   updateEnv(renderer: WebGLRenderer, scene: Scene, force = false): void {
     const dt = Math.abs(this.time - this.envTime);
     if (!force && Math.min(dt, 1 - dt) < 0.006) return;

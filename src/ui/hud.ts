@@ -1,8 +1,11 @@
 // HUD: cash, health and heat (top right), speed (vehicles only), toasts, an
-// interaction prompt, a centre banner for big moments, and key hints for the
-// first minute.
+// interaction prompt, a centre banner for big moments, a challenge panel and
+// countdown, and key hints for the first minute.
 
+import type { ChallengePanel } from '../challenges/challenges';
 import { el, escapeHtml } from './dom';
+
+export type BannerTone = 'gold' | 'silver' | 'bronze' | 'plain' | 'fail';
 
 const MPS_TO_MPH = 2.23694;
 
@@ -24,6 +27,9 @@ export class Hud {
   private heatRow: HTMLDivElement;
   private banner: HTMLDivElement;
   private bannerTimer = 0;
+  private chal: HTMLDivElement;
+  private lastChal = '';
+  private count: HTMLDivElement;
   private lastCash = -1;
   private lastHealth = -1;
   private lastHeat = -1;
@@ -64,6 +70,10 @@ export class Hud {
     for (let i = 0; i < 5; i++) this.heatPips.push(el('span', '', '', this.heatRow));
     this.smash = el('div', 'smash', '', this.status);
     this.banner = el('div', 'banner', '', this.root);
+    this.chal = el('div', 'chal', '', this.root);
+    this.chal.setAttribute('data-testid', 'challenge-panel');
+    this.chal.style.display = 'none';
+    this.count = el('div', 'count', '', this.root);
     const k = (keys: string, label: string) => `<span>${keys} ${label}</span>`;
     this.photoBar = el(
       'div',
@@ -141,17 +151,43 @@ export class Hud {
     this.heatRow.classList.toggle('searching', searching && heat > 0);
   }
 
-  /** Big centre message, such as NICKED. */
-  showBanner(title: string, sub = '', ms = 3200): void {
+  /** Big centre message, such as NICKED. Medal tones colour the plate. */
+  showBanner(title: string, sub = '', ms = 3200, tone: BannerTone = 'fail'): void {
     this.banner.innerHTML = `<div class="t">${escapeHtml(title)}</div>${sub ? `<div class="s">${escapeHtml(sub)}</div>` : ''}`;
-    this.banner.classList.toggle('show', true);
+    this.banner.className = `banner show ${tone}`;
     this.bannerTimer = ms / 1000;
+  }
+
+  /** The challenge clock and targets (null hides it). Rewritten only when it changes. */
+  setChallenge(p: ChallengePanel | null): void {
+    const html = p
+      ? `<div class="ct">${escapeHtml(p.title)}</div><div class="cm">${escapeHtml(p.main)}</div><div class="cs">${escapeHtml(p.sub)}</div>` +
+        `<div class="cg">${p.targets.map((t) => `<span class="${t.name.toLowerCase()}${t.live ? ' live' : ''}">${t.name} ${escapeHtml(t.text)}</span>`).join('')}</div>` +
+        (p.warn ? `<div class="cw">${escapeHtml(p.warn)}</div>` : '')
+      : '';
+    if (html === this.lastChal) return;
+    const was = this.lastChal !== '';
+    this.lastChal = html;
+    this.chal.innerHTML = html;
+    if (was !== !!html) {
+      this.chal.style.display = html ? 'block' : 'none';
+      this.root.classList.toggle('chal-on', !!html);
+    }
+  }
+
+  /** 3, 2, 1, GO: each one pops in and fades. */
+  countdown(text: string): void {
+    this.count.textContent = text;
+    this.count.classList.remove('pop');
+    void this.count.offsetWidth; // restart the animation
+    this.count.classList.add('pop');
+    this.count.classList.toggle('go', text === 'GO');
   }
 
   update(dt: number): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
-      if (this.bannerTimer <= 0) this.banner.classList.toggle('show', false);
+      if (this.bannerTimer <= 0) this.banner.classList.remove('show');
     }
   }
 

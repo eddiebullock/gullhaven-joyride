@@ -1,0 +1,818 @@
+// Challenges: races through checkpoints, timed smash sprees and getaways from
+// a sudden burst of heat. Each has a glowing start ring somewhere in town;
+// she stops inside it, a countdown runs, and the clock starts. Results earn
+// bronze, silver or gold, are saved per challenge, and each medal pays once.
+//
+// Race routes are written as junction names from the road layout, so the
+// path, its length, the checkpoints and the medal times all come from the
+// real streets rather than hand-placed coordinates.
+
+import {
+  BufferAttribute,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  InstancedMesh,
+  Matrix4,
+  MeshBasicMaterial,
+  Quaternion,
+  Vector3,
+} from 'three';
+import type { EventBus } from '../core/events';
+import type { SaveData } from '../core/save';
+import type { WorldLike } from '../core/types';
+import type { Vehicle } from '../vehicles/vehicle';
+import {
+  formatResult,
+  formatTime,
+  isBetter,
+  MEDAL_NAMES,
+  medalFor,
+  rewardFor,
+  smashPoints,
+  type ChallengeKind,
+  type Medals,
+} from './rules';
+
+type Where = { road: string; i: number } | { landmark: string };
+
+interface Def {
+  id: string;
+  kind: ChallengeKind;
+  name: string;
+  blurb: string;
+  /** Races: junction ids in order; consecutive ones share a road. */
+  route?: string[];
+  /** Races: metres into the route where the start line sits. */
+  lead?: number;
+  /** Races: metres short of the last junction where the finish sits. */
+  trimEnd?: number;
+  /** Races: medal times scale with this (bigger is more forgiving: hills, hairpins). */
+  pace?: number;
+  /** Smash and getaway starts. */
+  at?: Where;
+  /** Getaways: the heat she starts with. */
+  heat?: number;
+  /** Smash: seconds on the clock. */
+  duration?: number;
+  /** Smash and getaway medal thresholds (races work theirs out). */
+  medals?: Medals;
+  rewards?: [number, number, number];
+}
+
+const DEFS: Def[] = [
+  {
+    id: 'loop',
+    kind: 'race',
+    name: 'Round the Loop',
+    blurb: 'One lap of the ring road: the seafront, the docks, over the top of the hill and down past the headland.',
+    route: ['fw', 'fm1', 'fm2', 'pier', 'fm3', 'fe', 'ds', 'dm', 'dn', 'se', 'sc', 'sw', 'hn', 'hc', 'hs', 'fw'],
+    lead: 20,
+    rewards: [150, 350, 750],
+  },
+  {
+    id: 'hill',
+    kind: 'race',
+    name: 'Hill Climb',
+    blurb: 'Up Steps Street and round every bend of the Zigzag to the top of Gull Hill.',
+    route: ['mb2', 'mc2', 'sw'],
+    lead: 12,
+    pace: 1.5,
+  },
+  {
+    id: 'lighthouse',
+    kind: 'race',
+    name: 'Lighthouse Dash',
+    blurb: 'Over Gull Hill, round the headland and out along the cliff road to the lighthouse.',
+    route: ['mc1', 'hn', 'hc', 'lf', 'lh'],
+    lead: 12,
+    trimEnd: 6,
+    pace: 1.25,
+  },
+  {
+    id: 'harbour',
+    kind: 'race',
+    name: 'Harbour Run',
+    blurb: 'From the docks, down Harbour Road and out to the end of the pier. Brake before the ramp. Or do not.',
+    route: ['dm', 'mb3', 'fm3', 'pier', 'pe'],
+    lead: 10,
+    trimEnd: 26,
+    pace: 1.5,
+  },
+  {
+    id: 'market-smash',
+    kind: 'smash',
+    name: 'Market Mayhem',
+    blurb: 'Forty-five seconds loose in the market. Bins, boards and benches score 1, gulls 2, lamp posts 3.',
+    at: { road: 'Market Square', i: 17 },
+    duration: 45,
+    medals: [10, 20, 30],
+  },
+  {
+    id: 'cones',
+    kind: 'smash',
+    name: 'Cone Carnage',
+    blurb: 'The drift yard is lined with cones and the quay is stacked with crates. Forty-five seconds.',
+    at: { landmark: 'docks' },
+    duration: 45,
+    medals: [12, 22, 32],
+  },
+  {
+    id: 'front-smash',
+    kind: 'smash',
+    name: 'Seafront Smash',
+    blurb: 'Benches, bins, sandwich boards and a great many gulls along the front. Forty-five seconds.',
+    at: { road: 'The Loop', i: 58 },
+    duration: 45,
+    medals: [10, 20, 30],
+  },
+  {
+    id: 'leg-it',
+    kind: 'getaway',
+    name: 'Leg It',
+    blurb: 'Heat 2 out of nowhere. Lose the police as fast as you can.',
+    at: { road: 'High Street', i: 58 },
+    heat: 2,
+    medals: [110, 70, 45],
+  },
+  {
+    id: 'most-wanted',
+    kind: 'getaway',
+    name: 'Most Wanted',
+    blurb: 'Heat 4 and every patrol in town on your tail. Shake them off.',
+    at: { road: 'Chapel Street', i: 54 },
+    heat: 4,
+    medals: [170, 115, 75],
+    rewards: [150, 350, 750],
+  },
+];
+
+/**
+ * Race medal speeds in m/s (bronze, silver, gold), before a route's pace.
+ * Calibrated with the route bot in the fastest car (DECISIONS 61): gold sits
+ * between a perfect line and a careful one, bronze is in reach of anything.
+ */
+const RACE_SPEEDS: Medals = [17.5, 22.5, 27.5];
+const START_R = 6;
+const CHECK_R = 9.5;
+const COUNTDOWN = 3;
+/** Seconds a race allows out of a vehicle. */
+const OUT_LIMIT = 6;
+
+export interface PathPoint {
+  x: number;
+  y: number;
+  z: number;
+  /** Metres from the start line. */
+  s: number;
+}
+
+export interface Challenge {
+  id: string;
+  kind: ChallengeKind;
+  name: string;
+  blurb: string;
+  start: { x: number; y: number; z: number; yaw: number };
+  /** Races: the line to follow (every 2 m) and the checkpoints; the last is the finish. */
+  path: PathPoint[];
+  checkpoints: PathPoint[];
+  length: number;
+  medals: Medals;
+  /** Seconds before it counts as failed (smash: its duration). */
+  limit: number;
+  heat: number;
+  rewards: readonly [number, number, number];
+}
+
+interface RoadLike {
+  def: { name: string };
+  closed: boolean;
+  pts: { x: number; y: number; z: number; tx: number; tz: number }[];
+  nodes: Map<string, number>;
+}
+
+/** Work out every challenge for this world (none without a road network). */
+export function resolveChallenges(world: WorldLike): Challenge[] {
+  const roads = world.roads?.roads as readonly RoadLike[] | undefined;
+  if (!roads) return [];
+  const out: Challenge[] = [];
+  for (const d of DEFS) {
+    try {
+      const c = d.kind === 'race' ? resolveRace(d, roads) : resolveSpot(d, roads, world);
+      if (c) out.push(c);
+    } catch (err) {
+      console.warn(`[challenges] ${d.id} skipped`, err);
+    }
+  }
+  return out;
+}
+
+function resolveRace(d: Def, roads: readonly RoadLike[]): Challenge | null {
+  const route = d.route ?? [];
+  const pts: { x: number; y: number; z: number }[] = [];
+  const nodeAt: number[] = [];
+  for (let k = 0; k + 1 < route.length; k++) {
+    const a = route[k]!;
+    const b = route[k + 1]!;
+    const road = roads.find((r) => r.nodes.has(a) && r.nodes.has(b));
+    if (!road) throw new Error(`no road joins ${a} and ${b}`);
+    const n = road.pts.length;
+    const ia = road.nodes.get(a)!;
+    const ib = road.nodes.get(b)!;
+    let steps: number;
+    let dir: number;
+    if (road.closed) {
+      const fwd = (ib - ia + n) % n;
+      const back = (ia - ib + n) % n;
+      dir = fwd <= back ? 1 : -1;
+      steps = Math.min(fwd, back);
+    } else {
+      dir = ib >= ia ? 1 : -1;
+      steps = Math.abs(ib - ia);
+    }
+    for (let j = pts.length ? 1 : 0; j <= steps; j++) {
+      const p = road.pts[(((ia + dir * j) % n) + n) % n]!;
+      pts.push({ x: p.x, y: p.y, z: p.z });
+    }
+    nodeAt.push(pts.length - 1);
+  }
+  if (pts.length < 4) return null;
+  // distances along it
+  const s: number[] = [0];
+  for (let i = 1; i < pts.length; i++) s.push(s[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
+  const total = s[s.length - 1]!;
+  const lead = d.lead ?? 0;
+  const end = total - (d.trimEnd ?? 0);
+  const path: PathPoint[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (s[i]! < lead || s[i]! > end) continue;
+    path.push({ ...pts[i]!, s: s[i]! - lead });
+  }
+  const length = path[path.length - 1]!.s;
+  // checkpoints: every turn onto a new road, filled in so none is too far
+  // from the last, never bunched up, and always the finish
+  const wanted = nodeAt.map((i) => s[i]! - lead).filter((v) => v > 40 && v < length - 30);
+  const marks: number[] = [];
+  let last = 0;
+  for (const v of [...wanted, length]) {
+    while (v - last > 130) {
+      last += Math.min(110, (v - last) / 2);
+      marks.push(last);
+    }
+    if (v - last >= 45 || v === length) {
+      marks.push(v);
+      last = v;
+    }
+  }
+  if (marks.length >= 2 && marks[marks.length - 1]! - marks[marks.length - 2]! < 30) marks.splice(marks.length - 2, 1);
+  const at = (v: number): PathPoint => {
+    let best = path[0]!;
+    for (const p of path) if (Math.abs(p.s - v) < Math.abs(best.s - v)) best = p;
+    return best;
+  };
+  const checkpoints = marks.map(at);
+  const p0 = path[0]!;
+  const p1 = path[Math.min(3, path.length - 1)]!;
+  const pace = d.pace ?? 1;
+  const medals = RACE_SPEEDS.map((v) => Math.round((length / v) * pace)) as unknown as Medals;
+  return {
+    id: d.id,
+    kind: 'race',
+    name: d.name,
+    blurb: d.blurb,
+    start: { x: p0.x, y: p0.y, z: p0.z, yaw: Math.atan2(p1.x - p0.x, p1.z - p0.z) },
+    path,
+    checkpoints,
+    length,
+    medals,
+    limit: Math.round(medals[0] * 1.6 + 20),
+    heat: 0,
+    rewards: d.rewards ?? [100, 250, 500],
+  };
+}
+
+function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Challenge | null {
+  const at = d.at;
+  if (!at || !d.medals) return null;
+  let start: Challenge['start'];
+  if ('road' in at) {
+    const road = roads.find((r) => r.def.name === at.road);
+    const p = road?.pts[Math.min(at.i, (road?.pts.length ?? 1) - 1)];
+    if (!p) throw new Error(`no road ${at.road}`);
+    start = { x: p.x, y: p.y, z: p.z, yaw: Math.atan2(p.tx, p.tz) };
+  } else {
+    const p = world.landmarks[at.landmark];
+    if (!p) throw new Error(`no landmark ${at.landmark}`);
+    start = { x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+  }
+  return {
+    id: d.id,
+    kind: d.kind,
+    name: d.name,
+    blurb: d.blurb,
+    start,
+    path: [],
+    checkpoints: [],
+    length: 0,
+    medals: d.medals,
+    limit: d.kind === 'smash' ? (d.duration ?? 45) : 240,
+    heat: d.heat ?? 0,
+    rewards: d.rewards ?? [100, 250, 500],
+  };
+}
+
+// ---- the running game ---------------------------------------------------------
+
+export interface ChallengeHost {
+  events: EventBus;
+  save: SaveData;
+  world: WorldLike;
+  /** Ground under a point (props and decks included). */
+  groundAt(x: number, z: number, from: number): number | null;
+  hero(): {
+    pos: Vector3;
+    vel: Vector3;
+    state: string;
+    vehicle: Vehicle | null;
+  };
+  heat(): number;
+  raiseHeat(level: number): void;
+  policeOn(): boolean;
+  addMoney(n: number): void;
+  writeSave(): void;
+  restoreProps(x: number, z: number, r: number, clear: { x: number; z: number }): void;
+  /** Put her car on the start line, facing the way. */
+  placeVehicle(v: Vehicle, x: number, y: number, z: number, yaw: number): void;
+  /** Sounds: 'tick' for each count, 'go', 'check' for a checkpoint, 'win', 'fail'. */
+  sound(name: 'tick' | 'go' | 'check' | 'win' | 'fail'): void;
+  banner(title: string, sub: string, tone: 'gold' | 'silver' | 'bronze' | 'plain' | 'fail', ms?: number): void;
+  countdown(text: string): void;
+  toast(text: string, tone?: 'info' | 'good' | 'warn'): void;
+}
+
+export type Phase = 'idle' | 'countdown' | 'running';
+
+/** What the HUD panel shows while a challenge is on. */
+export interface ChallengePanel {
+  title: string;
+  main: string;
+  sub: string;
+  /** Medal targets with the one still in reach marked. */
+  targets: { name: string; text: string; live: boolean }[];
+  warn: string;
+}
+
+export interface ChallengeRow {
+  id: string;
+  kind: ChallengeKind;
+  name: string;
+  blurb: string;
+  best: string;
+  medal: number;
+  targets: string;
+  available: string;
+}
+
+const _m = new Matrix4();
+const _q = new Quaternion();
+const _p = new Vector3();
+const _s = new Vector3();
+const _c = new Color();
+const KIND_COLOUR: Record<ChallengeKind, number> = { race: 0xffcf3a, smash: 0xf2932e, getaway: 0x4f8cff };
+const CHECK_COLOUR = 0xffe27a;
+const FINISH_COLOUR = 0xffffff;
+
+export class Challenges {
+  readonly list: Challenge[];
+  readonly markers: InstancedMesh;
+  phase: Phase = 'idle';
+  active: Challenge | null = null;
+  /** Seconds on the clock (game time). */
+  t = 0;
+  /** Countdown seconds left. */
+  count = 0;
+  /** Next checkpoint index. */
+  cp = 0;
+  points = 0;
+  private outT = 0;
+  /** Seconds stood still in a start ring. */
+  private stillT = 0;
+  /** Rings she must leave before they can start again (she just finished there, or spawned in one). */
+  private disarmed = new Set<string>();
+  private lastTick = 0;
+  prompt = '';
+  /** Race countdown: the game holds her car still. */
+  holding = false;
+  /** Tests: drive races automatically along the line. */
+  bot = false;
+  private botIdx = 0;
+  private time = 0;
+  private dirty = true;
+
+  constructor(private h: ChallengeHost) {
+    this.list = resolveChallenges(h.world);
+    // every start, then two checkpoint slots: a ring and a beam each
+    this.markers = makeMarkers(this.list.length * 2 + 4);
+    h.events.on('smash', (e) => {
+      if (this.phase === 'running' && this.active?.kind === 'smash' && e.byPlayer) this.points += smashPoints(e.kind);
+    });
+    h.events.on('player:nicked', () => this.fail('Nicked', true));
+    h.events.on('player:knockedOut', () => this.fail('Knocked out', true));
+    this.layout();
+  }
+
+  /** Map and minimap icons. */
+  mapMarkers(): { x: number; z: number; kind: ChallengeKind; medal: number }[] {
+    if (this.active) return [];
+    return this.list.map((c) => ({ x: c.start.x, z: c.start.z, kind: c.kind, medal: this.h.save.challenges[c.id]?.medal ?? 0 }));
+  }
+
+  /** Where the minimap should point: the next checkpoint in a race. */
+  get target(): { x: number; z: number } | null {
+    if (this.phase !== 'running' || this.active?.kind !== 'race') return null;
+    return this.active.checkpoints[this.cp] ?? null;
+  }
+
+  rows(): ChallengeRow[] {
+    return this.list.map((c) => {
+      const rec = this.h.save.challenges[c.id];
+      const m = c.medals;
+      const targets =
+        c.kind === 'smash'
+          ? `Gold ${m[2]} · Silver ${m[1]} · Bronze ${m[0]} points`
+          : `Gold ${formatTime(m[2])} · Silver ${formatTime(m[1])} · Bronze ${formatTime(m[0])}`;
+      return {
+        id: c.id,
+        kind: c.kind,
+        name: c.name,
+        blurb: c.blurb,
+        best: rec ? formatResult(c.kind, rec.best) : 'Not tried yet',
+        medal: rec?.medal ?? 0,
+        targets,
+        available: this.blocker(c, false),
+      };
+    });
+  }
+
+  /** Why she cannot start this one right now, or ''. */
+  private blocker(c: Challenge, here: boolean): string {
+    if (c.kind === 'getaway' && !this.h.policeOn()) return 'Needs the police switched on (Paused, Police)';
+    if (!here) return '';
+    if (this.h.heat() > 0) return 'Lose the police first';
+    const hero = this.h.hero();
+    if (c.kind === 'race' && (hero.state !== 'driving' || !hero.vehicle || hero.vehicle.wrecked)) return 'Races need wheels: bring any vehicle';
+    return '';
+  }
+
+  /**
+   * Every physics step while she plays. The clock runs on simulated time, so
+   * a stalled frame never costs her time the car did not drive, and slow
+   * motion slows the clock with the world.
+   */
+  step(dt: number): void {
+    const hero = this.h.hero();
+    const v = hero.state === 'driving' ? hero.vehicle : null;
+    const pos = v ? v.phys.pos : hero.pos;
+    const speed = v ? v.phys.speed : Math.hypot(hero.vel.x, hero.vel.z);
+    if (this.phase === 'idle') this.idle(dt, pos, speed);
+    else if (this.phase === 'countdown') this.countdownStep(dt, pos);
+    else this.running(dt, pos, v);
+  }
+
+  private idle(dt: number, pos: Vector3, speed: number): void {
+    this.prompt = '';
+    let inside: Challenge | null = null;
+    for (const c of this.list) {
+      const d = Math.hypot(pos.x - c.start.x, pos.z - c.start.z);
+      if (d > START_R + 10) this.disarmed.delete(c.id);
+      if (d < START_R && Math.abs(pos.y - c.start.y) < 5 && !this.disarmed.has(c.id)) inside = c;
+    }
+    if (!inside) {
+      this.stillT = 0;
+      return;
+    }
+    const why = this.blocker(inside, true);
+    const rec = this.h.save.challenges[inside.id];
+    const best = rec ? ` · Best ${formatResult(inside.kind, rec.best)}${rec.medal ? ` (${MEDAL_NAMES[rec.medal]})` : ''}` : '';
+    if (why) {
+      this.prompt = `<b>${inside.name}</b> · ${why}`;
+      this.stillT = 0;
+      return;
+    }
+    this.prompt = `<b>${inside.name}</b> · <span class="keys-only">Stop here to start</span><span class="touch-only">Stop to start</span>${best}`;
+    this.stillT = speed < 2.5 ? this.stillT + dt : 0;
+    if (this.stillT > 0.8) this.begin(inside);
+  }
+
+  /** Start the countdown (tests can skip straight to the clock). */
+  begin(c: Challenge, skipCountdown = false): void {
+    if (this.phase !== 'idle') this.finishQuietly();
+    const hero = this.h.hero();
+    this.active = c;
+    this.phase = 'countdown';
+    this.count = COUNTDOWN;
+    this.lastTick = COUNTDOWN + 1;
+    this.t = 0;
+    this.cp = 0;
+    this.points = 0;
+    this.outT = 0;
+    this.stillT = 0;
+    this.botIdx = 0;
+    this.prompt = '';
+    this.dirty = true;
+    if (c.kind === 'race' && hero.vehicle && hero.state === 'driving') {
+      this.h.placeVehicle(hero.vehicle, c.start.x, c.start.y, c.start.z, c.start.yaw);
+      this.holding = true;
+    }
+    if (c.kind === 'smash') this.h.restoreProps(c.start.x, c.start.z, 110, hero.pos);
+    if (skipCountdown) this.go();
+  }
+
+  private countdownStep(dt: number, pos: Vector3): void {
+    const c = this.active!;
+    this.count -= dt;
+    const n = Math.ceil(this.count);
+    if (n < this.lastTick && n > 0) {
+      this.lastTick = n;
+      this.h.countdown(String(n));
+      this.h.sound('tick');
+    }
+    // wandered off, or left the car: call it off
+    const hero = this.h.hero();
+    const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > 18;
+    const noCar = c.kind === 'race' && hero.state !== 'driving';
+    if (away || noCar) {
+      this.h.toast('Start called off', 'warn');
+      this.disarmed.add(c.id);
+      this.finishQuietly();
+      return;
+    }
+    if (this.count <= 0) this.go();
+  }
+
+  private go(): void {
+    const c = this.active!;
+    this.phase = 'running';
+    this.holding = false;
+    this.count = 0;
+    this.t = 0;
+    this.h.countdown('GO');
+    this.h.sound('go');
+    if (c.kind === 'getaway') this.h.raiseHeat(c.heat);
+    this.dirty = true;
+    this.h.events.emit('challenge:start', { id: c.id });
+  }
+
+  private running(dt: number, pos: Vector3, v: Vehicle | null): void {
+    const c = this.active!;
+    this.t += dt;
+    if (c.kind === 'race') {
+      this.outT = v && !v.wrecked ? 0 : this.outT + dt;
+      if (this.outT > OUT_LIMIT) return this.fail('You left your ride');
+      // checkpoints count on wheels only
+      const cp = c.checkpoints[this.cp];
+      if (v && cp && Math.hypot(pos.x - cp.x, pos.z - cp.z) < CHECK_R && Math.abs(pos.y - cp.y) < 7) {
+        this.cp++;
+        this.dirty = true;
+        if (this.cp >= c.checkpoints.length) return this.finish(this.t);
+        this.h.sound('check');
+      }
+      if (this.t > c.limit) return this.fail('Out of time');
+    } else if (c.kind === 'smash') {
+      if (this.t >= c.limit) return this.finish(this.points);
+    } else {
+      if (!this.h.policeOn()) return this.fail('The police were switched off');
+      if (this.h.heat() === 0) return this.finish(this.t);
+      if (this.t > c.limit) return this.fail('Out of time');
+    }
+  }
+
+  private finish(value: number): void {
+    const c = this.active!;
+    const save = this.h.save;
+    const rec = save.challenges[c.id];
+    const medal = medalFor(c.kind, value, c.medals);
+    const best = isBetter(c.kind, value, rec?.best);
+    const pay = rewardFor(rec?.medal ?? 0, medal, c.rewards);
+    save.challenges[c.id] = { best: best ? value : rec!.best, medal: Math.max(medal, rec?.medal ?? 0) };
+    save.stats.challengesDone++;
+    const result = formatResult(c.kind, value);
+    const bits = [result];
+    if (best && rec) bits.push('New best');
+    if (pay > 0) bits.push(`+$${pay}`);
+    if (!medal) bits.push(this.nextTarget(c, value));
+    const tone = medal === 3 ? 'gold' : medal === 2 ? 'silver' : medal === 1 ? 'bronze' : 'plain';
+    this.h.banner(medal ? MEDAL_NAMES[medal]!.toUpperCase() : 'FINISHED', bits.join(' · '), tone, 4200);
+    this.h.sound(medal ? 'win' : 'check');
+    if (pay > 0) this.h.addMoney(pay);
+    this.h.events.emit('challenge:end', { id: c.id, finished: true, medal, value, best });
+    this.disarmed.add(c.id);
+    this.reset();
+    this.h.writeSave();
+  }
+
+  private nextTarget(c: Challenge, value: number): string {
+    const need = c.medals[0];
+    return c.kind === 'smash' ? `Bronze needs ${need - Math.round(value)} more` : `Bronze needs ${formatTime(need)}`;
+  }
+
+  /** Failed (or given up). Nicked and knocked out already have their own banner. */
+  fail(reason: string, quiet = false): void {
+    const c = this.active;
+    if (!c) return;
+    if (quiet) this.h.toast(`${c.name} failed: ${reason.toLowerCase()}`, 'warn');
+    else this.h.banner('FAILED', reason, 'fail', 2600);
+    this.h.sound('fail');
+    this.h.events.emit('challenge:end', { id: c.id, finished: false, medal: 0, value: this.t, best: false });
+    this.disarmed.add(c.id);
+    this.reset();
+  }
+
+  giveUp(): void {
+    this.fail('You gave up');
+  }
+
+  private finishQuietly(): void {
+    this.reset();
+  }
+
+  private reset(): void {
+    this.phase = 'idle';
+    this.active = null;
+    this.holding = false;
+    this.count = 0;
+    this.outT = 0;
+    this.stillT = 0;
+    this.dirty = true;
+  }
+
+  /** Rings round her at the start of a session wait until she leaves them. */
+  disarmNear(x: number, z: number): void {
+    for (const c of this.list) if (Math.hypot(x - c.start.x, z - c.start.z) < START_R + 10) this.disarmed.add(c.id);
+  }
+
+  panel(): ChallengePanel | null {
+    const c = this.active;
+    if (!c) return null;
+    const m = c.medals;
+    const lower = c.kind !== 'smash';
+    const value = c.kind === 'smash' ? this.points : this.t;
+    const targets = (['Gold', 'Silver', 'Bronze'] as const).map((name, i) => {
+      const v = m[2 - i]!;
+      return { name, text: lower ? formatTime(v) : String(v), live: lower ? value <= v : value >= v };
+    });
+    // only the best medal still in reach is lit (smash: the next one to reach)
+    if (lower) {
+      const first = targets.findIndex((t) => t.live);
+      targets.forEach((t, i) => (t.live = i === first));
+    } else {
+      const next = [...targets].reverse().find((t) => !t.live);
+      targets.forEach((t) => (t.live = t === next));
+    }
+    let main = '';
+    let sub = '';
+    let warn = '';
+    if (this.phase === 'countdown') {
+      main = c.kind === 'smash' ? `${c.limit} s` : formatTime(0);
+      sub = c.kind === 'race' ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m` : c.kind === 'getaway' ? `Heat ${c.heat} incoming` : 'Get ready';
+    } else if (c.kind === 'race') {
+      main = formatTime(this.t);
+      sub = `Checkpoint ${Math.min(this.cp + 1, c.checkpoints.length)} of ${c.checkpoints.length}`;
+      if (this.outT > 0) warn = `Get back in a vehicle: ${Math.ceil(OUT_LIMIT - this.outT)}`;
+    } else if (c.kind === 'smash') {
+      main = `${this.points} pts`;
+      sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s left`;
+    } else {
+      main = formatTime(this.t);
+      sub = this.h.heat() > 0 ? 'Lose the police' : 'Clear';
+    }
+    return { title: c.name, main, sub, targets, warn };
+  }
+
+  // ---- 3D markers ---------------------------------------------------------------
+
+  /** Lay the rings and beams out again (state changed). */
+  private layout(): void {
+    this.dirty = false;
+    const mesh = this.markers;
+    let i = 0;
+    const put = (x: number, y: number, z: number, r: number, h: number, colour: number, k = 1) => {
+      _p.set(x, y - 0.4, z);
+      _s.set(r, h, r);
+      _m.compose(_p, _q.identity(), _s);
+      mesh.setMatrixAt(i, _m);
+      mesh.setColorAt(i, _c.setHex(colour).multiplyScalar(k));
+      i++;
+    };
+    // only the rings in use are drawn: they go first and the count stops there
+    const police = this.h.policeOn();
+    for (const c of this.list) {
+      if (this.active || (c.kind === 'getaway' && !police)) continue;
+      put(c.start.x, c.start.y, c.start.z, START_R, 2.2, KIND_COLOUR[c.kind]);
+      put(c.start.x, c.start.y, c.start.z, 1.1, 70, KIND_COLOUR[c.kind], 0.8);
+    }
+    const c = this.active;
+    for (let k = 0; k < 2; k++) {
+      const cp = c && c.kind === 'race' && this.phase !== 'idle' ? c.checkpoints[this.cp + k] : undefined;
+      if (!cp) continue;
+      const finish = this.cp + k === c!.checkpoints.length - 1;
+      const colour = finish ? FINISH_COLOUR : CHECK_COLOUR;
+      put(cp.x, cp.y, cp.z, CHECK_R, k === 0 ? 3 : 1.6, colour, k === 0 ? 1 : 0.45);
+      if (k === 0) put(cp.x, cp.y, cp.z, 1.3, 60, colour, 0.9);
+    }
+    mesh.count = i;
+    mesh.visible = i > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Once per rendered frame: move the rings if anything changed, and pulse them. */
+  animate(dt: number): void {
+    this.time += dt;
+    if (this.dirty) this.layout();
+    const mat = this.markers.material as MeshBasicMaterial;
+    mat.opacity = 0.55 + Math.sin(this.time * 3.2) * 0.12;
+  }
+
+  /** Police switched on or off: getaway rings appear or go. */
+  refresh(): void {
+    this.dirty = true;
+  }
+
+  // ---- test driver ----------------------------------------------------------------
+
+  /** Steer along the race line (soak and calibration tests only). */
+  drive(v: Vehicle): void {
+    const c = this.active;
+    const p = v.phys.input;
+    if (!c || c.kind !== 'race' || this.phase !== 'running') return;
+    const path = c.path;
+    const pos = v.phys.pos;
+    let best = this.botIdx;
+    let bd = Infinity;
+    for (let i = this.botIdx; i < Math.min(path.length, this.botIdx + 40); i++) {
+      const d = (path[i]!.x - pos.x) ** 2 + (path[i]!.z - pos.z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    this.botIdx = best;
+    const sp = v.phys.speed;
+    const ahead = Math.min(path.length - 1, best + Math.round((5 + sp * 0.45) / 2));
+    const tgt = path[ahead]!;
+    const heading = Math.atan2(v.phys.fwd.x, v.phys.fwd.z);
+    const want = Math.atan2(tgt.x - pos.x, tgt.z - pos.z);
+    const diff = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
+    // the sharpest bend within braking distance sets the speed
+    const dir = (i: number) => {
+      const a = path[Math.min(path.length - 2, i)]!;
+      const b = path[Math.min(path.length - 1, i + 3)]!;
+      return Math.atan2(b.x - a.x, b.z - a.z);
+    };
+    const h0 = dir(best);
+    let bend = 0;
+    const reach = Math.round((24 + sp * 1.7) / 2);
+    for (let j = 3; j <= reach; j += 3) {
+      const d = dir(best + j) - h0;
+      bend = Math.max(bend, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))));
+    }
+    const limit = Math.max(9, 42 - bend * 34);
+    p.steer = Math.max(-1, Math.min(1, -diff * 2.2));
+    p.throttle = sp < limit ? 1 : 0;
+    p.brake = sp > limit + 4 ? 1 : 0;
+    p.handbrake = false;
+    p.boost = sp < limit - 6 && Math.abs(diff) < 0.15;
+  }
+}
+
+/** One draw call for every ring and beam: open cylinders that fade upwards. */
+function makeMarkers(count: number): InstancedMesh {
+  const geo = new CylinderGeometry(1, 1, 1, 24, 1, true);
+  geo.translate(0, 0.5, 0);
+  const pos = geo.getAttribute('position');
+  const col = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const top = pos.getY(i) > 0.5;
+    col.set([1, 1, 1, top ? 0 : 1], i * 4);
+  }
+  geo.setAttribute('color', new BufferAttribute(col, 4));
+  const mat = new MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.6,
+    depthWrite: false,
+    side: DoubleSide,
+    fog: false,
+  });
+  const mesh = new InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  mesh.name = 'challenge-markers';
+  // colours exist from the start, so the shader is the same at boot as later
+  for (let i = 0; i < count; i++) {
+    mesh.setColorAt(i, _c.setHex(0xffffff));
+    mesh.setMatrixAt(i, _m.makeScale(0, 0, 0));
+  }
+  return mesh;
+}

@@ -49,6 +49,16 @@ export class Wanted {
     if (this.level !== before) this.events.emit('wanted:level', { level: this.level, previous: before });
   }
 
+  /** Straight to at least `level` (a getaway challenge). */
+  raise(level: number): void {
+    if (!this.enabled) return;
+    const before = this.level;
+    this.heat = Math.max(this.heat, Math.min(MAX_LEVEL, level) + 0.5);
+    this.unseen = 0;
+    this.flash = 1;
+    if (this.level !== before) this.events.emit('wanted:level', { level: this.level, previous: before });
+  }
+
   clear(): void {
     const before = this.level;
     this.heat = 0;

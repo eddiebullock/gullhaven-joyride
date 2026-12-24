@@ -2,7 +2,7 @@
 
 *She smashes everything.*
 
-A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial. Press Play and go.
+A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial: press Play and go. When she wants a goal, glowing rings round town start races, smash sprees and getaways for medals.
 
 **Play it:** https://eddiebullock.github.io/gullhaven-joyride/
 
@@ -20,7 +20,9 @@ It runs on integrated graphics with a keyboard and a trackpad, and on phones and
 - **Golden chips.** Twenty to find. Seven of them hang in the air past a ramp lip and can only be grabbed mid-jump.
 - **Gulls.** Flocks on the front, the beach, the pier, the docks and the rooftops scatter when she runs or drives at them. Clip a dozy one and you get a burst of feathers. No gull is ever hurt.
 - **Radio.** Three stations, all generated live: Breakwater 98.2, Neon Tide and Low Cloud.
-- **A town map.** Every street by name, the buildings, the ramps, the chips found so far, and the police when they are after her.
+- **Challenges.** Nine glowing rings round town: four races through checkpoints (Round the Loop, Hill Climb, Lighthouse Dash, Harbour Run), three 45-second smash sprees (Market Mayhem, Cone Carnage, Seafront Smash) and two getaways that start with a sudden burst of heat (Leg It, Most Wanted). Stop inside a ring for the countdown. Every one has bronze, silver and gold, each medal pays once, and the best result is saved.
+- **A minimap.** A round map in the corner that turns with the camera: the streets round her, police on her tail, challenge rings (pinned to the rim when they are off the edge) and an arrow to wherever she asked to be shown.
+- **A town map.** Every street by name, the buildings, the ramps, the challenges, the chips found so far, and the police when they are after her.
 - **Photo mode.** Freeze the world, fly the camera round, hide the HUD and save a PNG (on a phone, straight to the share sheet).
 - **Progress that keeps.** About 25 lifetime stats (distance driven, top speed, cars taken, shops robbed, highest heat, gulls clipped, time played and more) on a Progress screen in the menu. Next time, she carries on where she left off, with her car parked beside her.
 
@@ -50,6 +52,16 @@ Drag with the mouse or trackpad to look around (this can be switched off in the 
 
 **Photo mode:** W A S D move, Q and E go down and up (Shift for faster), arrows or drag to look, Z and X zoom, H hides the key bar, Enter saves a PNG, and P or Esc goes back.
 
+## Challenges
+
+Rings of light stand round town with a tall beam you can see from streets away: **yellow** for races, **orange** for smash sprees, **blue** for getaways. Drive or walk into one and stop; a countdown runs and the clock starts.
+
+- **Races** need a vehicle (any vehicle, and she can swap mid-race). The next checkpoint glows ahead with a beam, the one after it faintly, and the minimap points at it. The finish is white. More than six seconds out of a vehicle, or running past the time limit, fails the race.
+- **Smash sprees** last 45 seconds. Bins, boards, benches, cones, crates and barrels score 1, gulls 2 and lamp posts 3. Knocked props near the start are stood back up before the clock starts.
+- **Getaways** put heat on her at GO. The clock stops when the police give up. Being nicked or knocked out fails it. They need the police switched on.
+
+The menu's **Challenges** screen lists every one with its medal times, her best and her medal, and **Show the way** puts an arrow on the minimap and a ring on the town map. **Give up challenge** appears in the menu while one is running. Medals pay $100, $250 and $500 ($150, $350 and $750 for the lap and Most Wanted), topped up when she improves. Results go in the save and the save code, and the Progress screen counts them.
+
 ## Playing on a phone or tablet
 
 Open the link and turn the phone sideways. The controls appear by themselves on any touch screen:
@@ -74,13 +86,17 @@ Phones start on the Low graphics tier and Auto will not climb past Medium by its
 
 ## Saving and progress
 
-Everything saves on the device by itself: cash, golden chips, best jump, every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
+Everything saves on the device by itself: cash, golden chips, best jump, challenge medals and bests, every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
+
+If a phone takes the graphics away from the page (it happens under memory pressure), the game pauses and carries on when they come back, or offers a reload with everything already saved.
 
 Progress on a phone and on a laptop are separate. To move it, open the menu, then **Progress**, then **Copy save code**, and paste the code into **Load save code** on the other device. Settings stay with each device. Older saves from before the stats were added carry over automatically.
 
 ## Quality
 
-The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decision 33).
+The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decision 33).
+
+**Loading.** The download is about 1.5 MB compressed (the physics engine is a separate file the browser fetches in parallel), and every shader is compiled behind the loading bar, so the title and the first seconds of play run without a stall.
 
 ## Running it locally
 
@@ -104,7 +120,7 @@ npm run zip          # gullhaven-joyride.zip for itch.io
 
 ### Browser tests
 
-`npm run test:e2e` builds the game, serves it under `/gullhaven-joyride/` like GitHub Pages, and runs the smoke, street-life, props, gulls, golden chips, photo mode, phone (touch controls in an emulated iPhone, with real multi-touch events) and save-and-progress tests in Chrome with software rendering. The tests wait on game time rather than wall-clock time, so they pass on slow machines and in CI. Some tests are opt-in:
+`npm run test:e2e` builds the game, serves it under `/gullhaven-joyride/` like GitHub Pages, and runs the smoke, street-life, props, gulls, golden chips, photo mode, challenges and minimap, phone (touch controls in an emulated iPhone, with real multi-touch events), save-and-progress, lost-graphics-context and boot-time tests in Chrome with software rendering. The tests wait on game time rather than wall-clock time, so they pass on slow machines and in CI. Some tests are opt-in:
 
 ```sh
 SHOTS=1 npx playwright test          # also take screenshots into screenshots/latest/
@@ -126,7 +142,8 @@ Names, the title, the tagline, shop names, number plates, billboard lines and in
 ## Debugging
 
 - **F3** shows frame rate and time, draw calls, triangles, physics bodies, the quality tier, where Smal is and the time of day.
-- In development, or with `?debug=1` on the URL, `window.__game` has helpers: `teleportTo('pier')`, `spawn('swift')`, `setTime(0.8)`, `setQuality('low')`, `wanted(3)`, `autopilot(true)`, `camera(pos, look)` and `state()`. The tests use the same helpers.
+- In development, or with `?debug=1` on the URL, `window.__game` has helpers: `teleportTo('pier')`, `spawn('swift')`, `setTime(0.8)`, `setQuality('low')`, `wanted(3)`, `autopilot(true)`, `camera(pos, look)`, `challenges()`, `startChallenge('harbour')`, `raceBot(true)` (drives a race along its line) and `state()`. The tests use the same helpers.
+- `window.__bootLog` lists how long each loading step took.
 - Saves are kept in `localStorage` under `gullhaven-joyride/v2` (an older `v1` save is migrated on first load and left in place). `state()` includes the stats, the resume point and the touch mode, and `persist()` writes the save on demand.
 
 ## How it is built
