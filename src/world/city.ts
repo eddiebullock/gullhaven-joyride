@@ -87,6 +87,9 @@ export class City implements WorldLike {
     const features = new Landmarks(physics, terrain, roads);
     await step(0.92, 'Filling the sea');
     const water = new Water(terrain);
+    // ray casts only see colliders after a step: let the static town register
+    // so props and gulls can find the ground, decks and rooftops
+    physics.world.step();
     const props = new Smashables(physics, roads.walkways, buildings.shops, features);
     const city = new City({ terrain, roads, buildings, water, features, signs, props });
     progress(1, 'Done');

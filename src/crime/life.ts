@@ -24,6 +24,8 @@ import { Combat } from './combat';
 import { Pickups } from './pickups';
 import { Shops } from './shops';
 import { Wanted } from './wanted';
+import { Gulls, type FlockSpot } from '../world/gulls';
+import { SEED } from '../world/layout';
 
 export interface LifeHost {
   physics: Physics;
@@ -59,6 +61,7 @@ export class Life {
   readonly combat: Combat;
   readonly pickups = new Pickups();
   readonly shops: Shops;
+  readonly gulls: Gulls | null = null;
   private arrestT = 0;
   private heroHitCd = 0;
   private obstacles: Obstacle[] = [];
@@ -140,23 +143,64 @@ export class Life {
           h.fx.impact(x, y + 1, z, 1.5);
           if (vol > 0) h.audio.play('glass', { volume: vol * 0.7 });
         } else h.fx.impact(x, y, z, 0.4);
-        if (!byPlayer) return;
-        h.save.smashed++;
-        this.smashCombo++;
-        this.smashT = 2.5;
-        if (h.save.smashed % 25 === 0) h.events.emit('toast', { text: `${h.save.smashed} things smashed`, ms: 1800, tone: 'good' });
+        if (byPlayer) this.countSmash();
       };
+    }
+
+    // gulls round the front, the pier, the docks and the market roofs
+    const lm = h.world.landmarks;
+    const flock = (k: string, r: number, n: number, airborne = 0, dx = 0, dz = 0): FlockSpot | null => {
+      const p = lm[k];
+      return p ? { x: p.x + dx, z: p.z + dz, r, n, airborne } : null;
+    };
+    const flocks = [
+      flock('front', 12, 8, 0, 0, 10),
+      flock('beach', 16, 9, 2),
+      flock('beach', 14, 6, 1, 10, 48),
+      flock('pier', 5, 6),
+      flock('pierEnd', 6, 6, 2),
+      flock('bigWheel', 7, 4),
+      flock('docks', 14, 6, 1),
+      flock('crane', 10, 7),
+      flock('market', 14, 7),
+      flock('lighthouse', 10, 6, 3),
+    ].filter((f): f is FlockSpot => !!f);
+    if (flocks.length) {
+      const gulls = new Gulls(h.physics, flocks, h.world.seaLevel, (x, z) => h.world.heightAt(x, z), SEED + 91);
+      gulls.onHit = (x, y, z, byPlayer) => {
+        h.fx.feathers(x, y, z);
+        const vol = this.near(_v.set(x, y, z));
+        if (vol > 0) h.audio.play('gull', { volume: Math.min(1, vol * 1.4), pitch: 1.15 + Math.random() * 0.2 });
+        if (byPlayer) this.countSmash();
+      };
+      gulls.onScatter = (x, y, z) => {
+        const vol = this.near(_v.set(x, y, z));
+        if (vol > 0.1) h.audio.play('gull', { volume: vol * 0.8, pitch: 0.9 + Math.random() * 0.3 });
+      };
+      this.gulls = gulls;
+      h.scene.add(gulls.root);
     }
 
     h.events.on('crime', (e) => this.wanted.commit(e.kind));
     h.events.on('shot', (e) => {
       this.peds?.scare(e.x, e.z, 38);
       this.traffic?.scare(e.x, e.z, 45);
+      this.gulls?.scare(e.x, e.z, 50);
     });
+    h.events.on('explosion', (e) => this.gulls?.scare(e.x, e.z, 80));
     h.events.on('player:shove', (e) => this.onShove(e.x, e.z, e.facing, e.power));
     h.events.on('wanted:level', (e) => {
       if (e.level > e.previous && e.level >= 1) h.audio.play('alarm', { volume: 0.25 });
     });
+  }
+
+  /** Something Smal knocked over: counts, and a quick run of them pays. */
+  private countSmash(): void {
+    const s = this.h.save;
+    s.smashed++;
+    this.smashCombo++;
+    this.smashT = 2.5;
+    if (s.smashed % 25 === 0) this.h.events.emit('toast', { text: `${s.smashed} things smashed`, ms: 1800, tone: 'good' });
   }
 
   private near(p: Vector3): number {
@@ -373,6 +417,11 @@ export class Life {
     const hx = f0.x;
     const hz = f0.z;
     h.world.props?.update(dt, focus.x, focus.z, (x, z) => playing && Math.hypot(x - hx, z - hz) < 9);
+    if (this.gulls) {
+      const car = hero.state === 'driving' ? hero.vehicle : null;
+      const speed = car ? car.phys.speed : Math.hypot(hero.vel.x, hero.vel.z);
+      this.gulls.update(dt, playing ? f0 : focus, playing ? speed : 0, !!car, h.vehicles(), car);
+    }
     // a run of smashes in quick succession
     if (this.smashT > 0) {
       this.smashT -= dt;

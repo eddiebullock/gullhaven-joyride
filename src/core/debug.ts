@@ -97,6 +97,8 @@ export function installDebug(game: Game): void {
         heat: game.life?.wanted.level ?? 0,
         money: game.save.money,
         smashed: game.save.smashed,
+        gulls: game.life?.gulls?.count ?? 0,
+        gullsFlying: game.life?.gulls?.flying ?? 0,
         health: h.health,
         bodies: game.physics.bodyCount(),
         drawCalls: info.render.calls,

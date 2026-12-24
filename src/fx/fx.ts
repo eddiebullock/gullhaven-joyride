@@ -244,6 +244,8 @@ const SPLASH = new Color(0.88, 0.95, 1.0);
 const DEBRIS = new Color(0.55, 0.5, 0.45);
 const FIRE = new Color(1.7, 0.72, 0.18);
 const FLAME_CORE = new Color(2.2, 1.6, 0.5);
+const FEATHER = new Color(0.96, 0.95, 0.92);
+const FEATHER_GREY = new Color(0.62, 0.66, 0.7);
 const _c = new Color();
 
 export class Fx {
@@ -252,23 +254,25 @@ export class Fx {
   private sparks = new Particles({ cap: 300, blending: AdditiveBlending, gravity: 14, drag: 0.6, grow: -0.6, fadeIn: 0 });
   private water = new Particles({ cap: 600, blending: NormalBlending, gravity: 12, drag: 0.4, grow: 0.6, fadeIn: 0 });
   private fire = new Particles({ cap: 360, blending: NormalBlending, gravity: -3, drag: 1.5, grow: 0.5, fadeIn: 0.05 });
+  private featherPs = new Particles({ cap: 160, blending: NormalBlending, gravity: 1.4, drag: 2.6, grow: 0, fadeIn: 0 });
   readonly skids = new SkidMarks();
   /** Multiplier on particle counts (quality). */
   budget = 1;
 
   constructor() {
-    this.root.add(this.skids.mesh, this.smoke.points, this.water.points, this.sparks.points, this.fire.points);
+    this.root.add(this.skids.mesh, this.smoke.points, this.water.points, this.sparks.points, this.fire.points, this.featherPs.points);
   }
 
   /** Brightness of unlit particles (smoke, spray): dimmer at night. */
   setLight(l: number): void {
     this.smoke.setLight(l);
     this.water.setLight(l);
+    this.featherPs.setLight(l);
   }
 
   setViewportHeight(h: number, fovDeg: number): void {
     const s = h / (2 * Math.tan((fovDeg * Math.PI) / 360));
-    for (const p of [this.smoke, this.sparks, this.water, this.fire]) p.setScale(s);
+    for (const p of [this.smoke, this.sparks, this.water, this.fire, this.featherPs]) p.setScale(s);
   }
 
   tyreSmoke(x: number, y: number, z: number, vx: number, vz: number, amount: number): void {
@@ -350,6 +354,17 @@ export class Fx {
     }
   }
 
+  /** A burst of white and grey feathers (a gull clipped by a car). */
+  feathers(x: number, y: number, z: number): void {
+    const n = Math.round(22 * Math.max(0.5, this.budget));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1 + Math.random() * 3.5;
+      _c.copy(Math.random() < 0.7 ? FEATHER : FEATHER_GREY);
+      this.featherPs.emit(x, y, z, Math.cos(a) * sp, 0.5 + Math.random() * 3, Math.sin(a) * sp, 1.6 + Math.random() * 1.4, 0.1 + Math.random() * 0.08, _c);
+    }
+  }
+
   /** A puff of grey smoke from a damaged engine. */
   smokePuff(x: number, y: number, z: number, shade: number, size: number): void {
     if (Math.random() > this.budget) return;
@@ -387,6 +402,7 @@ export class Fx {
     this.sparks.update(dt);
     this.water.update(dt);
     this.fire.update(dt);
+    this.featherPs.update(dt);
     this.skids.update(dt);
   }
 }
