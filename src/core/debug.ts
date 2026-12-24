@@ -96,6 +96,7 @@ export function installDebug(game: Game): void {
         police: game.life?.police?.responding ?? 0,
         heat: game.life?.wanted.level ?? 0,
         money: game.save.money,
+        smashed: game.save.smashed,
         health: h.health,
         bodies: game.physics.bodyCount(),
         drawCalls: info.render.calls,

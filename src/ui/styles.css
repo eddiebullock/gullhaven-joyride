@@ -642,3 +642,13 @@ button {
   color: var(--cream);
   text-shadow: 0 2px 0 var(--ink), 0 0 12px rgba(0, 0, 0, 0.5);
 }
+.status .smash {
+  font-family: var(--display);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--marmalade);
+}
+.status .smash.up {
+  animation: cash-up 0.35s ease;
+}

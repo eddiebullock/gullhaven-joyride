@@ -9,6 +9,7 @@ import type { VehicleKind } from '../config/tuning';
 import { Buildings } from './buildings';
 import { Landmarks } from './landmarks';
 import { LANDMARKS, MAP, SEED } from './layout';
+import { Smashables } from './props';
 import { RoadNetwork } from './roads';
 import { SignAtlas } from './signs';
 import { baseHeight, Terrain } from './terrain';
@@ -36,6 +37,7 @@ export class City implements WorldLike {
   readonly water: Water;
   readonly features: Landmarks;
   readonly signs: SignAtlas;
+  readonly props: Smashables;
 
   private constructor(parts: {
     terrain: Terrain;
@@ -44,6 +46,7 @@ export class City implements WorldLike {
     water: Water;
     features: Landmarks;
     signs: SignAtlas;
+    props: Smashables;
   }) {
     this.terrain = parts.terrain;
     this.roads = parts.roads;
@@ -51,7 +54,8 @@ export class City implements WorldLike {
     this.water = parts.water;
     this.features = parts.features;
     this.signs = parts.signs;
-    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root);
+    this.props = parts.props;
+    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root);
 
     for (const [id, l] of Object.entries(LANDMARKS)) {
       this.landmarks[id] = { x: l.x, y: this.heightAt(l.x, l.z), z: l.z, yaw: l.yaw };
@@ -83,7 +87,8 @@ export class City implements WorldLike {
     const features = new Landmarks(physics, terrain, roads);
     await step(0.92, 'Filling the sea');
     const water = new Water(terrain);
-    const city = new City({ terrain, roads, buildings, water, features, signs });
+    const props = new Smashables(physics, roads.walkways, buildings.shops, features);
+    const city = new City({ terrain, roads, buildings, water, features, signs, props });
     progress(1, 'Done');
     return city;
   }

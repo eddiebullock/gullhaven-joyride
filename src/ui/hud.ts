@@ -27,6 +27,8 @@ export class Hud {
   private lastCash = -1;
   private lastHealth = -1;
   private lastHeat = -1;
+  private smash: HTMLDivElement;
+  private lastSmashed = -1;
   private lastSpeed = -1;
   private lastPrompt = '';
   private hintTimer = 0;
@@ -57,11 +59,21 @@ export class Hud {
     this.healthFill = el('span', '', '', hb);
     this.heatRow = el('div', 'heat', '', this.status);
     for (let i = 0; i < 5; i++) this.heatPips.push(el('span', '', '', this.heatRow));
+    this.smash = el('div', 'smash', '', this.status);
     this.banner = el('div', 'banner', '', this.root);
   }
 
   /** Cash, health (0..1) and heat level, with a pulse when heat rises. */
-  setStatus(cash: number, health01: number, heat: number, flash: number, searching: boolean): void {
+  setStatus(cash: number, health01: number, heat: number, flash: number, searching: boolean, smashed = 0): void {
+    if (smashed !== this.lastSmashed) {
+      this.smash.textContent = smashed > 0 ? `${smashed.toLocaleString('en-GB')} smashed` : '';
+      if (this.lastSmashed >= 0 && smashed > this.lastSmashed) {
+        this.smash.classList.toggle('up', false);
+        void this.smash.offsetWidth;
+        this.smash.classList.toggle('up', true);
+      }
+      this.lastSmashed = smashed;
+    }
     if (cash !== this.lastCash) {
       this.cash.textContent = `$${cash.toLocaleString('en-GB')}`;
       if (this.lastCash >= 0 && cash > this.lastCash) {

@@ -231,6 +231,9 @@ export class Combat {
     }
     fx.impact(_hit.x, _hit.y, _hit.z, 0.25);
     fx.dust(_hit.x, _hit.y, _hit.z, 1);
+    // knock loose things about
+    const body = hit.collider.parent();
+    if (body && body.isDynamic()) body.applyImpulseAtPoint({ x: d.x * 45, y: d.y * 45 + 10, z: d.z * 45 }, _hit, true);
   }
 
   // ---- police -----------------------------------------------------------

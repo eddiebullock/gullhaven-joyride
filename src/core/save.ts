@@ -19,6 +19,8 @@ export interface SaveData {
   hintsSeen: boolean;
   /** Cash in pocket. */
   money: number;
+  /** Things smashed, ever. */
+  smashed: number;
 }
 
 const KEY = 'gullhaven-joyride/v1';
@@ -39,6 +41,7 @@ export function defaultSave(): SaveData {
     bestJump: { distance: 0, airtime: 0 },
     hintsSeen: false,
     money: 0,
+    smashed: 0,
   };
 }
 
@@ -55,6 +58,7 @@ export function loadSave(): SaveData {
       settings: { ...fallback.settings, ...(parsed.settings ?? {}) },
       bestJump: { ...fallback.bestJump, ...(parsed.bestJump ?? {}) },
       chips: Array.isArray(parsed.chips) ? parsed.chips.filter((n) => typeof n === 'number') : [],
+      smashed: typeof parsed.smashed === 'number' && Number.isFinite(parsed.smashed) ? Math.max(0, Math.floor(parsed.smashed)) : 0,
       money: typeof parsed.money === 'number' && Number.isFinite(parsed.money) ? Math.max(0, Math.floor(parsed.money)) : 0,
     };
   } catch {

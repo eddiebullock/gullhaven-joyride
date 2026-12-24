@@ -188,6 +188,8 @@ export class VehiclePhysics {
   readonly fwd = new Vector3(0, 0, 1);
   readonly right = new Vector3(-1, 0, 0);
   readonly vel = new Vector3();
+  /** Velocity going into the current step, before any crash took it away. */
+  readonly preVel = new Vector3();
 
   readState(): void {
     const t = this.body.translation();
@@ -206,6 +208,7 @@ export class VehiclePhysics {
   step(dt: number): void {
     const s = this.spec;
     const body = this.body;
+    this.preVel.copy(this.vel);
     if (body.isSleeping()) {
       const inp = this.input;
       if (inp.throttle > 0 || inp.brake > 0 || Math.abs(inp.steer) > 0) body.wakeUp();

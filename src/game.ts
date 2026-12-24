@@ -77,6 +77,8 @@ export class Game {
   private fpsFrames = 0;
   private fps = 60;
   private lastFrameDt = 1 / 60;
+  /** Stunt tracking for the car she is driving. */
+  private air = { t: 0, t0: 0, x: 0, z: 0, peak: 0, speed: 0 };
 
   constructor(
     container: HTMLElement,
@@ -321,6 +323,14 @@ export class Game {
       const b = vehicleColliders.get(e.collider2());
       const v = a ?? b;
       if (!v) return;
+      const other = a ? e.collider2() : e.collider1();
+      if (this.world.props?.contact(other, v.phys.preVel, v.driver === 'player')) {
+        // the lamp gives way: keep most of the speed instead of stopping dead
+        const pv = v.phys.preVel;
+        v.phys.body.setLinvel({ x: pv.x * 0.75, y: pv.y * 0.75, z: pv.z * 0.75 }, true);
+        if (v.driver === 'player') this.cam.shake(0.5);
+        return;
+      }
       const intensity = e.maxForceMagnitude() / (v.spec.mass * 60);
       const isPlayer = v.driver === 'player' || (a?.driver === 'player') || (b?.driver === 'player');
       this.events.emit('vehicle:impact', { vehicleId: v.id, position: v.phys.pos, intensity, isPlayer });
@@ -401,11 +411,65 @@ export class Game {
     this.hud.update(dt);
     this.feel.update(dt * this.loop.timeScale, this.loop.paused, this.playing);
 
-    if (this.playing) this.updateHud(dt);
+    if (this.playing) {
+      this.updateStunts();
+      this.updateHud(dt);
+    }
     this.post.setNight(this.sky.night);
     this.renderer.info.reset();
     this.post.render(dt);
     this.updateDebug(dt);
+  }
+
+  /** Big air: a moment of slow motion, then distance and airtime on landing. */
+  private updateStunts(): void {
+    const hero = this.hero;
+    const v = hero.state === 'driving' ? hero.vehicle : null;
+    const a = this.air;
+    if (!v || this.loop.paused) {
+      a.t = 0;
+      this.loop.timeScale = 1;
+      return;
+    }
+    const p = v.phys;
+    if (p.groundedCount === 0) {
+      if (a.t === 0) {
+        a.t0 = this.simTime;
+        a.x = p.pos.x;
+        a.z = p.pos.z;
+        a.peak = 0;
+        a.speed = p.speed;
+      }
+      // airtime in game seconds, so slow motion and slow frames do not inflate it
+      a.t = Math.max(1e-6, this.simTime - a.t0);
+      const ground = this.world.heightAt(p.pos.x, p.pos.z);
+      const sea = this.world.seaLevel ?? -1e9;
+      a.peak = Math.max(a.peak, p.pos.y - Math.max(ground, sea));
+      // slow motion for real air, never for long
+      const big = a.t > 0.45 && a.peak > 3.2 && a.speed > 14;
+      this.loop.timeScale = big && a.t < 2.2 ? 0.5 : 1;
+      return;
+    }
+    this.loop.timeScale = 1;
+    if (a.t > 0.85) {
+      const dist = Math.hypot(p.pos.x - a.x, p.pos.z - a.z);
+      const best = this.save.bestJump;
+      const record = dist > best.distance;
+      if (record) {
+        best.distance = dist;
+        best.airtime = Math.max(best.airtime, a.t);
+        writeSave(this.save);
+      }
+      const bonus = Math.round(dist * 2 + a.t * 20);
+      this.life.addMoney(bonus);
+      this.events.emit('stunt:land', { distance: dist, airtime: a.t, best: record });
+      this.events.emit('toast', {
+        text: `${record ? 'New best! ' : ''}${dist.toFixed(0)} m jump, ${a.t.toFixed(1)} s air  +$${bonus}`,
+        ms: 2400,
+        tone: 'good',
+      });
+    }
+    a.t = 0;
   }
 
   private handleUiKeys(): void {
@@ -551,9 +615,9 @@ export class Game {
   }
 
   private statsLine(): string {
-    const chips = this.save.chips.length;
-    const best = this.save.bestJump;
-    return `Golden chips ${chips}/20 · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air`;
+    const s = this.save;
+    const best = s.bestJump;
+    return `Cash $${s.money.toLocaleString('en-GB')} · ${s.smashed} smashed · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air`;
   }
 
   private resize(): void {

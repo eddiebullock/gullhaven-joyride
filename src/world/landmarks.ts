@@ -59,6 +59,10 @@ export class Landmarks {
   private poolMat: ShaderMaterial | null = null;
   private wheelAngle = 0;
   readonly lampPositions: Vector3[] = [];
+  /** Street lamps that can be knocked down: instance, collider and light pool index. */
+  readonly streetLamps: { base: Vector3; yaw: number; collider: RAPIER.Collider; pool: number }[] = [];
+  lampMesh: InstancedMesh | null = null;
+  poolMesh: InstancedMesh | null = null;
 
   constructor(
     private physics: Physics,
@@ -793,14 +797,16 @@ export class Landmarks {
     spots.forEach((s, i) => {
       _q.setFromAxisAngle(_y, s.yaw);
       mesh.setMatrixAt(i, _m.compose(s.p, _q, _s));
-      this.physics.world.createCollider(
+      const collider = this.physics.world.createCollider(
         RAPIER.ColliderDesc.cylinder(3, 0.12).setTranslation(s.p.x, s.p.y + 3, s.p.z).setCollisionGroups(GROUPS.static),
         this.body,
       );
+      this.streetLamps.push({ base: s.p.clone(), yaw: s.yaw, collider, pool: this.lampPositions.length });
       this.lampPositions.push(new Vector3(s.p.x + Math.sin(s.yaw) * 1.25, s.p.y, s.p.z + Math.cos(s.yaw) * 1.25));
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    this.lampMesh = mesh;
     this.root.add(mesh);
 
     // pools of light on the ground
@@ -836,6 +842,7 @@ export class Landmarks {
     });
     pools.frustumCulled = false;
     pools.renderOrder = 2;
+    this.poolMesh = pools;
     this.root.add(pools);
   }
 

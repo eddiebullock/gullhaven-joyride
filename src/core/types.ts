@@ -3,6 +3,7 @@
 import type { Object3D } from 'three';
 import type { VehicleKind } from '../config/tuning';
 import type { ShopSpot } from '../world/buildings';
+import type { Smashables } from '../world/props';
 import type { RoadNetwork } from '../world/roads';
 
 export interface Pose {
@@ -39,4 +40,6 @@ export interface WorldLike {
   readonly roads?: RoadNetwork;
   /** Shop doors that can be robbed. */
   readonly shops?: readonly ShopSpot[];
+  /** Bins, benches, lamps and the like that can be knocked flying. */
+  readonly props?: Smashables;
 }

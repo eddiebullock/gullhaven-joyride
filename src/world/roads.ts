@@ -45,7 +45,11 @@ export interface Road {
 export interface Walkway {
   road: number;
   side: number;
-  pts: { x: number; y: number; z: number }[];
+  /** Points down the middle; (ox, oz) points away from the road. */
+  pts: { x: number; y: number; z: number; ox: number; oz: number }[];
+  /** Pavement width. */
+  width: number;
+  district: DistrictId;
 }
 
 export interface Junction {
@@ -635,8 +639,10 @@ export class RoadNetwork implements Flattener {
           side,
           pts: run.map((i) => {
             const q = r.pts[i]!;
-            return { x: q.x - q.tz * mid * side, y: q.y + KERB_H, z: q.z + q.tx * mid * side };
+            return { x: q.x - q.tz * mid * side, y: q.y + KERB_H, z: q.z + q.tx * mid * side, ox: -q.tz * side, oz: q.tx * side };
           }),
+          width: outer - inner,
+          district: r.pts[run[Math.floor(run.length / 2)]!]!.district,
         });
         const verts: number[] = [];
         const idx: number[] = [];

@@ -66,6 +66,8 @@ export class Life {
   private prompt = '';
   /** Seconds left on a respawn banner (controls are free, but no new arrests). */
   private grace = 0;
+  private smashCombo = 0;
+  private smashT = 0;
 
   constructor(private h: LifeHost) {
     this.wanted = new Wanted(h.events);
@@ -127,6 +129,25 @@ export class Life {
     }
     h.scene.add(this.pickups.mesh, this.combat.tracers.lines);
 
+    const props = h.world.props;
+    if (props) {
+      props.onSmash = (kind, x, y, z, byPlayer) => {
+        const p = _v.set(x, y, z);
+        const vol = this.near(p);
+        const sfx = kind === 'bin' ? 'bin' : kind === 'cone' ? 'pop' : kind === 'lamp' ? 'crunch' : kind === 'barrel' ? 'thud' : 'crunch';
+        if (vol > 0) h.audio.play(sfx, { volume: vol, pitch: 0.85 + Math.random() * 0.3 });
+        if (kind === 'lamp') {
+          h.fx.impact(x, y + 1, z, 1.5);
+          if (vol > 0) h.audio.play('glass', { volume: vol * 0.7 });
+        } else h.fx.impact(x, y, z, 0.4);
+        if (!byPlayer) return;
+        h.save.smashed++;
+        this.smashCombo++;
+        this.smashT = 2.5;
+        if (h.save.smashed % 25 === 0) h.events.emit('toast', { text: `${h.save.smashed} things smashed`, ms: 1800, tone: 'good' });
+      };
+    }
+
     h.events.on('crime', (e) => this.wanted.commit(e.kind));
     h.events.on('shot', (e) => {
       this.peds?.scare(e.x, e.z, 38);
@@ -158,7 +179,7 @@ export class Life {
     this.h.events.emit('crime', { kind, x: p.x, z: p.z });
   }
 
-  private addMoney(n: number): void {
+  addMoney(n: number): void {
     if (n === 0) return;
     const s = this.h.save;
     s.money = Math.max(0, Math.round(s.money + n));
@@ -348,6 +369,22 @@ export class Life {
       this.peds.render(dt, alpha);
     }
     if (playing) this.police?.manage(dt, focus.x, focus.z);
+    const f0 = this.heroTarget();
+    const hx = f0.x;
+    const hz = f0.z;
+    h.world.props?.update(dt, focus.x, focus.z, (x, z) => playing && Math.hypot(x - hx, z - hz) < 9);
+    // a run of smashes in quick succession
+    if (this.smashT > 0) {
+      this.smashT -= dt;
+      if (this.smashT <= 0) {
+        if (this.smashCombo >= 4) {
+          const bonus = this.smashCombo * 5;
+          this.addMoney(bonus);
+          h.events.emit('toast', { text: `Smash run x${this.smashCombo}: +$${bonus}`, ms: 1800, tone: 'good' });
+        }
+        this.smashCombo = 0;
+      }
+    }
     this.combat.update(dt);
     this.combat.updateVehicles(dt);
     const seen = this.police ? this.police.seesHero(dt) : false;
@@ -389,7 +426,7 @@ export class Life {
     }
     h.audio.siren(playing ? siren : 0);
 
-    h.hud.setStatus(h.save.money, hero.health / 100, this.wanted.level, this.wanted.flash, this.wanted.level > 0 && !seen);
+    h.hud.setStatus(h.save.money, hero.health / 100, this.wanted.level, this.wanted.flash, this.wanted.level > 0 && !seen, h.save.smashed);
   }
 
   /** Context prompt (shop robbery), or empty. */
