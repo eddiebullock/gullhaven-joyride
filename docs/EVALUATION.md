@@ -1,0 +1,145 @@
+# Smal Joyride: evaluation and the mobile and progress brief
+
+Written 24 December 2026, at tag `m6-polish` (commit 7e29e1b). Part 1 is an honest look at where the game stands. Part 2 is the implementation brief built from it: a self-contained prompt that an engineer or agent could pick up cold. Part 3 records what was built from it.
+
+---
+
+## Part 1: evaluation
+
+### What already works
+
+- Driving is the strongest part: an arcade ray-cast car with drift, boost, jumps and slow motion, a chase camera, crash damage tuned to be forgiving, and 16 kinds of vehicle.
+- The city is complete enough to roam: five districts, a pier and big wheel, docks, a lighthouse headland, ramps, smashable street furniture, gulls, traffic, people, police with a five-pip heat system, guns, shop robberies and golden chips to collect.
+- It never breaks under test: a 10-minute driving soak (heap flat, no NaN, no errors), smoke, screenshot and feature specs, and 27 unit tests, all in CI before every deploy.
+- Budget on a laptop: Low is about 116 draw calls and 398k triangles; Medium about 166 calls and 519k triangles.
+
+### Findings, by area
+
+Severity: **blocker** stops someone playing; **major** hurts the experience a lot; **minor** is polish.
+
+#### A. Mobile (the headline gap)
+
+| # | Finding | Severity |
+|---|---|---|
+| A1 | There are no touch controls at all. On a phone the title's Play button works, then nothing can be controlled: the game is unplayable. | blocker |
+| A2 | The only camera input is a mouse drag on the canvas, gated behind the Mouse look setting. A second finger would fight the first. | blocker |
+| A3 | The HUD has no media queries. On a landscape phone (about 844 x 390 CSS px) the 64 px speedometer sits where a right thumb goes, the toast pill wraps off screen, and the key hints describe keys she does not have. | major |
+| A4 | The title wordmark is sized from the width only (`17vw`), so on a short landscape screen the wordmark, tagline, dedication and button overflow the height. | major |
+| A5 | Prompts say `<kbd>F</kbd> Take the van`: meaningless without a keyboard. | major |
+| A6 | Pause, map and photo mode open only from the keyboard (Esc, M, P). The map closes only from the keyboard. Photo mode cannot be driven at all by touch. | blocker |
+| A7 | Portrait orientation is unmanaged: the scene renders but the layout assumes landscape. | major |
+| A8 | No fullscreen, no home-screen manifest and no Apple web-app meta tags, so browser chrome eats a third of a landscape phone screen. | major |
+| A9 | Quality: Auto starts on Medium (shadows, bloom, MSAA post) on every device. A phone with a device pixel ratio of 3 would also run a 4x multisampled half-float post target. The Low tier applies a CSS `filter` to the canvas, which costs a full-screen compositing pass every frame on mobile GPUs. | major |
+| A10 | iOS: Web Audio is silenced by the ring/silent switch unless the audio session is set to playback; pinch and double-tap zoom and the long-press callout are not fully suppressed; the AudioContext can be left interrupted after a phone call or app switch. | minor |
+
+#### B. Saving statistics and progress
+
+| # | Finding | Severity |
+|---|---|---|
+| B1 | Only five things persist: cash, things smashed, golden chips found, best jump and settings. Nothing else she does is remembered: distance, top speed, cars taken, robberies, highest heat, time played. | major |
+| B2 | Saves happen only on some events (cash changes, a chip, a record jump, a settings change). Smashes that do not pay, and anything since the last cash change, are lost if the tab is closed or a phone kills it in the background. There is no save on `pagehide` or `visibilitychange`, which are the only events mobile browsers reliably deliver. | major |
+| B3 | Where she was is not saved: every session restarts at the seafront at the same time of day. On a phone, where the browser discards background tabs freely, that feels like losing progress. | major |
+| B4 | The schema has no migration path. `version: 1` is checked, and any other value silently resets the save. Adding fields safely needs a v2 with a migration from v1, and a separate storage key so an old cached copy of the page can never overwrite a new save with defaults. | major |
+| B5 | Progress on her phone and on her laptop are separate (localStorage is per device and per browser). There is no way to carry it across. | major |
+| B6 | Safari deletes script-written storage for a site after seven days without a visit, unless the site was added to the Home Screen. A save code (export and import) is the safety net; asking for persistent storage helps where supported. | major |
+| B7 | There is no screen that shows her statistics: one grey line at the bottom of the pause menu. | minor |
+
+#### C. Performance and rendering
+
+| # | Finding | Severity |
+|---|---|---|
+| C1 | Medium is over the 400k triangle budget (about 519k, of which about 80k is the shadow pass). | minor |
+| C2 | No real-hardware fps measurement yet: every number comes from SwiftShader in CI. Auto quality covers this at runtime. | minor |
+| C3 | Fallen lamp posts still cast shadows on Medium. | minor |
+
+#### D. Feel and polish
+
+| # | Finding | Severity |
+|---|---|---|
+| D1 | Photo mode keeps engine and radio audio playing over a frozen world. | minor |
+| D2 | The photo camera can pass through walls. | minor |
+| D3 | The map shows faint banding on hills. | minor |
+| D4 | No minimap or compass while driving: the full map is one key away, which is fine on a laptop but a big detour on a phone. | minor |
+| D5 | No light goals beyond chips and jumps (time trials, smash runs). | minor |
+
+### Priorities
+
+1. **Mobile playable** (A1 to A10): the user asked for it, and it is a blocker today.
+2. **Statistics and progress saved** (B1 to B7): asked for, and cheap to do well.
+3. Small polish that touches the same code: photo-mode audio (D1), fallen-lamp shadows (C3), map banding (D3).
+4. Deferred, logged for later: minimap (D4), challenges (D5), photo camera collision (D2), Medium triangle budget and real-hardware profiling (C1, C2).
+
+---
+
+## Part 2: implementation brief
+
+> You are continuing work on **Smal Joyride**, a Three.js and Rapier open-world sandbox in strict TypeScript with Vite, at `~/gullhaven-joyride`. It deploys to GitHub Pages from `main` through GitHub Actions, which runs typecheck, unit tests and Playwright before publishing. Read `CLAUDE.md`, `DECISIONS.md` and `README.md` first. Never use emojis anywhere. Never force-push `main`. Work independently; stop only for a login, a payment, or deleting something that is not yours. Log each judgement call in `DECISIONS.md`.
+>
+> **Goal 1: make it fully playable on a phone or tablet in landscape**, without changing anything for keyboard, mouse or gamepad players.
+>
+> 1. **Detect touch.** A device is a touch device when `(pointer: coarse)` matches or `navigator.maxTouchPoints > 0` and there is no fine pointer. `?touch=1` forces touch mode, for tests and for checking on a laptop. Show the touch controls on touch devices from the start; also show them the moment any `pointerType === 'touch'` event arrives, and hide them again when a key is pressed (a laptop with a touchscreen should keep both working). Put a `touch` class on `<body>` while the controls are shown so CSS can adapt.
+> 2. **Touch input feeds `Input`, not the game.** Add to `src/core/input.ts`: an analog stick value, a set of touch-held actions (counted in `held()`, queued as presses on the down edge exactly like keys and pad buttons), and a look-drag accumulator. Nothing downstream (hero, vehicle, combat, feel) should need to know about touch.
+> 3. **Controls overlay** (`src/ui/touch.ts`, plain DOM and CSS):
+>    - Left 45% of the screen: a floating joystick that appears under the thumb. On foot it moves her, and pushing it to the rim sprints. In a vehicle it steers (horizontal only, so a wobbly thumb never brakes).
+>    - Right of the screen: dragging anywhere that is not a button turns the camera, always on regardless of the Mouse look setting.
+>    - Button clusters by mode. On foot: Jump (large), Shove, Shoot, Get in (glows when a vehicle is in reach), Dance. In a vehicle: Gas (large pedal), Brake (pedal), Drift (handbrake), Boost, Get out, Horn, Shoot.
+>    - Top left: Menu, Map, Photo. Tapping the radio station under the speedometer changes station.
+>    - Photo mode: the stick flies the camera, dragging looks, plus Up, Down, Zoom in, Zoom out, Hide, Save and Back buttons.
+>    - Use Pointer Events with pointer capture and track every finger by `pointerId`, so thumbs on the stick, a pedal and the camera at once never steal from each other. Release everything on `pointercancel`, blur and when the page is hidden.
+>    - Buttons are at least 56 px, labelled in words (no icons that need explaining, no emojis), respect `env(safe-area-inset-*)`, and show a pressed state.
+> 4. **Responsive interface** for short screens (`max-height: 500px`) and for `body.touch`: smaller status block, speedometer moved clear of the pedals, toasts that wrap, key hints replaced by touch hints, prompts that name the on-screen button instead of a key, a title screen sized by height as well as width, a pause menu with large tap targets that scrolls. The map closes with a tap.
+> 5. **Portrait:** on a touch device in portrait show a "Turn your phone sideways" card with a "Play upright anyway" button. Do not block play.
+> 6. **Fullscreen and installability:** on a touch device the Play button requests fullscreen and a landscape orientation lock where the browser supports them (both fail quietly on iPhone). Add a web app manifest (`display: fullscreen`, `orientation: landscape`, PNG icons) and the Apple web-app meta tags and touch icon, so Add to Home Screen gives a full-screen app on iPhone. Add a Fullscreen toggle to the pause menu where the API exists.
+> 7. **Viewport hygiene:** `maximum-scale=1, user-scalable=no` on the viewport meta, `-webkit-touch-callout: none`, `-webkit-tap-highlight-color: transparent`, suppress `gesturestart` and double-tap zoom.
+> 8. **Mobile performance:** on touch devices Auto starts on Low and never climbs above Medium by itself; cap the pixel ratio at 1.25; drop the canvas CSS filter on Low; turn off renderer antialiasing on high-density touch screens. Keep Low under the laptop budget (200 draw calls, 400k triangles).
+> 9. **Audio on iOS:** set `navigator.audioSession.type = 'playback'` where it exists; resume an interrupted or suspended AudioContext on the next touch while playing.
+>
+> **Goal 2: save her statistics and progress, robustly.**
+>
+> 1. **Schema v2** in `src/core/save.ts` with a `stats` block: time played, sessions, first and last played, distance driven and on foot, top speed, cars taken, carjacks, cars wrecked, big crashes, jumps landed, total airtime, people knocked out, shops robbed, shots fired, highest heat, times nicked, times knocked out, gulls clipped, lamps snapped, cash earned, cash lost, photos saved. Add `resume` (position, facing, time of day, the vehicle kind she was driving).
+> 2. **Migration:** store v2 under a new key (`gullhaven-joyride/v2`). On load read v2; if absent, migrate v1 (keep all its fields, default the rest) and leave the v1 key untouched. Sanitise every field: finite numbers, clamped ranges, known enum values, unique integer chip ids. A corrupt save must load as defaults and never throw.
+> 3. **Saving cadence:** autosave every 15 s while playing, and on `visibilitychange` to hidden, `pagehide` and `beforeunload`. Keep the existing event saves. Writes stay wrapped in try/catch.
+> 4. **Stats tracking** (`src/core/stats.ts`): listen on the typed event bus for entries, carjacks, crimes, shots, heat, arrests, knockouts, money and stunts, and measure distance, top speed and play time per frame (ignore teleports, pauses, photo mode and the title screen). Add a `smash` event so gulls and lamps can be told apart.
+> 5. **Resume:** when she presses Play, put her back at the nearest road to where she was, at the saved time of day, with the vehicle she was driving parked beside her. Heat always starts at zero. Skip resume if the saved spot is outside the world bounds.
+> 6. **Progress screen** in the pause menu: every stat, formatted for a British reader (miles, mph, hours and minutes), plus golden chips and best jump.
+> 7. **Carry progress between devices:** "Copy save code" (a versioned, checksummed base64 string) and "Load save code" (paste, validate, confirm, reload). Keep settings device-local when importing. Ask the browser for persistent storage after the first play.
+>
+> **Goal 3: small polish on the same code paths:** silence the world in photo mode, stop fallen lamps casting shadows, soften map hill banding, add Skip time to the pause menu for touch players.
+>
+> **Tests and acceptance.**
+> - Unit (Vitest): v1 to v2 migration, sanitising garbage and hostile values, save code round trip and rejection of tampered codes, stats formatting.
+> - E2E (Playwright, Chrome with touch emulation at an iPhone-sized landscape viewport, `hasTouch`, `isMobile`): title fits the screen; Play shows the touch controls; the joystick walks her; Get in enters a car; Gas drives it; Menu pauses and the Progress screen lists stats; the map opens and closes by tap; photo mode opens and exits by tap; portrait shows the rotate card; no console errors. Keyboard specs keep passing unchanged.
+> - E2E: stats and position survive a reload; autosave fires on `visibilitychange`.
+> - Typecheck clean, all unit tests pass, the full e2e suite passes, the build stays under 25 MB.
+> - README documents touch controls, saving, save codes and Add to Home Screen; DECISIONS logs each judgement call; tag `m7-mobile`; push and confirm the deploy is live.
+
+---
+
+## Part 3: what was built
+
+Everything in goals 1 and 2, and most of goal 3, shipped at tag `m7-mobile`. Each judgement call is in `DECISIONS.md`, entries 40 to 55. The README has the player-facing side in "Playing on a phone or tablet" and "Saving and progress".
+
+| Finding | Outcome |
+|---|---|
+| A1, A2, A6 touch controls, camera, menus | `src/ui/touch.ts`: floating stick, camera drag, foot, vehicle and photo button sets, Menu, Map and Photo buttons. A tap closes the map. Buttons press virtual keys on `Input`, so nothing else changed. |
+| A3, A4, A5 layout and prompts | Short-screen and `body.touch` styles; the title is sized by height too; prompts and hints name buttons on touch. |
+| A7 portrait | Rotate card with "Play upright anyway". |
+| A8 fullscreen and install | Fullscreen and a landscape lock on Play where supported, a manifest and icons, Apple web-app tags, and a Fullscreen toggle in the menu. |
+| A9 mobile performance | Auto starts on Low on phones and stops at Medium; pixel ratio capped at 1.25; smaller shadow maps; 2x MSAA on the post target; no canvas CSS filter on phones. |
+| A10 iOS audio and gestures | Playback audio session, resume on touch, no pinch, callout or tap highlight. |
+| B1 to B4 stats, cadence, resume, migration | Save v2 under its own key with migration from v1, a sanitiser, about 25 stats from `src/core/stats.ts`, autosave every 15 s plus on hide and close, and resume at the nearest road with her car. |
+| B5, B6 devices and Safari eviction | Save codes (copy and load, checksummed, settings stay local), a persistent-storage request, and Add to Home Screen advice in the README. |
+| B7 stats screen | Progress screen in the pause menu, in miles and mph. |
+| C3 fallen lamp shadows | Fixed: they follow the High-only rule. |
+| D1 photo audio | Fixed: photo mode silences the world. On phones Save opens the share sheet. |
+| D3 map banding | Fixed: the terrain is drawn as an image and smoothed. It is also faster, and fits short screens. |
+| Skip time for touch | Added to the pause menu. |
+
+Tests added: `tests/unit/save.test.ts` (migration, sanitising, save codes, stats and formatting), `tests/e2e/mobile.spec.ts` (an emulated iPhone in landscape with real multi-touch, plus portrait) and `tests/e2e/progress.spec.ts` (stats count, save on hide, resume after a reload, save code to a fresh device). CI now runs both new browser specs before every deploy.
+
+Still open, in priority order:
+
+1. **Check on real phones.** Every number so far comes from emulation and software rendering. Things to look for on an iPhone and an Android phone: frame rate on Low and Medium, thumb reach on the largest and smallest phones, and the share sheet in photo mode.
+2. **Minimap or compass while driving (D4).** On a phone the full map is a button away, which is fine but slower than a glance.
+3. **Light challenges (D5)**, such as time trials between landmarks and smash runs against the clock, with best times kept in the save.
+4. **Photo camera collision (D2)** and **Medium's triangle budget (C1)**.

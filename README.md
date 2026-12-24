@@ -2,11 +2,11 @@
 
 *She smashes everything.*
 
-A sun-soaked seaside open-world sandbox that runs in a laptop browser. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial. Press Play and go.
+A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial. Press Play and go.
 
 **Play it:** https://eddiebullock.github.io/gullhaven-joyride/
 
-It runs on integrated graphics with a keyboard and a trackpad. A gamepad works too.
+It runs on integrated graphics with a keyboard and a trackpad, and on phones and tablets with on-screen touch controls. A gamepad works too. Her stats and progress save by themselves.
 
 ## What is in it
 
@@ -21,7 +21,8 @@ It runs on integrated graphics with a keyboard and a trackpad. A gamepad works t
 - **Gulls.** Flocks on the front, the beach, the pier, the docks and the rooftops scatter when she runs or drives at them. Clip a dozy one and you get a burst of feathers. No gull is ever hurt.
 - **Radio.** Three stations, all generated live: Breakwater 98.2, Neon Tide and Low Cloud.
 - **A town map.** Every street by name, the buildings, the ramps, the chips found so far, and the police when they are after her.
-- **Photo mode.** Freeze the world, fly the camera round, hide the HUD and save a PNG.
+- **Photo mode.** Freeze the world, fly the camera round, hide the HUD and save a PNG (on a phone, straight to the share sheet).
+- **Progress that keeps.** About 25 lifetime stats (distance driven, top speed, cars taken, shops robbed, highest heat, gulls clipped, time played and more) on a Progress screen in the menu. Next time, she carries on where she left off, with her car parked beside her.
 
 Everything you see and hear is made by the game's own code. There are no image, model or sound files (see [CREDITS.md](CREDITS.md)).
 
@@ -49,9 +50,37 @@ Drag with the mouse or trackpad to look around (this can be switched off in the 
 
 **Photo mode:** W A S D move, Q and E go down and up (Shift for faster), arrows or drag to look, Z and X zoom, H hides the key bar, Enter saves a PNG, and P or Esc goes back.
 
+## Playing on a phone or tablet
+
+Open the link and turn the phone sideways. The controls appear by themselves on any touch screen:
+
+| On screen | On foot | In a vehicle |
+| --- | --- | --- |
+| Left thumb, anywhere on the left | Move (push to the edge to sprint) | Steer |
+| Drag anywhere on the right | Look around | Look around |
+| Jump | Jump | |
+| Gas and Brake | | Go, brake and reverse |
+| Drift and Boost | | Handbrake, boost |
+| Get in / Get out | Take any vehicle (the button glows when one is close) | Get out |
+| Punch | Shove, punch, rob a shop at its door | |
+| Horn, Shoot, Radio, Reset | Shoot | Horn, shoot from the window, change station, back on the road |
+| Menu, Map, Photo | Pause, the town map (tap it to close), photo mode | The same |
+
+In photo mode the left thumb flies the camera, dragging looks, and there are buttons for up, down, zoom, hide and save.
+
+**Best on iPhone:** in Safari tap Share, then **Add to Home Screen**. The game then opens full screen with its own icon, and Safari will not clear its saved progress after a week away. On Android, Play goes full screen by itself (and the menu has a Fullscreen button).
+
+Phones start on the Low graphics tier and Auto will not climb past Medium by itself. Pressing any key on a keyboard hides the touch controls again; touching the screen brings them back. Add `?touch=1` to the address to see the touch controls on a laptop.
+
+## Saving and progress
+
+Everything saves on the device by itself: cash, golden chips, best jump, every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
+
+Progress on a phone and on a laptop are separate. To move it, open the menu, then **Progress**, then **Copy save code**, and paste the code into **Load save code** on the other device. Settings stay with each device. Older saves from before the stats were added carry over automatically.
+
 ## Quality
 
-The menu has Low, Medium, High and Auto. Auto starts on Medium and changes tier to keep frames smooth. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decision 33).
+The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decision 33).
 
 ## Running it locally
 
@@ -75,7 +104,7 @@ npm run zip          # gullhaven-joyride.zip for itch.io
 
 ### Browser tests
 
-`npm run test:e2e` builds the game, serves it under `/gullhaven-joyride/` like GitHub Pages, and runs the smoke, street-life, props, gulls, golden chips and photo mode tests in Chrome with software rendering. The tests wait on game time rather than wall-clock time, so they pass on slow machines and in CI. Some tests are opt-in:
+`npm run test:e2e` builds the game, serves it under `/gullhaven-joyride/` like GitHub Pages, and runs the smoke, street-life, props, gulls, golden chips, photo mode, phone (touch controls in an emulated iPhone, with real multi-touch events) and save-and-progress tests in Chrome with software rendering. The tests wait on game time rather than wall-clock time, so they pass on slow machines and in CI. Some tests are opt-in:
 
 ```sh
 SHOTS=1 npx playwright test          # also take screenshots into screenshots/latest/
@@ -98,7 +127,7 @@ Names, the title, the tagline, shop names, number plates, billboard lines and in
 
 - **F3** shows frame rate and time, draw calls, triangles, physics bodies, the quality tier, where Smal is and the time of day.
 - In development, or with `?debug=1` on the URL, `window.__game` has helpers: `teleportTo('pier')`, `spawn('swift')`, `setTime(0.8)`, `setQuality('low')`, `wanted(3)`, `autopilot(true)`, `camera(pos, look)` and `state()`. The tests use the same helpers.
-- Saves are kept in `localStorage` under `gullhaven-joyride/v1`.
+- Saves are kept in `localStorage` under `gullhaven-joyride/v2` (an older `v1` save is migrated on first load and left in place). `state()` includes the stats, the resume point and the touch mode, and `persist()` writes the save on demand.
 
 ## How it is built
 
@@ -107,7 +136,7 @@ TypeScript (strict), three.js for rendering, Rapier for physics, Vite for the bu
 ```
 src/
   main.ts, game.ts   boot, the fixed-step loop, wiring
-  core/              input, physics wrapper, events, save, quality, post-processing, debug hooks
+  core/              input, physics wrapper, events, save and stats, device, quality, post-processing, debug hooks
   world/             terrain, roads, buildings, landmarks, water, sky, props, gulls
   vehicles/          ray-cast vehicle physics, procedural car models
   player/            Smal: on foot, entering and leaving vehicles, tumbles
@@ -117,7 +146,7 @@ src/
   camera/            chase, foot, title and photo cameras
   fx/                skids, smoke, sparks, splashes, fire, feathers, game feel
   audio/             synthesised engines, effects and radio
-  ui/                title, HUD, pause menu
+  ui/                title, HUD, touch controls, map, pause menu and Progress screen
 ```
 
 Every design decision and trade-off is logged in [DECISIONS.md](DECISIONS.md).
