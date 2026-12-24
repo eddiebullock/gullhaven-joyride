@@ -128,6 +128,7 @@ export function installDebug(game: Game): void {
         bodies: game.physics.bodyCount(),
         drawCalls: info.render.calls,
         wheelsDrawn: wheelPool.drawn,
+        wheelsFar: wheelPool.drawnFar,
         triangles: info.render.triangles,
         geometries: info.memory.geometries,
         textures: info.memory.textures,

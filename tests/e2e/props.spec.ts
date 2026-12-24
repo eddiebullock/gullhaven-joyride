@@ -213,7 +213,11 @@ test('gulls perch, scatter and get clipped', async ({ page }) => {
   const hitsBefore = await page.evaluate(() => (window as any).__gullHits);
   const flockAt = await page.evaluate(() => {
     const g = (window as any).__game.game;
-    const f = g.life.gulls.flocks.find((x: any) => x.gulls.some((b: any) => b.state === 'perch' && !b.floating));
+    // always the same flock on the front (its gulls are put back on the
+    // ground below): picking the first one with a gull still perched depended
+    // on which had been scattered, so the run-up changed from run to run
+    let f: any = null;
+    for (const x of g.life.gulls.flocks) if (!f || Math.hypot(x.cx + 40, x.cz - 206) < Math.hypot(f.cx + 40, f.cz - 206)) f = x;
     return f ? { x: f.cx, z: f.cz } : null;
   });
   console.log('flock:', flockAt);

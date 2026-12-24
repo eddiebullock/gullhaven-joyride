@@ -1,82 +1,159 @@
 // A vehicle in the world: physics body, model, interpolation and damage.
 
-import { BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector2, Vector3 } from 'three';
+import { BufferGeometry, Euler, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector2, Vector3, type Camera } from 'three';
 import type { VehicleKind, VehicleSpec } from '../config/tuning';
 import { VEHICLES } from '../config/tuning';
 import { RAPIER, type Physics } from '../core/physics';
 import { vehicleMaterial, worldMaterial, type GlowUniform } from '../world/materials';
-import { buildVehicleBody, buildWheel } from './models';
+import { buildVehicleBody, buildWheel, buildWheelFar } from './models';
 import { VehiclePhysics } from './physics';
 
 export type DriverKind = 'player' | 'ai' | null;
 
-const wheelCache = new Map<string, BufferGeometry>();
-function wheelGeo(spec: VehicleSpec): BufferGeometry {
-  const key = `${spec.wheelRadius}-${spec.wheelWidth}`;
-  let g = wheelCache.get(key);
-  if (!g) {
-    g = buildWheel(spec.wheelRadius, spec.wheelWidth);
-    wheelCache.set(key, g);
-  }
-  return g;
+/** Wheels further than this from the camera use the cheap shape. */
+const WHEEL_DETAIL = 40;
+/** Generous sphere round a wheel for the view test. */
+const WHEEL_CULL_R = 1.5;
+
+interface WheelSet {
+  near: InstancedMesh;
+  far: InstancedMesh;
+  /** Where every wheel really is, slot by slot; zero scale means hidden. */
+  local: Float32Array;
+  free: number[];
+  live: Uint8Array;
+  /** One past the highest slot in use. */
+  top: number;
+}
+
+export interface WheelSlot {
+  set: WheelSet;
+  index: number;
 }
 
 /**
  * Every wheel in the world shares a few instanced meshes (one per wheel
  * size), so a car costs one draw call for its body and nothing for wheels.
+ * Cars write their wheels into slots; once a frame, after the camera has
+ * moved, flush() packs the wheels in view into the meshes, full detail near
+ * the camera and a cheap shape further out. Wheels cost more triangles than
+ * the bodies they carry (four times 132), and the pool used to draw every
+ * one of them in the town, behind the camera too.
  */
 class WheelPool {
   readonly root = new Group();
-  private pools = new Map<string, { mesh: InstancedMesh; free: number[]; live: Uint8Array }>();
+  private sets = new Map<string, WheelSet>();
   private static readonly CAP = 160;
-  private zero = new Matrix4().makeScale(0, 0, 0);
+  private frustum = new Frustum();
+  private pv = new Matrix4();
+  private sphere = new Sphere(new Vector3(), WHEEL_CULL_R);
+  private shadows = true;
+  /** Wheels drawn last frame, and how many of those were the cheap shape (tests and the debug overlay). */
+  drawn = 0;
+  drawnFar = 0;
 
-  alloc(spec: VehicleSpec): { mesh: InstancedMesh; index: number } {
+  alloc(spec: VehicleSpec): WheelSlot {
     const key = `${spec.wheelRadius}-${spec.wheelWidth}`;
-    let p = this.pools.get(key);
-    if (!p) {
-      const mesh = new InstancedMesh(wheelGeo(spec), worldMaterial(), WheelPool.CAP);
-      mesh.castShadow = true;
-      mesh.frustumCulled = false;
-      for (let i = 0; i < WheelPool.CAP; i++) mesh.setMatrixAt(i, this.zero);
-      // draw only up to the highest slot in use, not the whole capacity
-      mesh.count = 0;
-      p = { mesh, free: [...Array(WheelPool.CAP).keys()].reverse(), live: new Uint8Array(WheelPool.CAP) };
-      this.pools.set(key, p);
-      this.root.add(mesh);
+    let set = this.sets.get(key);
+    if (!set) {
+      const make = (geo: BufferGeometry) => {
+        const m = new InstancedMesh(geo, worldMaterial(), WheelPool.CAP);
+        m.castShadow = this.shadows;
+        m.frustumCulled = false; // flush() does the culling, wheel by wheel
+        m.count = 0;
+        m.visible = false;
+        this.root.add(m);
+        return m;
+      };
+      set = {
+        near: make(buildWheel(spec.wheelRadius, spec.wheelWidth)),
+        far: make(buildWheelFar(spec.wheelRadius, spec.wheelWidth)),
+        local: new Float32Array(WheelPool.CAP * 16),
+        free: [...Array(WheelPool.CAP).keys()].reverse(),
+        live: new Uint8Array(WheelPool.CAP),
+        top: 0,
+      };
+      this.sets.set(key, set);
     }
-    // lowest free slot first, so the drawn range stays short
+    // lowest free slot first, so the packing loop stays short
     let best = -1;
-    for (let i = 0; i < p.free.length; i++) if (best < 0 || p.free[i]! < p.free[best]!) best = i;
+    for (let i = 0; i < set.free.length; i++) if (best < 0 || set.free[i]! < set.free[best]!) best = i;
     if (best < 0) throw new Error('wheel pool full');
-    const index = p.free[best]!;
-    p.free[best] = p.free[p.free.length - 1]!;
-    p.free.pop();
-    p.live[index] = 1;
-    p.mesh.count = Math.max(p.mesh.count, index + 1);
-    return { mesh: p.mesh, index };
+    const index = set.free[best]!;
+    set.free[best] = set.free[set.free.length - 1]!;
+    set.free.pop();
+    set.live[index] = 1;
+    set.local.fill(0, index * 16, index * 16 + 16);
+    set.top = Math.max(set.top, index + 1);
+    return { set, index };
   }
 
-  release(mesh: InstancedMesh, index: number): void {
-    for (const p of this.pools.values()) {
-      if (p.mesh !== mesh) continue;
-      mesh.setMatrixAt(index, this.zero);
-      mesh.instanceMatrix.needsUpdate = true;
-      p.free.push(index);
-      p.live[index] = 0;
-      while (mesh.count > 0 && !p.live[mesh.count - 1]) mesh.count--;
-    }
+  write(slot: WheelSlot, m: Matrix4): void {
+    m.toArray(slot.set.local, slot.index * 16);
+  }
+
+  hide(slot: WheelSlot): void {
+    slot.set.local.fill(0, slot.index * 16, slot.index * 16 + 16);
+  }
+
+  release(slot: WheelSlot): void {
+    const s = slot.set;
+    this.hide(slot);
+    s.free.push(slot.index);
+    s.live[slot.index] = 0;
+    while (s.top > 0 && !s.live[s.top - 1]) s.top--;
   }
 
   setShadows(on: boolean): void {
-    for (const p of this.pools.values()) p.mesh.castShadow = on;
+    this.shadows = on;
+    for (const s of this.sets.values()) s.near.castShadow = s.far.castShadow = on;
   }
 
-  /** Wheels drawn (tests and the debug overlay). */
-  get drawn(): number {
-    let n = 0;
-    for (const p of this.pools.values()) n += p.mesh.count;
-    return n;
+  /** Once a frame, after the camera has moved and before drawing. */
+  flush(camera: Camera): void {
+    camera.updateMatrixWorld();
+    this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pv);
+    const e = camera.matrixWorld.elements;
+    const cx = e[12]!;
+    const cy = e[13]!;
+    const cz = e[14]!;
+    const near2 = WHEEL_DETAIL * WHEEL_DETAIL;
+    const c = this.sphere.center;
+    let drawn = 0;
+    let far = 0;
+    for (const s of this.sets.values()) {
+      const L = s.local;
+      const na = s.near.instanceMatrix.array as Float32Array;
+      const fa = s.far.instanceMatrix.array as Float32Array;
+      let nn = 0;
+      let nf = 0;
+      for (let i = 0; i < s.top; i++) {
+        const o = i * 16;
+        // hidden (zero scale): the first column has no length
+        if (!s.live[i] || (L[o] === 0 && L[o + 1] === 0 && L[o + 2] === 0)) continue;
+        c.set(L[o + 12]!, L[o + 13]!, L[o + 14]!);
+        if (!this.frustum.intersectsSphere(this.sphere)) continue;
+        const dx = c.x - cx;
+        const dy = c.y - cy;
+        const dz = c.z - cz;
+        if (dx * dx + dy * dy + dz * dz < near2) na.set(L.subarray(o, o + 16), nn++ * 16);
+        else fa.set(L.subarray(o, o + 16), nf++ * 16);
+      }
+      for (const [m, n] of [[s.near, nn], [s.far, nf]] as const) {
+        m.count = n;
+        m.visible = n > 0;
+        if (n > 0) {
+          m.instanceMatrix.clearUpdateRanges();
+          m.instanceMatrix.addUpdateRange(0, n * 16);
+          m.instanceMatrix.needsUpdate = true;
+        }
+      }
+      drawn += nn + nf;
+      far += nf;
+    }
+    this.drawn = drawn;
+    this.drawnFar = far;
   }
 }
 
@@ -89,7 +166,6 @@ const _wq = new Quaternion();
 const _we = new Euler();
 const _ws = new Vector3(1, 1, 1);
 const _wp = new Vector3();
-const _zero = new Matrix4().makeScale(0, 0, 0);
 
 export class Vehicle {
   readonly id = nextId++;
@@ -97,7 +173,7 @@ export class Vehicle {
   readonly phys: VehiclePhysics;
   readonly root = new Group();
   readonly bodyMesh: Mesh;
-  private wheelSlots: { mesh: InstancedMesh; index: number }[] = [];
+  private wheelSlots: WheelSlot[] = [];
   readonly lights: GlowUniform = { value: 0 };
   /** Beacon phases (blue, red) for police light bars. */
   readonly flash = { value: new Vector2() };
@@ -205,8 +281,7 @@ export class Vehicle {
       const slot = this.wheelSlots[i]!;
       if (s.twoWheeler && !w.left) {
         // scooter: one visible wheel per axle, centred
-        slot.mesh.setMatrixAt(slot.index, _wm.makeScale(0, 0, 0));
-        slot.mesh.instanceMatrix.needsUpdate = true;
+        wheelPool.hide(slot);
         continue;
       }
       if (s.twoWheeler) _wp.set(0, w.local.y - w.suspLen, w.local.z);
@@ -216,8 +291,7 @@ export class Vehicle {
       }
       _wq.setFromEuler(_we.set(w.spin, w.front ? -this.phys.steerAngle : 0, 0, 'YXZ'));
       _wm.compose(_wp, _wq, _ws).premultiply(this.root.matrix);
-      slot.mesh.setMatrixAt(slot.index, _wm);
-      slot.mesh.instanceMatrix.needsUpdate = true;
+      wheelPool.write(slot, _wm);
     }
     this.lights.value = this.headlightsOn && !this.wrecked ? 1 : 0;
     if (this.siren) {
@@ -234,10 +308,7 @@ export class Vehicle {
     this.phys.body.setEnabled(on);
     this.root.visible = on;
     if (!on) {
-      for (const w of this.wheelSlots) {
-        w.mesh.setMatrixAt(w.index, _zero);
-        w.mesh.instanceMatrix.needsUpdate = true;
-      }
+      for (const w of this.wheelSlots) wheelPool.hide(w);
       this.driver = null;
       this.siren = false;
     }
@@ -297,7 +368,7 @@ export class Vehicle {
   dispose(physics: Physics): void {
     for (const c of this.phys.colliders) vehicleColliders.delete(c.handle);
     physics.world.removeRigidBody(this.phys.body);
-    for (const w of this.wheelSlots) wheelPool.release(w.mesh, w.index);
+    for (const w of this.wheelSlots) wheelPool.release(w);
     this.wheelSlots = [];
     this.bodyMesh.geometry.dispose();
     (this.bodyMesh.material as { dispose(): void }).dispose();

@@ -23,6 +23,8 @@ import { Rng } from '../core/rng';
 import { ChunkBuilder, GeoBuilder, SURFACES } from './geo';
 import { LANDMARKS, LAUNCH_RAMP, SEED, ZONES } from './layout';
 import { NIGHT, worldMaterial } from './materials';
+import { InstancedLod } from './instancedLod';
+import { ShadowShape } from './shadowProxy';
 import type { Road, RoadNetwork } from './roads';
 import type { Terrain } from './terrain';
 
@@ -31,6 +33,8 @@ const _q = new Quaternion();
 const _p = new Vector3();
 const _s = new Vector3(1, 1, 1);
 const _y = new Vector3(0, 1, 0);
+/** Trees and palms further than this from her use their cheap shapes. */
+const TREE_DETAIL_RANGE = 120;
 
 export interface RampInfo {
   x: number;
@@ -56,6 +60,8 @@ export class Landmarks {
   private rng = new Rng(SEED ^ 0x1a9d);
   private wheel: Group | null = null;
   private gondolas: InstancedMesh | null = null;
+  private treeLod: InstancedLod | null = null;
+  private palmLod: InstancedLod | null = null;
   private wheelCentre = new Vector3();
   private beam: Group | null = null;
   private beamMat: ShaderMaterial | null = null;
@@ -675,47 +681,69 @@ export class Landmarks {
     // around the square and the lighthouse road
     for (const z of [56, 70, 100, 114]) for (const x of [6, 34]) spots.push(new Vector3(x, this.ground(x, z), z));
     for (let z = 120; z < 200; z += 22) spots.push(new Vector3(-218, this.ground(-218, z), z));
+    // A palm three ways: full detail near her (316 triangles), a far shape
+    // with a coarser trunk and two-part fronds (144), and a shadow stand-in (102).
     const g = new GeoBuilder();
-    // curved trunk
+    const far = new GeoBuilder();
+    const shadow = new ShadowShape();
     const segs = 7;
-    let px = 0;
-    for (let i = 0; i < segs; i++) {
-      const t = i / segs;
-      const r0 = 0.32 - t * 0.12;
-      const r1 = 0.32 - (t + 1 / segs) * 0.12;
-      const nx = px + 0.18 * (i + 1) * 0.3;
-      g.cylinder((px + nx) / 2, (i + 0.5) * 1.15, 0, r0, 1.2, 7, 0x8a7158, 'y', 0x8a7158, r1, 0, SURFACES.wood);
-      px = nx;
-    }
     const topY = segs * 1.15;
+    // the trunk leans a little more with every section: x at height i sections
+    const lean = (i: number) => 0.027 * i * (i + 1);
+    const trunk = (b: GeoBuilder, n: number, sides: number) => {
+      for (let j = 0; j < n; j++) {
+        const i0 = (j / n) * segs;
+        const i1 = ((j + 1) / n) * segs;
+        const r0 = 0.32 - (i0 / segs) * 0.12;
+        const r1 = 0.32 - (i1 / segs) * 0.12;
+        const len = (i1 - i0) * 1.15;
+        b.cylinder((lean(i0) + lean(i1)) / 2, (i0 + i1) * 0.575, 0, r0, len + 0.05, sides, 0x8a7158, 'y', 0x8a7158, r1, 0, SURFACES.wood);
+        if (b === far) shadow.prism((lean(i0) + lean(i1)) / 2, 0, i0 * 1.15, i1 * 1.15, r0, r1, 5);
+      }
+    };
+    trunk(g, 7, 7);
+    trunk(far, 3, 5);
+    const px = lean(segs);
+    // each frond is a drooping blade in parts: [z, y, half-width] along it
+    const near: [number, number, number][] = [[0, 0, 0.12], [1.6, 0.35, 0.55], [3.1, -0.5, 0.35], [4.0, -1.4, 0.05]];
+    const coarse: [number, number, number][] = [[0, 0, 0.12], [1.6, 0.35, 0.55], [4.0, -1.4, 0.05]];
+    const frond = (b: GeoBuilder | null, pts: [number, number, number][], m: Matrix4) => {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [z0, y0, w0] = pts[i]!;
+        const [z1, y1, w1] = pts[i + 1]!;
+        const a = new Vector3(-w0, y0, z0);
+        const bb = new Vector3(w0, y0, z0);
+        const c = new Vector3(w1, y1, z1);
+        const d = new Vector3(-w1, y1, z1);
+        if (b) {
+          b.push(m);
+          b.quad(a, bb, c, d, 0x4f8a3a, 0, false, SURFACES.grass);
+          b.quad(d, c, bb, a, 0x3f7a30, 0, false, SURFACES.grass);
+          b.pop();
+        } else {
+          shadow.blade(a.applyMatrix4(m), bb.applyMatrix4(m), c.applyMatrix4(m), d.applyMatrix4(m));
+        }
+      }
+    };
     for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2;
-      g.push(_m.compose(_p.set(px, topY, 0), _q.setFromAxisAngle(_y, a), _s));
-      // frond: two drooping blades
-      const leaf = (z0: number, z1: number, y0: number, y1: number, w0: number, w1: number) => {
-        g.quad(new Vector3(-w0, y0, z0), new Vector3(w0, y0, z0), new Vector3(w1, y1, z1), new Vector3(-w1, y1, z1), 0x4f8a3a, 0, false, SURFACES.grass);
-        g.quad(new Vector3(-w1, y1, z1), new Vector3(w1, y1, z1), new Vector3(w0, y0, z0), new Vector3(-w0, y0, z0), 0x3f7a30, 0, false, SURFACES.grass);
-      };
-      leaf(0, 1.6, 0, 0.35, 0.12, 0.55);
-      leaf(1.6, 3.1, 0.35, -0.5, 0.55, 0.35);
-      leaf(3.1, 4.0, -0.5, -1.4, 0.35, 0.05);
-      g.pop();
+      const m = new Matrix4().compose(_p.set(px, topY, 0), _q.setFromAxisAngle(_y, (k / 9) * Math.PI * 2), _s);
+      frond(g, near, m);
+      frond(far, coarse, m);
+      frond(null, coarse, m);
     }
-    g.box(px, topY - 0.1, 0, 0.6, 0.5, 0.6, 0x6a5a3a, { surf: SURFACES.wood });
-    const mesh = new InstancedMesh(g.build(), worldMaterial(), spots.length);
+    for (const b of [g, far]) b.box(px, topY - 0.1, 0, 0.6, 0.5, 0.6, 0x6a5a3a, { surf: SURFACES.wood });
     const rng = new Rng(SEED ^ 0x9a1);
-    spots.forEach((s, i) => {
+    const matrices = spots.map((s) => {
       _q.setFromAxisAngle(_y, rng.range(0, Math.PI * 2));
       const sc = rng.range(0.85, 1.2);
-      mesh.setMatrixAt(i, _m.compose(_p.copy(s).setY(s.y - 0.1), _q, new Vector3(sc, sc, sc)));
       this.physics.world.createCollider(
         RAPIER.ColliderDesc.cylinder(2, 0.3).setTranslation(s.x, s.y + 2, s.z).setCollisionGroups(GROUPS.static),
         this.body,
       );
+      return new Matrix4().compose(_p.copy(s).setY(s.y - 0.1), _q, new Vector3(sc, sc, sc));
     });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
+    this.palmLod = new InstancedLod({ name: 'palms', near: g.build(), far: far.build(), shadow: shadow.build(), material: worldMaterial(), matrices, range: TREE_DETAIL_RANGE });
+    this.root.add(this.palmLod.root);
     this.trees();
   }
 
@@ -747,22 +775,45 @@ export class Landmarks {
       }
       for (let i = 0; i < v.length; i += 3) g.tri(v[i]!, v[i + 1]!, v[i + 2]!, col, 0, undefined, undefined, SURFACES.grass);
     };
-    blob(0, 3.6, 0, 1.9, 0x5f8f3e);
-    blob(0.9, 4.4, 0.3, 1.3, 0x6fa04a);
-    blob(-0.8, 4.2, -0.4, 1.2, 0x55833a);
-    const mesh = new InstancedMesh(g.build(), worldMaterial(), spots.length);
-    spots.forEach((s, i) => {
+    const crowns: [number, number, number, number, number][] = [
+      [0, 3.6, 0, 1.9, 0x5f8f3e],
+      [0.9, 4.4, 0.3, 1.3, 0x6fa04a],
+      [-0.8, 4.2, -0.4, 1.2, 0x55833a],
+    ];
+    for (const [x, y, z, r, col] of crowns) blob(x, y, z, r, col);
+    // far away: the same crowns with twenty faces each, and a five-sided trunk
+    const far = new GeoBuilder();
+    far.cylinder(0, 1.4, 0, 0.22, 2.8, 5, 0x6a5038, 'y', 0x6a5038, 0.16, 0, SURFACES.wood);
+    const ico0 = new IcosahedronGeometry(1, 0).getAttribute('position');
+    for (const [x, y, z, r, col] of crowns) {
+      const v: Vector3[] = [];
+      for (let i = 0; i < ico0.count; i++) v.push(new Vector3(x + ico0.getX(i) * r, y + ico0.getY(i) * r * 0.85, z + ico0.getZ(i) * r));
+      for (let i = 0; i < v.length; i += 3) far.tri(v[i]!, v[i + 1]!, v[i + 2]!, col, 0, undefined, undefined, SURFACES.grass);
+    }
+    // the shadow: those crowns a little inside the real ones (so a crown's
+    // lit side never shadows itself) and an open trunk, position only
+    const shadow = new ShadowShape().prism(0, 0, 0, 2.9, 0.22, 0.16, 5);
+    for (const [x, y, z, r] of crowns) shadow.blob(x, y, z, r * 0.92, r * 0.85 * 0.92, r * 0.92);
+    const matrices: Matrix4[] = [];
+    spots.forEach((s) => {
       _q.setFromAxisAngle(_y, rng.range(0, Math.PI * 2));
       const sc = rng.range(0.8, 1.35);
-      mesh.setMatrixAt(i, _m.compose(_p.copy(s).setY(s.y - 0.15), _q, new Vector3(sc, sc, sc)));
+      matrices.push(new Matrix4().compose(_p.copy(s).setY(s.y - 0.15), _q, new Vector3(sc, sc, sc)));
       this.physics.world.createCollider(
         RAPIER.ColliderDesc.cylinder(1.5, 0.25).setTranslation(s.x, s.y + 1.5, s.z).setCollisionGroups(GROUPS.static),
         this.body,
       );
     });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
+    this.treeLod = new InstancedLod({
+      name: 'trees',
+      near: g.build(),
+      far: far.build(),
+      shadow: shadow.build(),
+      material: worldMaterial(),
+      matrices,
+      range: TREE_DETAIL_RANGE,
+    });
+    this.root.add(this.treeLod.root);
   }
 
   // ---- street lamps ---------------------------------------------------------------
@@ -849,7 +900,10 @@ export class Landmarks {
     this.root.add(pools);
   }
 
-  update(dt: number): void {
+  /** `x`, `z`: where she is (the trees swap shapes round her). */
+  update(dt: number, x: number, z: number): void {
+    this.treeLod?.update(x, z);
+    this.palmLod?.update(x, z);
     this.updateWheel(dt);
     if (this.beam && this.beamMat) {
       this.beam.rotation.y += dt * 0.6;

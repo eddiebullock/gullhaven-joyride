@@ -54,12 +54,12 @@ Drag with the mouse or trackpad to look around (this can be switched off in the 
 
 ## Challenges
 
-Rings of light stand round town with a tall beam you can see from streets away: **yellow** for races, **orange** for smash sprees, **blue** for getaways, **green** for the stunt. Drive or walk into one and stop; a countdown runs and the clock starts.
+Rings of light stand round town with a tall beam you can see from streets away: **yellow** for races, **orange** for smash sprees, **blue** for getaways, **green** for the stunt. Drive into one and stop, or walk into one and stand still for a moment; a countdown runs and the clock starts. To back out during the countdown, run out of the ring (on foot) or get out of the car.
 
 - **Races** need a vehicle (any vehicle, and she can swap mid-race). The next checkpoint glows ahead with a beam, the one after it faintly, and the minimap points at it. The finish is white. More than six seconds out of a vehicle, or running past the time limit, fails the race.
 - **Smash sprees** last 45 seconds. Bins, boards, benches, cones, crates and barrels score 1, gulls 2 and lamp posts 3. Knocked props near the start are stood back up before the clock starts.
 - **Getaways** put heat on her at GO. The clock stops when the police give up. Being nicked or knocked out fails it. They need the police switched on.
-- **The stunt** needs a vehicle and gives her one jump at the Jumpers Point launch within 40 seconds; the first proper landing is the score. A straight, flat-out run-up goes further than taking the corner.
+- **The stunt** needs a vehicle and gives her one jump at the Jumpers Point launch within 40 seconds; the first proper landing is the score, and landing in the sea ends it. A straight, flat-out run-up goes further than taking the corner.
 
 The menu's **Challenges** screen lists every one with its medal times, her best and her medal, and **Show the way** puts an arrow on the minimap and a ring on the town map. **Give up challenge** appears in the menu while one is running. Medals pay $100, $250 and $500 ($150, $350 and $750 for the lap and Most Wanted), topped up when she improves. Results go in the save and the save code, and the Progress screen counts them.
 
@@ -95,7 +95,7 @@ Progress on a phone and on a laptop are separate. To move it, open the menu, the
 
 ## Quality
 
-The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decision 33).
+The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Trees, palms and wheels swap to cheaper shapes in the distance, and wheels out of view are not drawn at all. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decisions 33 and 79): at the worst view, Low is about 117 draw calls and 352k triangles.
 
 **Loading.** The download is about 1.5 MB compressed (the physics engine is a separate file the browser fetches in parallel), and every shader is compiled behind the loading bar, so the title and the first seconds of play run without a stall.
 

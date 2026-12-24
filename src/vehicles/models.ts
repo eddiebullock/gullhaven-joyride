@@ -282,3 +282,11 @@ export function buildWheel(radius: number, width: number): BufferGeometry {
   g.box(0, 0, 0, width + 0.04, radius * 0.12, radius * 0.9, 0x9aa0a8, { surf: SURFACES.steel });
   return g.build();
 }
+
+/** The same wheel for a distance: eight-sided tyre, six-sided hub, no spokes (56 triangles, not 132). */
+export function buildWheelFar(radius: number, width: number): BufferGeometry {
+  const g = new GeoBuilder();
+  g.cylinder(0, 0, 0, radius, width, 8, 0x24262e, 'x', 0x24262e, radius, 0, SURFACES.rubber);
+  g.cylinder(0, 0, 0, radius * 0.58, width + 0.02, 6, CHROME, 'x', CHROME, radius * 0.58, 0, SURFACES.chrome);
+  return g.build();
+}

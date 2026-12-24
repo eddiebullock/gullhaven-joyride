@@ -19,6 +19,7 @@ import {
 import { PALETTE } from '../config/palette';
 import { WORLD } from '../config/tuning';
 import { NIGHT } from './materials';
+import { SHADOW_LAYER } from './shadowProxy';
 
 interface Key {
   e: number;
@@ -168,6 +169,8 @@ export class Sky {
     this.light.shadow.radius = 2;
     this.light.shadow.bias = -0.0004;
     this.light.shadow.normalBias = 0.04;
+    // shadow stand-ins live on their own layer (see shadowProxy.ts)
+    this.light.shadow.camera.layers.enable(SHADOW_LAYER);
     this.setShadowRange(55);
     this.light.target = this.target;
     scene.add(this.light, this.target);

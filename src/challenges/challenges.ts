@@ -168,6 +168,16 @@ const DEFS: Def[] = [
  */
 const RACE_SPEEDS: Medals = [17.5, 22.5, 27.5];
 const START_R = 6;
+/**
+ * Starting by stopping in a ring: a car must all but stop (under 2.5 m/s for
+ * 0.8 s); on foot she must stand still (under 0.6 m/s for 1.2 s), so a slow
+ * walk across the market does not start a smash or, worse, a police chase.
+ */
+const STOP_CAR = { speed: 2.5, time: 0.8 };
+const STOP_FOOT = { speed: 0.6, time: 1.2 };
+/** During the countdown, this far from the start calls it off (on foot, just leaving the ring). */
+const CALL_OFF_CAR = 18;
+const CALL_OFF_FOOT = START_R + 2;
 const CHECK_R = 9.5;
 const COUNTDOWN = 3;
 /** Seconds a race allows out of a vehicle. */
@@ -538,9 +548,12 @@ export class Challenges {
       this.stillT = 0;
       return;
     }
-    this.prompt = `<b>${inside.name}</b> · <span class="keys-only">Stop here to start</span><span class="touch-only">Stop to start</span>${best}`;
-    this.stillT = speed < 2.5 ? this.stillT + dt : 0;
-    if (this.stillT > 0.8) this.begin(inside);
+    const onFoot = this.h.hero().state !== 'driving';
+    const rule = onFoot ? STOP_FOOT : STOP_CAR;
+    const verb = onFoot ? 'Stand still' : 'Stop';
+    this.prompt = `<b>${inside.name}</b> · <span class="keys-only">${verb} here to start</span><span class="touch-only">${verb} to start</span>${best}`;
+    this.stillT = speed < rule.speed ? this.stillT + dt : 0;
+    if (this.stillT > rule.time) this.begin(inside);
   }
 
   /** Start the countdown (tests can skip straight to the clock). */
@@ -578,7 +591,7 @@ export class Challenges {
     }
     // wandered off, or left the car: call it off
     const hero = this.h.hero();
-    const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > 18;
+    const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > (needsWheels(c.kind) ? CALL_OFF_CAR : CALL_OFF_FOOT);
     const noCar = needsWheels(c.kind) && hero.state !== 'driving';
     if (away || noCar) {
       this.h.toast('Start called off', 'warn');
@@ -732,6 +745,8 @@ export class Challenges {
             : c.kind === 'jump'
               ? 'Hit the launch flat out'
               : 'Get ready';
+      // how to back out, while there is still time
+      sub += needsWheels(c.kind) ? ' · get out to cancel' : ' · run off to cancel';
     } else if (c.kind === 'jump') {
       main = 'One jump';
       sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s to make it`;

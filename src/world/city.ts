@@ -185,9 +185,9 @@ export class City implements WorldLike {
     return this.roads.nearestPose(x, z) ?? { ...this.spawn };
   }
 
-  update(dt: number): void {
+  update(dt: number, _time: number, focusX: number, focusZ: number): void {
     this.water.update(dt);
-    this.features.update(dt);
+    this.features.update(dt, focusX, focusZ);
     this.signs.update();
   }
 }

@@ -721,6 +721,7 @@ export class Game {
       if (this.autosaveT > 15) this.persist('auto');
     }
     this.post.setNight(this.sky.night);
+    wheelPool.flush(this.cam.camera);
     this.renderer.info.reset();
     this.post.render(dt);
     if (this.photo?.save) this.savePhoto();

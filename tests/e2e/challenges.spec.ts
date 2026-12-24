@@ -120,6 +120,18 @@ test('smash, getaway, failing, giving up and the menus', async ({ page }) => {
   await page.evaluate(() => (window as any).__game.setQuality('low'));
   await play(page);
 
+  // on foot a ring needs her to stand still for over a second, and running
+  // off during the countdown calls it off
+  const ring = await page.evaluate(() => (window as any).__game.challenges().find((c: any) => c.id === 'market-smash').start);
+  await page.evaluate((r) => (window as any).__game.moveTo(r.x, r.z), ring);
+  await simWait(page, 0.9);
+  expect((await state(page)).challenge.phase).toBe('idle');
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'countdown', null, { timeout: 120_000 });
+  await expect(page.locator('.chal')).toContainText('run off to cancel');
+  await page.evaluate((r) => (window as any).__game.moveTo(r.x + 9, r.z), ring);
+  await simWait(page, 0.2);
+  expect((await state(page)).challenge.phase).toBe('idle');
+
   // smash: points per thing, the medal when the clock runs out
   await page.evaluate(() => (window as any).__game.teleportTo('market'));
   await page.evaluate(() => (window as any).__game.startChallenge('market-smash'));
