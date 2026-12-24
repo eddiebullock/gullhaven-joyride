@@ -17,6 +17,10 @@ import type { Walkway } from '../world/roads';
 import type { Obstacle } from './driver';
 import { inView } from './traffic';
 
+/** People further than this from the camera get the cheaper body (back inside PED_NEAR). */
+const PED_FAR = 28;
+const PED_NEAR = 24;
+
 export type PedRole = 'civ' | 'police';
 export type PedState =
   | 'walk'
@@ -807,6 +811,11 @@ export class Peds {
       root.position.set(x, y, z);
       root.rotation.set(0, p.facing, 0);
       p.ch.mesh.castShadow = d < 35;
+      // a cheaper body further out; the gap between the two distances keeps
+      // anyone walking along the line from flicking between them
+      const mesh = p.ch.mesh;
+      const isFar = mesh.geometry !== p.ch.near;
+      if (isFar ? d < PED_NEAR : d > PED_FAR) mesh.geometry = isFar ? p.ch.near : p.ch.far();
       const moving = p.state === 'walk' || p.state === 'flee' || p.state === 'fight' || p.state === 'chase' || (p.cross !== null && p.state !== 'tumble');
       const speed = moving ? Math.hypot(p.vel.x, p.vel.z) : 0;
       const a: AnimInput = {

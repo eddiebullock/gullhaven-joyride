@@ -86,6 +86,11 @@ export class GeoBuilder {
   surf: number[] = [];
   suv: number[] = [];
   surface: Surface = SURFACES.plain;
+  /**
+   * Below 1, round things get fewer sides (never under four) and boxes lose
+   * their bevels: the same model for a distance.
+   */
+  detail = 1;
   private stack: { mat: Matrix4; off: Vector3 }[] = [];
   private mat = new Matrix4();
   private identity = true;
@@ -213,7 +218,7 @@ export class GeoBuilder {
     const hx = sx / 2;
     const hy = sy / 2;
     const hz = sz / 2;
-    const b = Math.min(o.bevel ?? 0, hx * 0.9, hy * 0.9, hz * 0.9);
+    const b = this.detail < 1 ? 0 : Math.min(o.bevel ?? 0, hx * 0.9, hy * 0.9, hz * 0.9);
     const tx = o.taperX ?? 1;
     const tz = o.taperZ ?? 1;
     const shear = o.shearZ ?? 0;
@@ -307,6 +312,7 @@ export class GeoBuilder {
     glow = 0,
     surface: Surface = this.surface,
   ): void {
+    if (this.detail < 1) segments = Math.max(4, Math.round(segments * this.detail));
     const pt = (ang: number, h: number, r: number): Vector3 => {
       const u = Math.cos(ang) * r;
       const v = Math.sin(ang) * r;
@@ -353,6 +359,10 @@ export class GeoBuilder {
     cap = 1,
     glow = 0,
   ): void {
+    if (this.detail < 1) {
+      seg = Math.max(4, Math.round(seg * this.detail));
+      rings = Math.max(3, Math.round(rings * this.detail));
+    }
     const P = (i: number, j: number) => {
       const th = (j / rings) * Math.PI * cap;
       const ph = (i / seg) * Math.PI * 2;

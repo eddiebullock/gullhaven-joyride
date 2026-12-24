@@ -105,6 +105,10 @@ export interface Character {
   mesh: SkinnedMesh;
   bones: Record<BoneName, Bone>;
   look: Look;
+  /** The full body (the mesh's geometry as built). */
+  near: BufferGeometry;
+  /** A cheaper body for a distance, built the first time it is asked for. */
+  far(): BufferGeometry;
 }
 
 const DENIM: Surface = { ...SURFACES.fabric, rough: 0.9, scale: 0.6 };
@@ -284,21 +288,11 @@ function foot(g: GeoBuilder, look: Look): void {
   g.box(0, -0.045, 0.045, 0.106, 0.025, 0.25, 0x2a2420, { surf: SURFACES.rubber, bevel: 0.008 });
 }
 
-export function buildCharacter(look: Look): Character {
-  const bones = {} as Record<BoneName, Bone>;
-  for (const name of BONES) {
-    const b = new Bone();
-    b.name = name;
-    const r = REST[name];
-    b.position.set(r[0], r[1], r[2]);
-    bones[name] = b;
-  }
-  for (const name of BONES) {
-    const p = PARENT[name];
-    if (p) bones[p].add(bones[name]);
-  }
-  bones.hips.updateMatrixWorld(true);
+/** A pedestrian's body for a distance: about half the sides and no bevels. */
+const FAR_DETAIL = 0.5;
 
+/** One skinned body from the parts, each placed by its bone's rest matrix. */
+function assemble(look: Look, rest: Matrix4[], detail: number): BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
@@ -314,9 +308,10 @@ export function buildCharacter(look: Look): Character {
     const fn = P[name];
     if (!fn) return;
     const g = new GeoBuilder();
+    g.detail = detail;
     fn(g);
     if (!g.vertexCount) return;
-    const m = bones[name].matrixWorld;
+    const m = rest[bi]!;
     nm.extractRotation(m);
     for (let i = 0; i < g.pos.length; i += 3) {
       v.set(g.pos[i]!, g.pos[i + 1]!, g.pos[i + 2]!).applyMatrix4(m);
@@ -343,6 +338,26 @@ export function buildCharacter(look: Look): Character {
   geo.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(skinIndex), 4));
   geo.setAttribute('skinWeight', new BufferAttribute(new Float32Array(skinWeight), 4));
   geo.computeBoundingSphere();
+  return geo;
+}
+
+export function buildCharacter(look: Look): Character {
+  const bones = {} as Record<BoneName, Bone>;
+  for (const name of BONES) {
+    const b = new Bone();
+    b.name = name;
+    const r = REST[name];
+    b.position.set(r[0], r[1], r[2]);
+    bones[name] = b;
+  }
+  for (const name of BONES) {
+    const p = PARENT[name];
+    if (p) bones[p].add(bones[name]);
+  }
+  bones.hips.updateMatrixWorld(true);
+  // kept, so the far body can be built later against the same rest pose
+  const rest = BONES.map((n) => bones[n].matrixWorld.clone());
+  const geo = assemble(look, rest, 1);
 
   const mesh = new SkinnedMesh(geo, worldMaterial());
   mesh.add(bones.hips);
@@ -354,7 +369,8 @@ export function buildCharacter(look: Look): Character {
   const root = new Group();
   root.scale.setScalar(look.height);
   root.add(mesh);
-  return { root, mesh, bones, look };
+  let far: BufferGeometry | null = null;
+  return { root, mesh, bones, look, near: geo, far: () => (far ??= assemble(look, rest, FAR_DETAIL)) };
 }
 
 // ---- animation --------------------------------------------------------------------
