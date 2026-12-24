@@ -2,7 +2,7 @@
 
 *She smashes everything.*
 
-A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial: press Play and go. When she wants a goal, glowing rings round town start races, smash sprees and getaways for medals.
+A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial: press Play and go. When she wants a goal, glowing rings round town start races, smash sprees, getaways and a stunt for medals.
 
 **Play it:** https://eddiebullock.github.io/gullhaven-joyride/
 
@@ -20,7 +20,7 @@ It runs on integrated graphics with a keyboard and a trackpad, and on phones and
 - **Golden chips.** Twenty to find. Seven of them hang in the air past a ramp lip and can only be grabbed mid-jump.
 - **Gulls.** Flocks on the front, the beach, the pier, the docks and the rooftops scatter when she runs or drives at them. Clip a dozy one and you get a burst of feathers. No gull is ever hurt.
 - **Radio.** Three stations, all generated live: Breakwater 98.2, Neon Tide and Low Cloud.
-- **Challenges.** Nine glowing rings round town: four races through checkpoints (Round the Loop, Hill Climb, Lighthouse Dash, Harbour Run), three 45-second smash sprees (Market Mayhem, Cone Carnage, Seafront Smash) and two getaways that start with a sudden burst of heat (Leg It, Most Wanted). Stop inside a ring for the countdown. Every one has bronze, silver and gold, each medal pays once, and the best result is saved.
+- **Challenges.** Ten glowing rings round town: four races through checkpoints (Round the Loop, Hill Climb, Lighthouse Dash, Harbour Run), three 45-second smash sprees (Market Mayhem, Cone Carnage, Seafront Smash), two getaways that start with a sudden burst of heat (Leg It, Most Wanted) and one stunt (Jumpers Point: one run at the big launch, scored in metres). Stop inside a ring for the countdown. Every one has bronze, silver and gold, each medal pays once, and the best result is saved.
 - **A minimap.** A round map in the corner that turns with the camera: the streets round her, police on her tail, challenge rings (pinned to the rim when they are off the edge) and an arrow to wherever she asked to be shown.
 - **A town map.** Every street by name, the buildings, the ramps, the challenges, the chips found so far, and the police when they are after her.
 - **Photo mode.** Freeze the world, fly the camera round, hide the HUD and save a PNG (on a phone, straight to the share sheet).
@@ -50,15 +50,16 @@ Everything you see and hear is made by the game's own code. There are no image, 
 
 Drag with the mouse or trackpad to look around (this can be switched off in the menu). Gamepads use the standard layout: sticks to move and look, A jump or handbrake, Y get in or out, X shove or horn, LB shoot, RB boost.
 
-**Photo mode:** W A S D move, Q and E go down and up (Shift for faster), arrows or drag to look, Z and X zoom, H hides the key bar, Enter saves a PNG, and P or Esc goes back.
+**Photo mode:** W A S D move, Q and E go down and up (Shift for faster), arrows or drag to look, Z and X zoom, H hides the key bar, Enter saves a PNG, and P or Esc goes back. The camera slides along walls rather than through them.
 
 ## Challenges
 
-Rings of light stand round town with a tall beam you can see from streets away: **yellow** for races, **orange** for smash sprees, **blue** for getaways. Drive or walk into one and stop; a countdown runs and the clock starts.
+Rings of light stand round town with a tall beam you can see from streets away: **yellow** for races, **orange** for smash sprees, **blue** for getaways, **green** for the stunt. Drive or walk into one and stop; a countdown runs and the clock starts.
 
 - **Races** need a vehicle (any vehicle, and she can swap mid-race). The next checkpoint glows ahead with a beam, the one after it faintly, and the minimap points at it. The finish is white. More than six seconds out of a vehicle, or running past the time limit, fails the race.
 - **Smash sprees** last 45 seconds. Bins, boards, benches, cones, crates and barrels score 1, gulls 2 and lamp posts 3. Knocked props near the start are stood back up before the clock starts.
 - **Getaways** put heat on her at GO. The clock stops when the police give up. Being nicked or knocked out fails it. They need the police switched on.
+- **The stunt** needs a vehicle and gives her one jump at the Jumpers Point launch within 40 seconds; the first proper landing is the score. A straight, flat-out run-up goes further than taking the corner.
 
 The menu's **Challenges** screen lists every one with its medal times, her best and her medal, and **Show the way** puts an arrow on the minimap and a ring on the town map. **Give up challenge** appears in the menu while one is running. Medals pay $100, $250 and $500 ($150, $350 and $750 for the lap and Most Wanted), topped up when she improves. Results go in the save and the save code, and the Progress screen counts them.
 

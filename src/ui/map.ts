@@ -34,7 +34,7 @@ export interface MapLive {
   waypoint: { x: number; z: number } | null;
 }
 
-export type MarkerKind = 'race' | 'smash' | 'getaway';
+export type MarkerKind = 'race' | 'smash' | 'getaway' | 'jump';
 
 export interface MapMarker {
   x: number;
@@ -67,6 +67,19 @@ export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: num
     c.strokeStyle = '#f6e7c8';
     c.lineWidth = Math.max(1, r * 0.08);
     c.strokeRect(-s, -s, s * 2, s * 2);
+  } else if (kind === 'jump') {
+    // a ramp with a car-sized hop over it
+    c.beginPath();
+    c.moveTo(-s, s * 0.7);
+    c.lineTo(s, s * 0.7);
+    c.lineTo(s, -s * 0.1);
+    c.closePath();
+    c.fillStyle = '#5fe0c8';
+    c.fill();
+    c.beginPath();
+    c.arc(-s * 0.1, -s * 0.35, s * 0.32, 0, Math.PI * 2);
+    c.fillStyle = '#f6e7c8';
+    c.fill();
   } else if (kind === 'smash') {
     c.beginPath();
     for (let i = 0; i < 16; i++) {

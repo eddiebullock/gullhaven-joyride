@@ -1451,6 +1451,9 @@ body.touch .hud.chal-on .hints {
 .crow.getaway {
   border-left-color: #4f8cff;
 }
+.crow.jump {
+  border-left-color: #5fe0c8;
+}
 .crow .cinfo {
   flex: 1;
   min-width: 0;

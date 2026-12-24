@@ -9,15 +9,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { boot, play, state, watchErrors } from './helpers';
 
 const dir = 'screenshots/latest';
-test.setTimeout(300_000);
+test.setTimeout(600_000);
 
 async function shot(page: Page, name: string): Promise<void> {
   if (process.env.SHOTS) await page.screenshot({ path: `${dir}/${name}.png` });
 }
 
+// Every wait here is on game time with a generous wall-clock limit: software
+// rendering in CI can run the world at a tenth of real time or less.
 async function simWait(page: Page, seconds: number): Promise<void> {
   const t0 = (await state(page)).simTime as number;
-  await page.waitForFunction((t) => (window as any).__game.state().simTime >= t, t0 + seconds, { timeout: 120_000, polling: 100 });
+  await page.waitForFunction((t) => (window as any).__game.state().simTime >= t, t0 + seconds, { timeout: 180_000, polling: 100 });
 }
 
 function stored(page: Page): Promise<any> {
@@ -36,7 +38,7 @@ async function takeCar(page: Page): Promise<void> {
   });
   await simWait(page, 0.4);
   await page.evaluate(() => (window as any).__game.enterNearest());
-  await page.waitForFunction(() => (window as any).__game.state().hero.state === 'driving', null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).__game.state().hero.state === 'driving', null, { timeout: 180_000 });
 }
 
 test('a race from the start ring to gold, with the minimap', async ({ page }) => {
@@ -63,9 +65,9 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
   await simWait(page, 0.3);
   await takeCar(page);
   await page.evaluate((c) => (window as any).__game.moveTo(c.start.x + 1, c.start.z, c.start.yaw), race);
-  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'countdown', null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'countdown', null, { timeout: 180_000 });
   await expect(page.getByTestId('challenge-panel')).toBeVisible();
-  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'running', null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'running', null, { timeout: 180_000 });
   await simWait(page, 0.5);
   await shot(page, 'challenge-race');
 
@@ -73,9 +75,9 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
   for (let i = 0; i < race.checkpoints.length; i++) {
     const p = race.checkpoints[i];
     await page.evaluate((p) => (window as any).__game.moveTo(p.x, p.z), p);
-    if (i < race.checkpoints.length - 1) await page.waitForFunction((n) => (window as any).__game.state().challenge.cp >= n, i + 1, { timeout: 20_000 });
+    if (i < race.checkpoints.length - 1) await page.waitForFunction((n) => (window as any).__game.state().challenge.cp >= n, i + 1, { timeout: 120_000 });
   }
-  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 20_000 });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
   await shot(page, 'challenge-gold');
   let s = await state(page);
   expect(s.challenges.harbour.medal).toBe(3);
@@ -92,7 +94,7 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
     await page.evaluate((p) => (window as any).__game.moveTo(p.x, p.z), p);
     await simWait(page, 0.1);
   }
-  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 20_000 });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
   s = await state(page);
   expect(s.money - money0).toBe(500);
   expect(s.stats.challengesDone).toBe(2);
@@ -120,7 +122,7 @@ test('smash, getaway, failing, giving up and the menus', async ({ page }) => {
   expect(s.challenge.points).toBe(31);
   await shot(page, 'challenge-smash');
   await page.evaluate(() => (window as any).__game.challengeTime(44.95));
-  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 20_000 });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
   s = await state(page);
   expect(s.challenges['market-smash']).toEqual({ best: 31, medal: 3 });
 
@@ -130,9 +132,17 @@ test('smash, getaway, failing, giving up and the menus', async ({ page }) => {
   expect(s.heat).toBeGreaterThanOrEqual(2);
   await simWait(page, 0.5);
   await page.evaluate(() => (window as any).__game.wanted(0));
-  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 20_000 });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
   s = await state(page);
   expect(s.challenges['leg-it'].medal).toBe(3);
+
+  // the stunt: the first proper landing is the score
+  await page.evaluate(() => (window as any).__game.startChallenge('jumpers'));
+  await page.evaluate(() => (window as any).__game.game.events.emit('stunt:land', { distance: 73.4, airtime: 2.1, best: false }));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges.jumpers.medal).toBe(3);
+  expect(s.challenges.jumpers.best).toBeCloseTo(73.4, 1);
 
   // a race on foot fails after a few seconds out of a vehicle, and saves nothing
   await page.evaluate(() => (window as any).__game.startChallenge('hill'));

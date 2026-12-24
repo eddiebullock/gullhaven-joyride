@@ -18,7 +18,7 @@ import { DEVICE } from './core/device';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
 import { Loop } from './core/loop';
-import { Physics } from './core/physics';
+import { GROUPS, Physics } from './core/physics';
 import { Post } from './core/post';
 import { Quality } from './core/quality';
 import { exportCode, importCode, loadSave, requestPersistence, writeSave, type SaveData } from './core/save';
@@ -900,9 +900,20 @@ export class Game {
     const up = key('KeyE') + key('Space') - key('KeyQ');
     const sy = Math.sin(ph.yaw);
     const cy = Math.cos(ph.yaw);
-    ph.pos.x += (sy * fwd - cy * side) * sp;
-    ph.pos.z += (cy * fwd + sy * side) * sp;
-    ph.pos.y += up * sp;
+    // one axis at a time, stopping short of walls, roofs and decks, so the
+    // camera slides along them instead of passing through
+    const move = (axis: 0 | 1 | 2, d: number) => {
+      if (d === 0) return;
+      const s = Math.sign(d);
+      const hit = this.physics.rayDistance(ph.pos.x, ph.pos.y, ph.pos.z, axis === 0 ? s : 0, axis === 1 ? s : 0, axis === 2 ? s : 0, Math.abs(d) + 0.4, GROUPS.groundRay);
+      const go = hit < 0 ? Math.abs(d) : Math.max(0, hit - 0.4);
+      if (axis === 0) ph.pos.x += s * go;
+      else if (axis === 1) ph.pos.y += s * go;
+      else ph.pos.z += s * go;
+    };
+    move(0, (sy * fwd - cy * side) * sp);
+    move(2, (cy * fwd + sy * side) * sp);
+    move(1, up * sp);
     // stay within reach of her, above the ground and the sea
     const h = this.hero.renderPos;
     const dx = ph.pos.x - h.x;
@@ -1125,6 +1136,12 @@ export class Game {
       v.place(p.pos.x, ground + 0.3, p.pos.z, heading);
     }
     this.cam.snapBehind(Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+    if (v === this.hero.vehicle) {
+      // a reset is not a landing: a jump into the sea used to score the
+      // distance to wherever the car was put back
+      this.air.t = 0;
+      this.loop.timeScale = 1;
+    }
     this.events.emit('vehicle:reset', { vehicleId: v.id });
   }
 

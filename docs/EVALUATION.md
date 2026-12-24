@@ -176,8 +176,20 @@ Vehicle geometry turned out not to matter for boot (0.4 to 1.7 ms per car), and 
 - **Challenges** (`src/challenges/`): four races built from junction names in the road layout, three smash sprees and two getaways. Start by stopping in a ring; a countdown holds a racing car on the line; the clock runs on physics time; medals pay once; bests and medals save and travel in save codes. A HUD panel shows the clock and medal targets, banners are medal-coloured, the map and minimap mark the starts, and the menu has a Challenges screen with Show the way, plus Give up while one runs. Medal times were calibrated with a bot that drives each race line.
 - **Tests:** `tests/unit/challenges.test.ts` (medals, rewards, formatting, sanitising records, save codes, Progress rows), `tests/unit/quality.test.ts` (Auto's render scale and its rules), `tests/e2e/challenges.spec.ts` (a race started from its ring through every checkpoint to gold, paid once; a smash spree; a getaway; failing on foot; Give up; Show the way; the minimap and its setting; the map markers), `tests/e2e/context.spec.ts` (losing the graphics context, with and without it coming back) and `tests/e2e/boot.spec.ts` (boot steps and download sizes).
 
+### Round three (straight after)
+
+Built on round two and evaluated again:
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| G4 | A jump into the sea was scored, and paid, as a record: the "landing" was where the harbour master put the car back on the road. | major | A reset cancels the jump in progress. Decision 71. |
+| D2 | The photo camera flew through walls. | minor | It slides along them. Decision 72; `tests/e2e/extras.spec.ts` flies it at the nearest wall. |
+| R1 | The first challenge test used real-time limits, and CI's slow software renderer failed it, blocking that deploy. | minor | Game-time waits with generous limits. Decision 73. |
+| R2 | The Low view from the pier measured 404.7k triangles after the rings went in (398k before), partly from ring slots drawn at zero size. | minor | Only rings in use are drawn: 400.0k on the next run, with every other Low view lower. Draw calls peak at 179, on High. |
+| C | More to do. | minor | Jumpers Point, a stunt challenge scored in metres, calibrated with the bot (decision 70). |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone.
-2. **Photo camera collision (D2)** and **Medium's triangle budget (C1)**.
-3. More challenges are cheap to add now (a race is a list of junctions): a stunt challenge at Jumpers Point and a night-time race would fit.
+2. **Medium's triangle budget (C1)**: about 510k at its worst view.
+3. More challenges are cheap to add (a race is a list of junctions): a night-time race and a chip hunt against the clock would fit.

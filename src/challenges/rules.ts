@@ -1,9 +1,9 @@
 // Challenge rules that need no world: medals, rewards and how results read.
 // Kept free of three.js so the unit tests can run them directly.
 
-export type ChallengeKind = 'race' | 'smash' | 'getaway';
+export type ChallengeKind = 'race' | 'smash' | 'getaway' | 'jump';
 
-/** Medal thresholds, bronze to gold. Races and getaways: seconds (less is better). Smash: points. */
+/** Medal thresholds, bronze to gold. Races and getaways: seconds (less is better). Smash: points. Jump: metres. */
 export type Medals = readonly [bronze: number, silver: number, gold: number];
 
 export const MEDAL_NAMES = ['No medal', 'Bronze', 'Silver', 'Gold'] as const;
@@ -15,9 +15,14 @@ export function smashPoints(kind: string): number {
   return 1;
 }
 
-/** Higher is better for smash scores; lower is better for times. */
+/** Higher is better for smash scores and jump distances; lower is better for times. */
 export function higherIsBetter(kind: ChallengeKind): boolean {
-  return kind === 'smash';
+  return kind === 'smash' || kind === 'jump';
+}
+
+/** Races and the stunt need a vehicle. */
+export function needsWheels(kind: ChallengeKind): boolean {
+  return kind === 'race' || kind === 'jump';
 }
 
 /** 0 none, 1 bronze, 2 silver, 3 gold. */
@@ -59,5 +64,6 @@ export function formatTime(seconds: number): string {
 /** A result as she would say it: a time, or so many points. */
 export function formatResult(kind: ChallengeKind, value: number): string {
   if (kind === 'smash') return `${Math.round(value)} point${Math.round(value) === 1 ? '' : 's'}`;
+  if (kind === 'jump') return `${value.toFixed(1)} m`;
   return formatTime(value);
 }

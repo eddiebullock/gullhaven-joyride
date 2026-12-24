@@ -26,7 +26,7 @@ export interface PauseActions {
   giveUp(): void;
 }
 
-const KIND_NAMES = { race: 'Race', smash: 'Smash', getaway: 'Getaway' } as const;
+const KIND_NAMES = { race: 'Race', smash: 'Smash', getaway: 'Getaway', jump: 'Stunt' } as const;
 
 const CONTROLS: [string, string, string][] = [
   ['<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows', 'Move', 'Steer, accelerate, brake'],
@@ -205,7 +205,7 @@ export class PauseMenu {
     el(
       'p',
       'note',
-      'Glowing rings round town: yellow for races, orange for smash sprees, blue for getaways. Stop inside one to start. Each medal pays once.',
+      'Glowing rings round town: yellow for races, orange for smash sprees, blue for getaways, green for the stunt. Stop inside one to start. Each medal pays once.',
       this.body,
     );
     const list = el('div', 'challenges', '', this.body);

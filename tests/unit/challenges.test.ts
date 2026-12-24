@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatResult, formatTime, isBetter, medalFor, rewardFor, smashPoints } from '../../src/challenges/rules';
+import { formatResult, formatTime, isBetter, medalFor, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
 import { defaultSave, exportCode, importCode, sanitize } from '../../src/core/save';
 import { statGroups } from '../../src/core/stats';
 
@@ -18,6 +18,14 @@ describe('challenge rules', () => {
     expect(medalFor('smash', 29, points)).toBe(2);
     expect(medalFor('smash', 45, points)).toBe(3);
     expect(medalFor('race', Number.NaN, times)).toBe(0);
+    const metres = [45, 58, 70] as const;
+    expect(medalFor('jump', 44, metres)).toBe(0);
+    expect(medalFor('jump', 58, metres)).toBe(2);
+    expect(medalFor('jump', 72.6, metres)).toBe(3);
+    expect(isBetter('jump', 60, 58)).toBe(true);
+    expect(needsWheels('race')).toBe(true);
+    expect(needsWheels('jump')).toBe(true);
+    expect(needsWheels('smash')).toBe(false);
   });
 
   it('knows which way is better', () => {
@@ -48,6 +56,7 @@ describe('challenge rules', () => {
     expect(formatResult('smash', 1)).toBe('1 point');
     expect(formatResult('smash', 31)).toBe('31 points');
     expect(formatResult('race', 46)).toBe('46.0 s');
+    expect(formatResult('jump', 72.61)).toBe('72.6 m');
   });
 });
 

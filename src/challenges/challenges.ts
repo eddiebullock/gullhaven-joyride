@@ -25,9 +25,11 @@ import type { Vehicle } from '../vehicles/vehicle';
 import {
   formatResult,
   formatTime,
+  higherIsBetter,
   isBetter,
   MEDAL_NAMES,
   medalFor,
+  needsWheels,
   rewardFor,
   smashPoints,
   type ChallengeKind,
@@ -41,7 +43,7 @@ interface Def {
   kind: ChallengeKind;
   name: string;
   blurb: string;
-  /** Races: junction ids in order; consecutive ones share a road. */
+  /** Races and the stunt: junction ids in order; consecutive ones share a road. */
   route?: string[];
   /** Races: metres into the route where the start line sits. */
   lead?: number;
@@ -53,7 +55,7 @@ interface Def {
   at?: Where;
   /** Getaways: the heat she starts with. */
   heat?: number;
-  /** Smash: seconds on the clock. */
+  /** Smash: seconds on the clock. Stunt: seconds to make the jump. */
   duration?: number;
   /** Smash and getaway medal thresholds (races work theirs out). */
   medals?: Medals;
@@ -98,6 +100,18 @@ const DEFS: Def[] = [
     lead: 10,
     trimEnd: 26,
     pace: 1.5,
+  },
+  {
+    id: 'jumpers',
+    kind: 'jump',
+    name: 'Jumpers Point',
+    blurb: 'One run at the big launch off the headland. Land it as far out as you can: you get one jump.',
+    route: ['hc', 'lf', 'rmp'],
+    lead: 6,
+    duration: 40,
+    // bot round the corner: about 50 m in a saloon, 58 m in the Swift Nine;
+    // a straight, flat-out run-up in the Swift Nine: 71 to 72 m
+    medals: [45, 58, 70],
   },
   {
     id: 'market-smash',
@@ -198,7 +212,7 @@ export function resolveChallenges(world: WorldLike): Challenge[] {
   const out: Challenge[] = [];
   for (const d of DEFS) {
     try {
-      const c = d.kind === 'race' ? resolveRace(d, roads) : resolveSpot(d, roads, world);
+      const c = d.route ? resolveRoute(d, roads) : resolveSpot(d, roads, world);
       if (c) out.push(c);
     } catch (err) {
       console.warn(`[challenges] ${d.id} skipped`, err);
@@ -207,7 +221,8 @@ export function resolveChallenges(world: WorldLike): Challenge[] {
   return out;
 }
 
-function resolveRace(d: Def, roads: readonly RoadLike[]): Challenge | null {
+/** A race (or the stunt's run-up) along junctions of the road layout. */
+function resolveRoute(d: Def, roads: readonly RoadLike[]): Challenge | null {
   const route = d.route ?? [];
   const pts: { x: number; y: number; z: number }[] = [];
   const nodeAt: number[] = [];
@@ -270,14 +285,15 @@ function resolveRace(d: Def, roads: readonly RoadLike[]): Challenge | null {
     for (const p of path) if (Math.abs(p.s - v) < Math.abs(best.s - v)) best = p;
     return best;
   };
-  const checkpoints = marks.map(at);
+  // the stunt has no checkpoints, just a beam over the end of the run-up
+  const checkpoints = d.kind === 'jump' ? [path[path.length - 1]!] : marks.map(at);
   const p0 = path[0]!;
   const p1 = path[Math.min(3, path.length - 1)]!;
   const pace = d.pace ?? 1;
-  const medals = RACE_SPEEDS.map((v) => Math.round((length / v) * pace)) as unknown as Medals;
+  const medals = d.medals ?? (RACE_SPEEDS.map((v) => Math.round((length / v) * pace)) as unknown as Medals);
   return {
     id: d.id,
-    kind: 'race',
+    kind: d.kind,
     name: d.name,
     blurb: d.blurb,
     start: { x: p0.x, y: p0.y, z: p0.z, yaw: Math.atan2(p1.x - p0.x, p1.z - p0.z) },
@@ -285,7 +301,7 @@ function resolveRace(d: Def, roads: readonly RoadLike[]): Challenge | null {
     checkpoints,
     length,
     medals,
-    limit: Math.round(medals[0] * 1.6 + 20),
+    limit: d.duration ?? Math.round(medals[0] * 1.6 + 20),
     heat: 0,
     rewards: d.rewards ?? [100, 250, 500],
   };
@@ -378,7 +394,7 @@ const _q = new Quaternion();
 const _p = new Vector3();
 const _s = new Vector3();
 const _c = new Color();
-const KIND_COLOUR: Record<ChallengeKind, number> = { race: 0xffcf3a, smash: 0xf2932e, getaway: 0x4f8cff };
+const KIND_COLOUR: Record<ChallengeKind, number> = { race: 0xffcf3a, smash: 0xf2932e, getaway: 0x4f8cff, jump: 0x5fe0c8 };
 const CHECK_COLOUR = 0xffe27a;
 const FINISH_COLOUR = 0xffffff;
 
@@ -416,6 +432,9 @@ export class Challenges {
     h.events.on('smash', (e) => {
       if (this.phase === 'running' && this.active?.kind === 'smash' && e.byPlayer) this.points += smashPoints(e.kind);
     });
+    h.events.on('stunt:land', (e) => {
+      if (this.phase === 'running' && this.active?.kind === 'jump') this.finish(e.distance);
+    });
     h.events.on('player:nicked', () => this.fail('Nicked', true));
     h.events.on('player:knockedOut', () => this.fail('Knocked out', true));
     this.layout();
@@ -427,9 +446,9 @@ export class Challenges {
     return this.list.map((c) => ({ x: c.start.x, z: c.start.z, kind: c.kind, medal: this.h.save.challenges[c.id]?.medal ?? 0 }));
   }
 
-  /** Where the minimap should point: the next checkpoint in a race. */
+  /** Where the minimap should point: the next checkpoint in a race, the launch in the stunt. */
   get target(): { x: number; z: number } | null {
-    if (this.phase !== 'running' || this.active?.kind !== 'race') return null;
+    if (this.phase !== 'running' || !this.active || !needsWheels(this.active.kind)) return null;
     return this.active.checkpoints[this.cp] ?? null;
   }
 
@@ -440,7 +459,9 @@ export class Challenges {
       const targets =
         c.kind === 'smash'
           ? `Gold ${m[2]} · Silver ${m[1]} · Bronze ${m[0]} points`
-          : `Gold ${formatTime(m[2])} · Silver ${formatTime(m[1])} · Bronze ${formatTime(m[0])}`;
+          : c.kind === 'jump'
+            ? `Gold ${m[2]} m · Silver ${m[1]} m · Bronze ${m[0]} m`
+            : `Gold ${formatTime(m[2])} · Silver ${formatTime(m[1])} · Bronze ${formatTime(m[0])}`;
       return {
         id: c.id,
         kind: c.kind,
@@ -460,7 +481,7 @@ export class Challenges {
     if (!here) return '';
     if (this.h.heat() > 0) return 'Lose the police first';
     const hero = this.h.hero();
-    if (c.kind === 'race' && (hero.state !== 'driving' || !hero.vehicle || hero.vehicle.wrecked)) return 'Races need wheels: bring any vehicle';
+    if (needsWheels(c.kind) && (hero.state !== 'driving' || !hero.vehicle || hero.vehicle.wrecked)) return 'Needs wheels: bring any vehicle';
     return '';
   }
 
@@ -520,7 +541,7 @@ export class Challenges {
     this.botIdx = 0;
     this.prompt = '';
     this.dirty = true;
-    if (c.kind === 'race' && hero.vehicle && hero.state === 'driving') {
+    if (needsWheels(c.kind) && hero.vehicle && hero.state === 'driving') {
       this.h.placeVehicle(hero.vehicle, c.start.x, c.start.y, c.start.z, c.start.yaw);
       this.holding = true;
     }
@@ -540,7 +561,7 @@ export class Challenges {
     // wandered off, or left the car: call it off
     const hero = this.h.hero();
     const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > 18;
-    const noCar = c.kind === 'race' && hero.state !== 'driving';
+    const noCar = needsWheels(c.kind) && hero.state !== 'driving';
     if (away || noCar) {
       this.h.toast('Start called off', 'warn');
       this.disarmed.add(c.id);
@@ -578,6 +599,11 @@ export class Challenges {
         this.h.sound('check');
       }
       if (this.t > c.limit) return this.fail('Out of time');
+    } else if (c.kind === 'jump') {
+      // the landing itself finishes it (stunt:land)
+      this.outT = v && !v.wrecked ? 0 : this.outT + dt;
+      if (this.outT > OUT_LIMIT) return this.fail('You left your ride');
+      if (this.t > c.limit) return this.fail('No jump in time');
     } else if (c.kind === 'smash') {
       if (this.t >= c.limit) return this.finish(this.points);
     } else {
@@ -613,7 +639,9 @@ export class Challenges {
 
   private nextTarget(c: Challenge, value: number): string {
     const need = c.medals[0];
-    return c.kind === 'smash' ? `Bronze needs ${need - Math.round(value)} more` : `Bronze needs ${formatTime(need)}`;
+    if (c.kind === 'smash') return `Bronze needs ${need - Math.round(value)} more`;
+    if (c.kind === 'jump') return `Bronze needs ${need} m`;
+    return `Bronze needs ${formatTime(need)}`;
   }
 
   /** Failed (or given up). Nicked and knocked out already have their own banner. */
@@ -655,14 +683,17 @@ export class Challenges {
     const c = this.active;
     if (!c) return null;
     const m = c.medals;
-    const lower = c.kind !== 'smash';
+    const lower = !higherIsBetter(c.kind);
     const value = c.kind === 'smash' ? this.points : this.t;
     const targets = (['Gold', 'Silver', 'Bronze'] as const).map((name, i) => {
       const v = m[2 - i]!;
-      return { name, text: lower ? formatTime(v) : String(v), live: lower ? value <= v : value >= v };
+      const text = lower ? formatTime(v) : c.kind === 'jump' ? `${v} m` : String(v);
+      return { name, text, live: lower ? value <= v : value >= v };
     });
-    // only the best medal still in reach is lit (smash: the next one to reach)
-    if (lower) {
+    // only the best medal still in reach is lit (smash: the next one to
+    // reach; the stunt: all of them, it is one jump)
+    if (c.kind === 'jump') targets.forEach((t) => (t.live = true));
+    else if (lower) {
       const first = targets.findIndex((t) => t.live);
       targets.forEach((t, i) => (t.live = i === first));
     } else {
@@ -673,8 +704,19 @@ export class Challenges {
     let sub = '';
     let warn = '';
     if (this.phase === 'countdown') {
-      main = c.kind === 'smash' ? `${c.limit} s` : formatTime(0);
-      sub = c.kind === 'race' ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m` : c.kind === 'getaway' ? `Heat ${c.heat} incoming` : 'Get ready';
+      main = c.kind === 'smash' ? `${c.limit} s` : c.kind === 'jump' ? 'One jump' : formatTime(0);
+      sub =
+        c.kind === 'race'
+          ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m`
+          : c.kind === 'getaway'
+            ? `Heat ${c.heat} incoming`
+            : c.kind === 'jump'
+              ? 'Hit the launch flat out'
+              : 'Get ready';
+    } else if (c.kind === 'jump') {
+      main = 'One jump';
+      sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s to make it`;
+      if (this.outT > 0) warn = `Get back in a vehicle: ${Math.ceil(OUT_LIMIT - this.outT)}`;
     } else if (c.kind === 'race') {
       main = formatTime(this.t);
       sub = `Checkpoint ${Math.min(this.cp + 1, c.checkpoints.length)} of ${c.checkpoints.length}`;
@@ -713,7 +755,7 @@ export class Challenges {
     }
     const c = this.active;
     for (let k = 0; k < 2; k++) {
-      const cp = c && c.kind === 'race' && this.phase !== 'idle' ? c.checkpoints[this.cp + k] : undefined;
+      const cp = c && needsWheels(c.kind) && this.phase !== 'idle' ? c.checkpoints[this.cp + k] : undefined;
       if (!cp) continue;
       const finish = this.cp + k === c!.checkpoints.length - 1;
       const colour = finish ? FINISH_COLOUR : CHECK_COLOUR;
@@ -745,7 +787,7 @@ export class Challenges {
   drive(v: Vehicle): void {
     const c = this.active;
     const p = v.phys.input;
-    if (!c || c.kind !== 'race' || this.phase !== 'running') return;
+    if (!c || !needsWheels(c.kind) || this.phase !== 'running') return;
     const path = c.path;
     const pos = v.phys.pos;
     let best = this.botIdx;
@@ -759,6 +801,15 @@ export class Challenges {
     }
     this.botIdx = best;
     const sp = v.phys.speed;
+    if (best >= path.length - 3) {
+      // off the end of the line (the stunt's launch): straight on, flat out
+      p.steer = 0;
+      p.throttle = 1;
+      p.brake = 0;
+      p.handbrake = false;
+      p.boost = true;
+      return;
+    }
     const ahead = Math.min(path.length - 1, best + Math.round((5 + sp * 0.45) / 2));
     const tgt = path[ahead]!;
     const heading = Math.atan2(v.phys.fwd.x, v.phys.fwd.z);

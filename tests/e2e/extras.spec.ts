@@ -104,3 +104,52 @@ test('golden chips and photo mode', async ({ page }) => {
   console.log('errors:', errors);
   expect(errors).toEqual([]);
 });
+
+test('the photo camera stops at walls', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await page.evaluate(() => (window as any).__game.setQuality('low'));
+  await play(page);
+  await page.evaluate(() => (window as any).__game.teleportTo('market'));
+  await simWait(page, 0.5);
+  await page.keyboard.press('KeyP');
+  await page.waitForFunction(() => (window as any).__game.state().photo === true);
+  // aim level at the nearest wall round the camera
+  const aim = await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    const ph = g.photo;
+    let best = { d: 1e9, yaw: 0 };
+    for (let i = 0; i < 32; i++) {
+      const yaw = (i / 32) * Math.PI * 2;
+      const d = g.physics.rayDistance(ph.pos.x, ph.pos.y, ph.pos.z, Math.sin(yaw), 0, Math.cos(yaw), 40, (32 << 16) | 1);
+      if (d > 1 && d < best.d) best = { d, yaw };
+    }
+    ph.yaw = best.yaw;
+    ph.pitch = 0;
+    return { d: best.d, start: [ph.pos.x, ph.pos.y, ph.pos.z] };
+  });
+  console.log('nearest wall', aim.d.toFixed(1), 'm away');
+  expect(aim.d).toBeLessThan(40);
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(Math.max(2500, aim.d * 150));
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
+  const end = await page.evaluate((start) => {
+    const g = (window as any).__game.game;
+    const p = g.photo.pos;
+    const dx = p.x - start[0];
+    const dy = p.y - start[1];
+    const dz = p.z - start[2];
+    const dist = Math.hypot(dx, dy, dz);
+    const hit = dist > 0 ? g.physics.rayDistance(start[0], start[1], start[2], dx / dist, dy / dist, dz / dist, dist, (32 << 16) | 1) : -1;
+    return { dist, hit };
+  }, aim.start);
+  console.log('photo camera moved', end.dist.toFixed(1), 'm; wall between start and end:', end.hit);
+  expect(end.dist).toBeGreaterThan(0.5);
+  // nothing solid between where it started and where it stopped
+  expect(end.hit < 0 || end.hit > end.dist - 0.05).toBe(true);
+  await page.keyboard.press('KeyP');
+  console.log('errors:', errors);
+  expect(errors).toEqual([]);
+});
