@@ -39,6 +39,8 @@ function schemeFor(kind: VehicleKind, color: number): Scheme {
       return { body: color, roof: PALETTE.cream, stripe: PALETTE.seaGlass };
     case 'warden':
       return { body: color, roof: color, stripe: PALETTE.seaGlass };
+    case 'police':
+      return { body: color, roof: color };
   }
 }
 
@@ -170,6 +172,7 @@ export function buildVehicleBody(spec: VehicleSpec, color = spec.color): BufferG
       g.cylinder(-hx * 0.6, ly, hz + 0.02, 0.12, 0.05, 8, HEAD, 'z', HEAD, 0.12, 1);
       g.cylinder(-cx * 0.6, oy + cy + 0.35, roofZ - cz * 0.5, 0.012, 0.6, 4, TRIM);
     }
+    if (spec.kind === 'police') buildPoliceExtras(g, spec, roofZ);
   }
   // Mirrors
   if (!van || spec.kind !== 'drizzle') {
@@ -199,18 +202,49 @@ function buildDrizzleExtras(g: GeoBuilder, spec: VehicleSpec): void {
   g.box(0, ry + 0.08, oz + cz - 0.4, 0.4, 0.16, 0.3, TRIM, { bevel: 0.03 });
 }
 
+const BEACON_BLUE = 0x2f6dff;
+const BEACON_RED = 0xff3b3b;
+const CHECK_BLUE = 0x1f4fa8;
+const CHECK_YELLOW = 0xd9e021;
+
+/** Patrol car: roof light bar (flashing when on a call) and a chequered band. */
+function buildPoliceExtras(g: GeoBuilder, spec: VehicleSpec, roofZ: number): void {
+  const [hx, hy, hz] = spec.body;
+  const by = spec.bodyY;
+  const [cx, cy] = spec.cabin;
+  const [, oy] = spec.cabinOffset;
+  const ry = oy + cy + 0.08;
+  g.box(0, ry + 0.04, roofZ, cx * 1.5, 0.07, 0.3, TRIM, { bevel: 0.02 });
+  g.box(cx * 0.42, ry + 0.13, roofZ, 0.5, 0.12, 0.26, BEACON_BLUE, { glow: -2, bevel: 0.03 });
+  g.box(-cx * 0.42, ry + 0.13, roofZ, 0.5, 0.12, 0.26, BEACON_RED, { glow: -3, bevel: 0.03 });
+  // chequered band along both sides
+  const n = 10;
+  const len = hz * 2 - 0.3;
+  for (let i = 0; i < n; i++) {
+    const z = -len / 2 + (i + 0.5) * (len / n);
+    for (const row of [0, 1]) {
+      const c = (i + row) % 2 === 0 ? CHECK_BLUE : CHECK_YELLOW;
+      const y = by + hy * 0.05 + (row - 0.5) * 0.16;
+      g.box(hx + 0.008, y, z, 0.02, 0.16, len / n, c);
+      g.box(-hx - 0.008, y, z, 0.02, 0.16, len / n, c);
+    }
+  }
+  // push bar on the nose
+  g.box(0, by - hy * 0.2, hz + 0.12, hx * 1.2, 0.28, 0.06, TRIM, { bevel: 0.02 });
+}
+
 function buildWardenExtras(g: GeoBuilder, spec: VehicleSpec): void {
   const [cx, cy, cz] = spec.cabin;
   const [, oy, oz] = spec.cabinOffset;
   const ry = oy + cy;
-  // light bar: two orange lamps on a dark base
+  // light bar: blue and red beacons on a dark base
   g.box(0, ry + 0.06, oz + cz - 0.45, cx * 1.4, 0.08, 0.3, TRIM, { bevel: 0.02 });
-  g.box(cx * 0.4, ry + 0.16, oz + cz - 0.45, 0.42, 0.14, 0.26, PALETTE.wardenLight, { glow: 1.4, bevel: 0.03 });
-  g.box(-cx * 0.4, ry + 0.16, oz + cz - 0.45, 0.42, 0.14, 0.26, PALETTE.wardenLight, { glow: 1.4, bevel: 0.03 });
-  // wave stripe: alternating sea glass and ink blocks
+  g.box(cx * 0.4, ry + 0.16, oz + cz - 0.45, 0.42, 0.14, 0.26, BEACON_BLUE, { glow: -2, bevel: 0.03 });
+  g.box(-cx * 0.4, ry + 0.16, oz + cz - 0.45, 0.42, 0.14, 0.26, BEACON_RED, { glow: -3, bevel: 0.03 });
+  // chequered band
   for (let i = 0; i < 6; i++) {
     const z = oz - cz + 0.4 + i * ((cz * 2 - 0.8) / 6);
-    const c = i % 2 === 0 ? PALETTE.seaGlass : PALETTE.ink;
+    const c = i % 2 === 0 ? CHECK_BLUE : CHECK_YELLOW;
     g.box(cx + 0.015, oy - cy * 0.05, z, 0.03, 0.26, (cz * 2 - 0.8) / 6, c);
     g.box(-cx - 0.015, oy - cy * 0.05, z, 0.03, 0.26, (cz * 2 - 0.8) / 6, c);
   }

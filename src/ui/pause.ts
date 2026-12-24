@@ -94,7 +94,7 @@ export class PauseMenu {
       };
     }
     const wrow = el('div', 'row', '', this.body);
-    el('span', '', 'Promenade Wardens', wrow);
+    el('span', '', 'Police', wrow);
     const wseg = el('div', 'seg', '', wrow);
     for (const on of [true, false]) {
       const b = el('button', s.wardens === on ? 'on' : '', on ? 'On' : 'Off (just roam)', wseg);

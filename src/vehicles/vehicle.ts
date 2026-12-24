@@ -1,6 +1,6 @@
 // A vehicle in the world: physics body, model, interpolation and damage.
 
-import { BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector2, Vector3 } from 'three';
 import type { VehicleKind, VehicleSpec } from '../config/tuning';
 import { VEHICLES } from '../config/tuning';
 import { RAPIER, type Physics } from '../core/physics';
@@ -67,6 +67,7 @@ const _wq = new Quaternion();
 const _we = new Euler();
 const _ws = new Vector3(1, 1, 1);
 const _wp = new Vector3();
+const _zero = new Matrix4().makeScale(0, 0, 0);
 
 export class Vehicle {
   readonly id = nextId++;
@@ -76,11 +77,24 @@ export class Vehicle {
   readonly bodyMesh: Mesh;
   private wheelSlots: { mesh: InstancedMesh; index: number }[] = [];
   readonly lights: GlowUniform = { value: 0 };
+  /** Beacon phases (blue, red) for police light bars. */
+  readonly flash = { value: new Vector2() };
   /** Who is driving. */
   driver: DriverKind = null;
   headlightsOn = false;
+  /** Beacons flashing. */
+  siren = false;
   /** 0 pristine .. 1 battered (cosmetic only). */
   damage = 0;
+  /** Hit points; at zero it catches fire, then explodes. */
+  health = 100;
+  /** Seconds it has been burning (0 = not on fire). */
+  burning = 0;
+  /** Burnt out: cannot be driven. */
+  wrecked = false;
+  /** False while parked in a pool, out of the world. */
+  active = true;
+  private envBase = 1;
   color: number;
   /** Set when the hero last left it, for despawn decisions. */
   lastUsed = 0;
@@ -108,7 +122,8 @@ export class Vehicle {
     this.phys.place(x, y + this.phys.rideHeight(), z, yaw);
     for (const c of this.phys.colliders) vehicleColliders.set(c.handle, this);
 
-    const mat = vehicleMaterial(this.lights);
+    const mat = vehicleMaterial(this.lights, this.flash);
+    this.envBase = mat.envMapIntensity;
     this.bodyMesh = new Mesh(buildVehicleBody(this.spec, this.color), mat);
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
@@ -133,18 +148,30 @@ export class Vehicle {
   }
 
   beforeStep(dt: number): void {
+    if (!this.active) return;
+    if (this.wrecked || this.burning > 0) {
+      const i = this.phys.input;
+      i.throttle = 0;
+      i.boost = false;
+      if (this.wrecked) {
+        i.brake = 0;
+        i.handbrake = true;
+      }
+    }
     this.prevPos.copy(this.currPos);
     this.prevQuat.copy(this.currQuat);
     this.phys.step(dt);
   }
 
   afterStep(): void {
+    if (!this.active) return;
     this.phys.readState();
     this.currPos.copy(this.phys.pos);
     this.currQuat.copy(this.phys.quat);
   }
 
   render(alpha: number): void {
+    if (!this.active) return;
     this.renderPos.lerpVectors(this.prevPos, this.currPos, alpha);
     this.renderQuat.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     this.root.position.copy(this.renderPos);
@@ -170,7 +197,64 @@ export class Vehicle {
       slot.mesh.setMatrixAt(slot.index, _wm);
       slot.mesh.instanceMatrix.needsUpdate = true;
     }
-    this.lights.value = this.headlightsOn ? 1 : 0;
+    this.lights.value = this.headlightsOn && !this.wrecked ? 1 : 0;
+    if (this.siren) {
+      const t = performance.now() / 1000;
+      const a = Math.sin(t * 13) > 0 ? 1 : 0;
+      this.flash.value.set(a, 1 - a);
+    } else this.flash.value.set(0, 0);
+  }
+
+  /** Take it out of the world (pooled) or put it back. */
+  setActive(on: boolean): void {
+    if (on === this.active) return;
+    this.active = on;
+    this.phys.body.setEnabled(on);
+    this.root.visible = on;
+    if (!on) {
+      for (const w of this.wheelSlots) {
+        w.mesh.setMatrixAt(w.index, _zero);
+        w.mesh.instanceMatrix.needsUpdate = true;
+      }
+      this.driver = null;
+      this.siren = false;
+    }
+  }
+
+  /** Burnt out: charred paint, no lights, no engine. */
+  wreck(): void {
+    this.wrecked = true;
+    this.burning = 0;
+    this.health = 0;
+    this.siren = false;
+    this.headlightsOn = false;
+    const m = this.bodyMesh.material as MeshStandardMaterial;
+    m.color.setRGB(0.07, 0.065, 0.06);
+    m.envMapIntensity = 0.2;
+  }
+
+  /** As new (when a pooled car comes back into service). */
+  repair(): void {
+    this.wrecked = false;
+    this.burning = 0;
+    this.health = 100;
+    this.damage = 0;
+    const m = this.bodyMesh.material as MeshStandardMaterial;
+    m.color.setScalar(1);
+    m.envMapIntensity = this.envBase;
+  }
+
+  /** Apply damage; returns true if this hit set it on fire. */
+  hurt(amount: number): boolean {
+    if (this.wrecked || this.burning > 0 || amount <= 0) return false;
+    this.health -= amount;
+    this.damage = Math.min(1, this.damage + amount / 150);
+    if (this.health <= 0) {
+      this.health = 0;
+      this.burning = 0.001;
+      return true;
+    }
+    return false;
   }
 
   /** Teleport and clear motion. */

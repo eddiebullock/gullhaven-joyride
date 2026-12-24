@@ -464,6 +464,24 @@ export class Animator {
     } else if (st === 'tumble') {
       this.tumble(T, a, dt);
       rate = 18;
+    } else if (st === 'down') {
+      // flat on her back, limbs out: knocked out for a moment
+      T[C.hipsY] = -0.76;
+      T[C.hipsX] = -1.52;
+      T[C.spineX] = 0.05;
+      T[C.neckX] = 0.15;
+      T[C.headY] = 0.5;
+      T[C.shLZ] = 1.3;
+      T[C.shRZ] = -1.3;
+      T[C.shLX] = -0.4;
+      T[C.shRX] = -0.2;
+      T[C.elL] = -0.5;
+      T[C.elR] = -0.8;
+      T[C.thLZ] = 0.35;
+      T[C.thRZ] = -0.25;
+      T[C.knL] = 0.3;
+      T[C.knR] = 0.6;
+      rate = 9;
     } else if (st === 'getup') {
       this.getup(T, a);
       rate = 12;

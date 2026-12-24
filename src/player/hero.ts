@@ -35,6 +35,7 @@ export interface HeroAnimState {
   landing: number;
   stateTime: number;
   tumbleSpin: Vector3;
+  aiming: boolean;
 }
 
 const _v = new Vector3();
@@ -64,6 +65,10 @@ export class Hero {
   firing = 0;
   landing = 0;
   vehicle: Vehicle | null = null;
+  /** Hit points; the game knocks her out at zero. */
+  health = 100;
+  /** Seconds since she was last hurt (health comes back after a while). */
+  sinceHurt = 99;
   private enterFrom = new Vector3();
   private enterTo = new Vector3();
   private airPeakVy = 0;
@@ -118,6 +123,7 @@ export class Hero {
       landing: this.landing,
       stateTime: this.stateTime,
       tumbleSpin: this.tumbleSpin,
+      aiming: this.firing > 0,
     };
   }
 
@@ -133,6 +139,8 @@ export class Hero {
     this.stateTime += dt;
     this.shoving = Math.max(0, this.shoving - dt);
     this.firing = Math.max(0, this.firing - dt);
+    this.sinceHurt += dt;
+    if (this.sinceHurt > 6 && this.health > 0 && this.health < 100) this.health = Math.min(100, this.health + dt * 6);
     this.landing = Math.max(0, this.landing - dt);
     const input = this.ctx.input;
 
@@ -182,7 +190,16 @@ export class Hero {
     const moving = mlen > 0.05;
     if (moving) this.dancing = false;
     if (control > 0 && input.pressed('dance') && this.grounded) this.dancing = !this.dancing;
-    if (control > 0 && input.pressed('interact')) this.shoving = 0.35;
+    if (control > 0 && input.pressed('interact')) {
+      this.shoving = 0.35;
+      this.dancing = false;
+      this.ctx.events.emit('player:shove', {
+        x: this.pos.x,
+        z: this.pos.z,
+        facing: this.facing,
+        power: this.sprinting ? 1.5 : 1,
+      });
+    }
 
     this.sprinting = moving && input.held('sprint') && control > 0;
     const top = this.sprinting ? HERO.sprintSpeed : HERO.runSpeed;
@@ -497,6 +514,15 @@ export class Hero {
       this.teleport(t.x, Math.max(ground, t.y - this.footOffset) + this.footOffset + 0.02, t.z);
       this.vel.set(0, 0, 0);
     }
+  }
+
+  /** Take damage; returns true if this hit took her to zero. */
+  hurt(amount: number): boolean {
+    if (amount <= 0 || this.health <= 0) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.sinceHurt = 0;
+    this.ctx.events.emit('player:hurt', { amount });
+    return this.health <= 0;
   }
 
   /** Place the capsule centre at a point (feet = y - footOffset). */

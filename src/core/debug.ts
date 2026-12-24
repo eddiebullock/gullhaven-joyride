@@ -17,6 +17,8 @@ export interface DebugApi {
   camera(pos: [number, number, number] | null, look?: [number, number, number]): void;
   state(): Record<string, unknown>;
   landmarks(): string[];
+  /** Set the heat level (tests). */
+  wanted(level: number): void;
   play(): Promise<void>;
   game: Game;
 }
@@ -88,6 +90,13 @@ export function installDebug(game: Game): void {
             }
           : null,
         vehicles: game.vehicles.length,
+        activeVehicles: game.vehicles.filter((x) => x.active).length,
+        traffic: game.life?.traffic?.active ?? 0,
+        peds: game.life?.peds?.activeCount ?? 0,
+        police: game.life?.police?.responding ?? 0,
+        heat: game.life?.wanted.level ?? 0,
+        money: game.save.money,
+        health: h.health,
         bodies: game.physics.bodyCount(),
         drawCalls: info.render.calls,
         triangles: info.render.triangles,
@@ -98,8 +107,16 @@ export function installDebug(game: Game): void {
         frameMs: game.loop.frameTimeMs,
         quality: game.quality.tier,
         heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
-        nan: !Number.isFinite(h.pos.x + h.pos.y + h.pos.z) || game.vehicles.some((x) => !Number.isFinite(x.phys.pos.x + x.phys.pos.y + x.phys.pos.z)),
+        nan:
+          !Number.isFinite(h.pos.x + h.pos.y + h.pos.z) ||
+          game.vehicles.some((x) => x.active && !Number.isFinite(x.phys.pos.x + x.phys.pos.y + x.phys.pos.z)) ||
+          (game.life?.peds?.list.some((p) => p.active && !Number.isFinite(p.pos.x + p.pos.y + p.pos.z)) ?? false),
       };
+    },
+    wanted(level) {
+      const w = game.life.wanted;
+      w.heat = Math.max(0, Math.min(5.99, level));
+      w.unseen = 0;
     },
     landmarks() {
       return Object.keys(game.world.landmarks);

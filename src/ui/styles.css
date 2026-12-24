@@ -521,3 +521,124 @@ button {
 .controls th {
   font-weight: 650;
 }
+
+/* ---- status: cash, health, heat ---------------------------------------- */
+.status {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  color: var(--cream);
+  text-shadow: 0 2px 0 var(--ink), 0 0 10px rgba(28, 43, 69, 0.6);
+}
+.status .cash {
+  font-family: var(--display);
+  font-size: 34px;
+  letter-spacing: 0.02em;
+  color: #9fe0a0;
+  line-height: 1;
+}
+.status .cash.up {
+  animation: cash-up 0.5s ease;
+}
+@keyframes cash-up {
+  30% {
+    transform: scale(1.18);
+    color: #e9ffd0;
+  }
+}
+.status .health {
+  width: 170px;
+  height: 10px;
+  transform: skewX(-18deg);
+  background: rgba(28, 43, 69, 0.75);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.status .health span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #5fb8a5, #8ee0c4);
+  transition: width 0.25s;
+}
+.status .health span.low {
+  background: linear-gradient(90deg, #d8412f, #f2932e);
+  animation: low-pulse 0.8s infinite alternate;
+}
+@keyframes low-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+.status .heat {
+  display: flex;
+  gap: 5px;
+}
+.status .heat span {
+  width: 22px;
+  height: 14px;
+  transform: skewX(-18deg);
+  background: rgba(28, 43, 69, 0.55);
+  border: 2px solid rgba(28, 43, 69, 0.9);
+}
+.status .heat span.on {
+  background: linear-gradient(90deg, #2f6dff 0 50%, #ff3b3b 50% 100%);
+  box-shadow: 0 0 10px rgba(255, 70, 70, 0.6);
+  animation: beacon 0.5s steps(1) infinite;
+}
+.status .heat.searching span.on {
+  animation-duration: 1.2s;
+  opacity: 0.7;
+}
+.status .heat.flash span {
+  border-color: var(--cream);
+}
+@keyframes beacon {
+  50% {
+    background: linear-gradient(90deg, #ff3b3b 0 50%, #2f6dff 50% 100%);
+  }
+}
+
+/* ---- centre banner ------------------------------------------------------- */
+.banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(1.3);
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.banner.show {
+  opacity: 1;
+  transform: scale(1);
+}
+.banner .t {
+  display: inline-block;
+  font-family: var(--display);
+  font-size: clamp(56px, 11vw, 130px);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  padding: 4px 34px 10px;
+  transform: skewX(-10deg);
+  color: var(--cream);
+  background: linear-gradient(180deg, rgba(216, 65, 47, 0.92), rgba(160, 40, 30, 0.92));
+  text-shadow: 0 5px 0 var(--ink);
+  box-shadow: 0 8px 0 var(--ink);
+}
+.banner .s {
+  margin-top: 18px;
+  font-family: var(--font);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--cream);
+  text-shadow: 0 2px 0 var(--ink), 0 0 12px rgba(0, 0, 0, 0.5);
+}

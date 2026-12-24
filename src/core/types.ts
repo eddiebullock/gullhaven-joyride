@@ -2,6 +2,8 @@
 
 import type { Object3D } from 'three';
 import type { VehicleKind } from '../config/tuning';
+import type { ShopSpot } from '../world/buildings';
+import type { RoadNetwork } from '../world/roads';
 
 export interface Pose {
   x: number;
@@ -33,4 +35,8 @@ export interface WorldLike {
   update(dt: number, time: number, focusX: number, focusZ: number): void;
   /** Named teleport points for debugging and tests. */
   readonly landmarks: Record<string, Pose>;
+  /** Streets for traffic and pavements for people (the city only). */
+  readonly roads?: RoadNetwork;
+  /** Shop doors that can be robbed. */
+  readonly shops?: readonly ShopSpot[];
 }

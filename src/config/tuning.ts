@@ -12,7 +12,7 @@ export const SIM = {
   slowMoScale: 0.3,
 } as const;
 
-export type VehicleKind = 'pip' | 'brannigan' | 'swift' | 'loaf' | 'wasp' | 'drizzle' | 'warden';
+export type VehicleKind = 'pip' | 'brannigan' | 'swift' | 'loaf' | 'wasp' | 'drizzle' | 'warden' | 'police';
 
 export interface VehicleSpec {
   kind: VehicleKind;
@@ -313,7 +313,7 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   warden: {
     ...base,
     kind: 'warden',
-    name: 'Warden Van',
+    name: 'Police Van',
     mass: 1800,
     body: [1.0, 0.48, 2.35],
     bodyY: 0.18,
@@ -339,6 +339,35 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     horn: [349, 466],
     engineHz: 34,
     engineGrit: 0.5,
+  },
+  police: {
+    ...base,
+    kind: 'police',
+    name: 'Patrol Car',
+    mass: 1550,
+    body: [0.96, 0.37, 2.4],
+    cabin: [0.82, 0.3, 1.15],
+    cabinOffset: [0, 0.68, -0.2],
+    wheelRadius: 0.36,
+    axleFront: 1.55,
+    axleRear: -1.5,
+    halfTrack: 0.86,
+    restLength: 0.42,
+    springHz: 1.8,
+    dampingRatio: 0.45,
+    antiRoll: 0.7,
+    accel: 8.6,
+    topSpeed: 44,
+    steerLowDeg: 34,
+    steerHighDeg: 6.5,
+    steerRateDeg: 230,
+    gripFront: 1.5,
+    gripRear: 1.62,
+    seat: [-0.4, 0.22, -0.2],
+    color: 0xf4f4f0,
+    horn: [415, 523],
+    engineHz: 40,
+    engineGrit: 0.45,
   },
 };
 

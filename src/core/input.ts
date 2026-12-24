@@ -22,6 +22,7 @@ export type Action =
   | 'pause'
   | 'radioPrev'
   | 'radioNext'
+  | 'lookBack'
   | 'debug';
 
 const BINDINGS: Record<Action, string[]> = {
@@ -42,6 +43,7 @@ const BINDINGS: Record<Action, string[]> = {
   pause: ['Escape'],
   radioPrev: ['BracketLeft'],
   radioNext: ['BracketRight'],
+  lookBack: ['KeyC'],
   debug: ['F3'],
 };
 
@@ -84,6 +86,7 @@ const PAD: Partial<Record<Action, number[]>> = {
   pause: [9],
   radioPrev: [14],
   radioNext: [15],
+  lookBack: [1],
   time: [11],
 };
 

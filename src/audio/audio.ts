@@ -29,7 +29,8 @@ export type Sfx =
   | 'explosion'
   | 'cash'
   | 'glass'
-  | 'alarm';
+  | 'alarm'
+  | 'honk';
 
 export interface SfxOpts {
   volume?: number;
@@ -268,6 +269,13 @@ export class AudioSystem {
       case 'glass':
         for (let i = 0; i < 6; i++) this.tone(out, t + Math.random() * 0.08, 0.15 + Math.random() * 0.2, 'sine', 2500 + Math.random() * 3000, 1800, 0.05 * v);
         this.noiseBurst(out, t, 0.25, 'highpass', 4000, 7000, 0.3 * v);
+        break;
+      case 'honk':
+        // two short beeps from somebody else's car
+        this.tone(out, t, 0.16, 'square', 392 * p, 392 * p, 0.05 * v, 0.01);
+        this.tone(out, t, 0.16, 'square', 494 * p, 494 * p, 0.04 * v, 0.01);
+        this.tone(out, t + 0.22, 0.24, 'square', 392 * p, 392 * p, 0.05 * v, 0.01);
+        this.tone(out, t + 0.22, 0.24, 'square', 494 * p, 494 * p, 0.04 * v, 0.01);
         break;
       case 'alarm':
         for (let i = 0; i < 6; i++) this.tone(out, t + i * 0.25, 0.22, 'square', i % 2 ? 950 : 1250, i % 2 ? 950 : 1250, 0.07 * v);

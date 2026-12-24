@@ -122,6 +122,7 @@ export class Feel {
     const mine = playing && hero.state === 'driving' ? hero.vehicle : null;
 
     for (const v of this.c.vehicles()) {
+      if (!v.active) continue;
       const s = this.state(v);
       const p = v.phys;
       const near = this.closeness(v.renderPos);
@@ -195,6 +196,8 @@ export class Feel {
       });
       if (spec.kind === 'drizzle') {
         if (input.pressed('interact')) this.setJingle(!this.jingleOn);
+      } else if (spec.kind === 'police' || spec.kind === 'warden') {
+        if (input.pressed('interact')) mine.siren = !mine.siren;
       } else this.setHorn(input.held('interact'), mine);
       if (input.pressed('radioNext') || input.pressed('radioPrev')) {
         const name = audio.radioStep(input.pressed('radioNext') ? 1 : -1);

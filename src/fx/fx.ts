@@ -242,7 +242,8 @@ const DUST = new Color(0.78, 0.68, 0.52);
 const SPARK = new Color(1.0, 0.62, 0.22);
 const SPLASH = new Color(0.88, 0.95, 1.0);
 const DEBRIS = new Color(0.55, 0.5, 0.45);
-const FIRE = new Color(1.0, 0.45, 0.12);
+const FIRE = new Color(1.7, 0.72, 0.18);
+const FLAME_CORE = new Color(2.2, 1.6, 0.5);
 const _c = new Color();
 
 export class Fx {
@@ -250,7 +251,7 @@ export class Fx {
   private smoke = new Particles({ cap: 500, blending: NormalBlending, gravity: -0.6, drag: 1.2, grow: 1.6, fadeIn: 0.12 });
   private sparks = new Particles({ cap: 300, blending: AdditiveBlending, gravity: 14, drag: 0.6, grow: -0.6, fadeIn: 0 });
   private water = new Particles({ cap: 600, blending: NormalBlending, gravity: 12, drag: 0.4, grow: 0.6, fadeIn: 0 });
-  private fire = new Particles({ cap: 300, blending: AdditiveBlending, gravity: -3, drag: 1.5, grow: 0.8, fadeIn: 0.05 });
+  private fire = new Particles({ cap: 360, blending: NormalBlending, gravity: -3, drag: 1.5, grow: 0.5, fadeIn: 0.05 });
   readonly skids = new SkidMarks();
   /** Multiplier on particle counts (quality). */
   budget = 1;
@@ -328,13 +329,42 @@ export class Fx {
 
   /** Flames and black smoke from a wrecked car (for burning vehicles). */
   burn(x: number, y: number, z: number, amount: number): void {
-    if (Math.random() < amount * this.budget) {
-      this.fire.emit(x + (Math.random() - 0.5) * 0.8, y, z + (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.5, 1.5 + Math.random() * 1.5, (Math.random() - 0.5) * 0.5, 0.5 + Math.random() * 0.4, 0.6 + Math.random() * 0.5, FIRE);
+    for (let i = 0; i < 2; i++) {
+      if (Math.random() > amount * this.budget) break;
+      const core = Math.random() < 0.35;
+      this.fire.emit(
+        x + (Math.random() - 0.5) * 0.9,
+        y,
+        z + (Math.random() - 0.5) * 0.9,
+        (Math.random() - 0.5) * 0.5,
+        1.5 + Math.random() * 1.8,
+        (Math.random() - 0.5) * 0.5,
+        0.45 + Math.random() * 0.4,
+        core ? 0.35 + Math.random() * 0.2 : 0.55 + Math.random() * 0.45,
+        core ? FLAME_CORE : FIRE,
+      );
     }
     if (Math.random() < amount * 0.6 * this.budget) {
       _c.setRGB(0.12, 0.11, 0.1);
       this.smoke.emit(x, y + 0.8, z, (Math.random() - 0.5) * 0.8, 1.5 + Math.random(), (Math.random() - 0.5) * 0.8, 2.5 + Math.random() * 1.5, 1.0, _c);
     }
+  }
+
+  /** A puff of grey smoke from a damaged engine. */
+  smokePuff(x: number, y: number, z: number, shade: number, size: number): void {
+    if (Math.random() > this.budget) return;
+    _c.setRGB(shade + 0.1, shade + 0.09, shade + 0.08);
+    this.smoke.emit(
+      x + (Math.random() - 0.5) * 0.4,
+      y,
+      z + (Math.random() - 0.5) * 0.4,
+      (Math.random() - 0.5) * 0.6,
+      1.2 + Math.random() * 0.8,
+      (Math.random() - 0.5) * 0.6,
+      1.6 + Math.random(),
+      size * (0.7 + Math.random() * 0.5),
+      _c,
+    );
   }
 
   /** Big boom: fireball, sparks and smoke. */

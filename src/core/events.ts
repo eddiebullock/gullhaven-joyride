@@ -21,8 +21,35 @@ export interface GameEvents {
   'bother:stage': { stage: number };
   'bother:caught': Record<string, never>;
   'time:skip': { time: number };
+  /** Something the police would care about. */
+  crime: { kind: CrimeKind; x: number; z: number };
+  'player:shove': { x: number; z: number; facing: number; power: number };
+  'player:hurt': { amount: number };
+  'player:carjack': { vehicleId: number };
+  money: { amount: number; total: number };
+  /** A gun went off (scares people, traffic). */
+  shot: { x: number; y: number; z: number; byPlayer: boolean };
+  explosion: { x: number; y: number; z: number };
+  'wanted:level': { level: number; previous: number };
+  'player:nicked': Record<string, never>;
+  'player:knockedOut': Record<string, never>;
   'settings:changed': Record<string, never>;
 }
+
+export type CrimeKind =
+  | 'shove'
+  | 'assault'
+  | 'knockout'
+  | 'hitPerson'
+  | 'carjack'
+  | 'gunfire'
+  | 'shootPerson'
+  | 'copAssault'
+  | 'copDown'
+  | 'robbery'
+  | 'mugging'
+  | 'carDestroyed'
+  | 'policeCar';
 
 type Handler<T> = (payload: T) => void;
 

@@ -68,7 +68,8 @@ export class Physics {
   readonly R = RAPIER;
   /** Contact force events from the last step (vehicle impacts). */
   readonly eventQueue: RAPIER.EventQueue;
-  private ray: RAPIER.Ray;
+  /** Scratch ray for one-off casts; set origin and dir before each use. */
+  readonly ray: RAPIER.Ray;
 
   constructor() {
     this.world = new RAPIER.World({ x: 0, y: -SIM.gravity, z: 0 });

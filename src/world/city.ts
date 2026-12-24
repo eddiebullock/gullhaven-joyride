@@ -30,6 +30,9 @@ export class City implements WorldLike {
   readonly terrain: Terrain;
   readonly roads: RoadNetwork;
   readonly buildings: Buildings;
+  get shops() {
+    return this.buildings.shops;
+  }
   readonly water: Water;
   readonly features: Landmarks;
   readonly signs: SignAtlas;

@@ -21,6 +21,7 @@ import { Post } from './core/post';
 import { Quality } from './core/quality';
 import { loadSave, writeSave, type SaveData } from './core/save';
 import type { WorldLike } from './core/types';
+import { Life } from './crime/life';
 import { Feel } from './fx/feel';
 import { Fx } from './fx/fx';
 import { createHeroModel, type HeroModel } from './player/model';
@@ -59,6 +60,8 @@ export class Game {
   readonly post: Post;
   readonly fx = new Fx();
   feel!: Feel;
+  life!: Life;
+  private hurtAt = new WeakMap<Vehicle, number>();
   private wetTime = 0;
   /** False while the title screen is up. */
   playing = false;
@@ -166,6 +169,25 @@ export class Game {
       vehicles: () => this.vehicles,
       night: () => this.sky.night,
     });
+    this.life = new Life({
+      physics: this.physics,
+      scene: this.scene,
+      events: this.events,
+      input: this.input,
+      audio: this.audio,
+      fx: this.fx,
+      cam: this.cam,
+      hud: this.hud,
+      save: this.save,
+      world: this.world,
+      hero: () => this.hero,
+      vehicles: () => this.vehicles,
+      spawnVehicle: (k, x, y, z, yaw, c) => this.spawnVehicle(k, x, y, z, yaw, c),
+      crowd: () => this.quality.preset.crowd,
+      policeEnabled: () => this.save.settings.wardens,
+      playing: () => this.playing,
+      writeSave: () => writeSave(this.save),
+    });
     const b = this.world.bounds;
     this.cam.titlePath.center.set((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
     this.cam.titlePath.radius = Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.33;
@@ -215,10 +237,12 @@ export class Game {
       if (v && hero.state === 'driving') this.drivePlayerVehicle(v);
       if (this.input.pressed('reset')) this.unstick();
     }
+    this.life.fixedBefore(dt);
     for (const v of this.vehicles) v.beforeStep(dt);
     this.physics.step();
     for (const v of this.vehicles) v.afterStep();
     hero.afterStep();
+    this.life.fixedAfter(dt);
     this.drainImpacts();
     if (this.playing) this.checkWater(dt);
   }
@@ -238,7 +262,7 @@ export class Game {
       this.events.emit('toast', { text: 'Fished out by the harbour master', ms: 2200 });
     }
     for (const o of this.vehicles) {
-      if (o === v) continue;
+      if (o === v || !o.active) continue;
       o.phys.readState();
       if (o.phys.pos.y < sea - 3) this.resetVehicle(o);
     }
@@ -301,6 +325,17 @@ export class Game {
       const isPlayer = v.driver === 'player' || (a?.driver === 'player') || (b?.driver === 'player');
       this.events.emit('vehicle:impact', { vehicleId: v.id, position: v.phys.pos, intensity, isPlayer });
       if (isPlayer && intensity > 0.3) this.cam.shake(Math.min(0.8, intensity * 0.25));
+      // crash damage, at most a few times a second per car
+      if (intensity > 1.3) {
+        for (const c of [a, b]) {
+          if (!c) continue;
+          const last = this.hurtAt.get(c) ?? -1;
+          if (this.simTime - last < 0.25) continue;
+          this.hurtAt.set(c, this.simTime);
+          this.life.combat.damageVehicle(c, (intensity - 1.3) * 9, isPlayer && c.driver !== 'player');
+          if (c.driver === 'player') this.life.hurtHero(Math.max(0, intensity - 3) * 2);
+        }
+      }
     });
   }
 
@@ -338,7 +373,7 @@ export class Game {
         forwardSpeed: p.forwardSpeed,
         boosting: p.boosting,
         size: v.spec.body[2],
-        lookBack: hero.state === 'driving' && this.input.held('fire'),
+        lookBack: hero.state === 'driving' && this.input.held('lookBack'),
       });
     } else {
       this.cam.updateFoot(dt, {
@@ -362,6 +397,8 @@ export class Game {
     this.sky.update(this.loop.paused ? 0 : dt * this.loop.timeScale, _focus, this.cam.camera.position);
     this.sky.updateEnv(this.renderer, this.scene);
     this.world.update(dt, this.sky.time, _focus.x, _focus.z);
+    if (!this.loop.paused) this.life.frame(dt * this.loop.timeScale, alpha);
+    this.hud.update(dt);
     this.feel.update(dt * this.loop.timeScale, this.loop.paused, this.playing);
 
     if (this.playing) this.updateHud(dt);
@@ -396,7 +433,9 @@ export class Game {
     } else {
       this.hud.setVehicle(null);
       const c = hero.enterCandidate();
-      this.hud.setPrompt(c ? `<kbd>F</kbd> Borrow the ${c.spec.name}` : '');
+      const lifePrompt = this.life.promptHtml;
+      const verb = c && c.driver === 'ai' ? 'Pull out the driver of the' : c?.wrecked ? '' : 'Take the';
+      this.hud.setPrompt(lifePrompt || (c && verb ? `<kbd>F</kbd> ${verb} ${c.spec.name}` : ''));
       this.hud.updateHints(dt, 'foot');
     }
   }

@@ -1,5 +1,6 @@
-// Sparse HUD: speed (vehicles only), toasts, an interaction prompt and key
-// hints for the first minute.
+// HUD: cash, health and heat (top right), speed (vehicles only), toasts, an
+// interaction prompt, a centre banner for big moments, and key hints for the
+// first minute.
 
 import { el, escapeHtml } from './dom';
 
@@ -16,6 +17,16 @@ export class Hud {
   private prompt: HTMLDivElement;
   private hints: HTMLDivElement;
   private debugEl: HTMLDivElement;
+  private status: HTMLDivElement;
+  private cash: HTMLDivElement;
+  private healthFill: HTMLSpanElement;
+  private heatPips: HTMLSpanElement[] = [];
+  private heatRow: HTMLDivElement;
+  private banner: HTMLDivElement;
+  private bannerTimer = 0;
+  private lastCash = -1;
+  private lastHealth = -1;
+  private lastHeat = -1;
   private lastSpeed = -1;
   private lastPrompt = '';
   private hintTimer = 0;
@@ -40,6 +51,52 @@ export class Hud {
     this.hints.style.display = 'none';
     this.debugEl = el('div', 'debug', '', this.root);
     this.debugEl.style.display = 'none';
+    this.status = el('div', 'status', '', this.root);
+    this.cash = el('div', 'cash', '$0', this.status);
+    const hb = el('div', 'health', '', this.status);
+    this.healthFill = el('span', '', '', hb);
+    this.heatRow = el('div', 'heat', '', this.status);
+    for (let i = 0; i < 5; i++) this.heatPips.push(el('span', '', '', this.heatRow));
+    this.banner = el('div', 'banner', '', this.root);
+  }
+
+  /** Cash, health (0..1) and heat level, with a pulse when heat rises. */
+  setStatus(cash: number, health01: number, heat: number, flash: number, searching: boolean): void {
+    if (cash !== this.lastCash) {
+      this.cash.textContent = `$${cash.toLocaleString('en-GB')}`;
+      if (this.lastCash >= 0 && cash > this.lastCash) {
+        this.cash.classList.toggle('up', false);
+        void this.cash.offsetWidth;
+        this.cash.classList.toggle('up', true);
+      }
+      this.lastCash = cash;
+    }
+    const h = Math.round(health01 * 100);
+    if (h !== this.lastHealth) {
+      this.healthFill.style.width = `${h}%`;
+      this.healthFill.classList.toggle('low', h < 30);
+      this.lastHealth = h;
+    }
+    if (heat !== this.lastHeat) {
+      this.heatPips.forEach((p, i) => p.classList.toggle('on', i < heat));
+      this.lastHeat = heat;
+    }
+    this.heatRow.classList.toggle('flash', flash > 0.05);
+    this.heatRow.classList.toggle('searching', searching && heat > 0);
+  }
+
+  /** Big centre message, such as NICKED. */
+  showBanner(title: string, sub = '', ms = 3200): void {
+    this.banner.innerHTML = `<div class="t">${escapeHtml(title)}</div>${sub ? `<div class="s">${escapeHtml(sub)}</div>` : ''}`;
+    this.banner.classList.toggle('show', true);
+    this.bannerTimer = ms / 1000;
+  }
+
+  update(dt: number): void {
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.banner.classList.toggle('show', false);
+    }
   }
 
   toast(text: string, ms = 2600, tone: 'info' | 'good' | 'warn' = 'info'): void {
@@ -95,7 +152,7 @@ export class Hud {
             k('<kbd>Space</kbd>', 'jump'),
             k('<kbd>F</kbd>', 'get in'),
             k('<kbd>E</kbd>', 'shove'),
-            k('<kbd>Q</kbd>', 'foam'),
+            k('<kbd>Q</kbd>', 'shoot'),
             k('<kbd>G</kbd>', 'dance'),
             k('<kbd>Esc</kbd>', 'menu'),
           ].join('')
@@ -106,6 +163,8 @@ export class Hud {
             k('<kbd>Shift</kbd>', 'boost'),
             k('<kbd>F</kbd>', 'get out'),
             k('<kbd>E</kbd>', 'horn'),
+            k('<kbd>Q</kbd>', 'shoot'),
+            k('<kbd>C</kbd>', 'look back'),
             k('<kbd>R</kbd>', 'reset'),
             k('<kbd>[</kbd><kbd>]</kbd>', 'radio'),
           ].join('');

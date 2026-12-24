@@ -41,6 +41,13 @@ export interface Road {
   pavement: number;
 }
 
+/** A strip of pavement people can walk along: points down its middle. */
+export interface Walkway {
+  road: number;
+  side: number;
+  pts: { x: number; y: number; z: number }[];
+}
+
 export interface Junction {
   id: string;
   x: number;
@@ -71,6 +78,8 @@ interface SegHit {
 export class RoadNetwork implements Flattener {
   readonly roads: Road[] = [];
   readonly junctions: Junction[] = [];
+  /** Filled in by buildMeshes. */
+  readonly walkways: Walkway[] = [];
   private buckets = new Map<number, number[]>();
   private bucketSize = 16;
   private reach = 30;
@@ -620,6 +629,15 @@ export class RoadNetwork implements Flattener {
       };
       for (const run of runs(r, keep)) {
         if (run.length < 3) continue;
+        const mid = (inner + outer) / 2;
+        this.walkways.push({
+          road: r.index,
+          side,
+          pts: run.map((i) => {
+            const q = r.pts[i]!;
+            return { x: q.x - q.tz * mid * side, y: q.y + KERB_H, z: q.z + q.tx * mid * side };
+          }),
+        });
         const verts: number[] = [];
         const idx: number[] = [];
         const top = (s: RoadSample, u: number) => {
