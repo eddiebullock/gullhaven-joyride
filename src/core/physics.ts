@@ -86,9 +86,11 @@ export class Physics {
   /** Cast straight down; returns the hit height or null. */
   groundHeight(x: number, z: number, fromY = 400, filter: number = GROUPS.groundRay): number | null {
     const r = this.ray;
-    r.origin.x = x;
+    // a vertical ray exactly on a heightfield grid line can slip between the
+    // cells and miss; nudge it off the lines by a hair
+    r.origin.x = x + 0.0013;
     r.origin.y = fromY;
-    r.origin.z = z;
+    r.origin.z = z + 0.0017;
     r.dir.x = 0;
     r.dir.y = -1;
     r.dir.z = 0;

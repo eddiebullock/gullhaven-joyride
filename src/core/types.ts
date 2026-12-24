@@ -3,6 +3,7 @@
 import type { Object3D } from 'three';
 import type { VehicleKind } from '../config/tuning';
 import type { ShopSpot } from '../world/buildings';
+import type { RampInfo } from '../world/landmarks';
 import type { Smashables } from '../world/props';
 import type { RoadNetwork } from '../world/roads';
 
@@ -42,6 +43,8 @@ export interface WorldLike {
   readonly shops?: readonly ShopSpot[];
   /** Bins, benches, lamps and the like that can be knocked flying. */
   readonly props?: Smashables;
+  /** Jump ramps (the city only). */
+  readonly ramps?: readonly RampInfo[];
   /** Small things (props, lamp posts) cast shadows only on the top tier. */
   setDetailShadows?(on: boolean): void;
 }

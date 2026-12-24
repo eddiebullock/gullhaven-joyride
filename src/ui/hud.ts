@@ -61,6 +61,44 @@ export class Hud {
     for (let i = 0; i < 5; i++) this.heatPips.push(el('span', '', '', this.heatRow));
     this.smash = el('div', 'smash', '', this.status);
     this.banner = el('div', 'banner', '', this.root);
+    const k = (keys: string, label: string) => `<span>${keys} ${label}</span>`;
+    this.photoBar = el(
+      'div',
+      'photo-bar',
+      `<b>PHOTO MODE</b>` +
+        [
+          k('<kbd>WASD</kbd>', 'move'),
+          k('<kbd>Q</kbd><kbd>E</kbd>', 'down / up'),
+          k('<kbd>Arrows</kbd>', 'look'),
+          k('<kbd>Z</kbd><kbd>X</kbd>', 'zoom'),
+          k('<kbd>H</kbd>', 'hide this'),
+          k('<kbd>Enter</kbd>', 'save'),
+          k('<kbd>P</kbd>', 'back'),
+        ].join(''),
+      parent,
+    );
+    this.photoBar.style.display = 'none';
+  }
+
+  private photoBar: HTMLDivElement;
+
+  /** Photo mode: hide the HUD and show the photo keys instead. */
+  setPhoto(on: boolean): void {
+    this.setVisible(!on);
+    this.photoBar.style.display = on ? 'flex' : 'none';
+    this.photoBar.classList.remove('hide');
+  }
+
+  /** H in photo mode: a clean frame. */
+  togglePhotoBar(): void {
+    this.photoBar.classList.toggle('hide');
+  }
+
+  /** Brief confirmation on the photo bar. */
+  photoFlash(): void {
+    this.photoBar.classList.remove('flash');
+    void this.photoBar.offsetWidth;
+    this.photoBar.classList.add('flash');
   }
 
   /** Cash, health (0..1) and heat level, with a pulse when heat rises. */

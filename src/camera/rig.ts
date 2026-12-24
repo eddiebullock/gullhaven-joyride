@@ -53,7 +53,7 @@ export class CameraRig {
   private titleT = 0;
   private zoom = 1;
   /** Fixed pose for screenshots and photo mode. */
-  override: { pos: [number, number, number]; look: [number, number, number] } | null = null;
+  override: { pos: [number, number, number]; look: [number, number, number]; fov?: number } | null = null;
 
   /** Apply the fixed override pose. Returns false if none is set. */
   updateOverride(dt: number): boolean {
@@ -61,7 +61,7 @@ export class CameraRig {
     if (!o) return false;
     this.camera.position.set(o.pos[0], o.pos[1], o.pos[2]);
     this.camera.lookAt(o.look[0], o.look[1], o.look[2]);
-    this.setFov(dt, CAMERA.fov);
+    this.setFov(dt, o.fov ?? CAMERA.fov);
     this.initialised = false;
     return true;
   }

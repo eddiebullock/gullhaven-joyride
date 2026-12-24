@@ -25,6 +25,7 @@ import { Pickups } from './pickups';
 import { Shops } from './shops';
 import { Wanted } from './wanted';
 import { Gulls, type FlockSpot } from '../world/gulls';
+import { chipSpots, GoldenChips, type ChipSpot } from './chips';
 import { SEED } from '../world/layout';
 
 export interface LifeHost {
@@ -62,6 +63,7 @@ export class Life {
   readonly pickups = new Pickups();
   readonly shops: Shops;
   readonly gulls: Gulls | null = null;
+  readonly chips: GoldenChips;
   private arrestT = 0;
   private heroHitCd = 0;
   private obstacles: Obstacle[] = [];
@@ -130,7 +132,8 @@ export class Life {
       });
       h.scene.add(this.peds.root);
     }
-    h.scene.add(this.pickups.mesh, this.combat.tracers.lines);
+    this.chips = new GoldenChips(chipSpots(h.world, h.physics), h.save.chips);
+    h.scene.add(this.pickups.mesh, this.combat.tracers.lines, this.chips.mesh);
 
     const props = h.world.props;
     if (props) {
@@ -192,6 +195,21 @@ export class Life {
     h.events.on('wanted:level', (e) => {
       if (e.level > e.previous && e.level >= 1) h.audio.play('alarm', { volume: 0.25 });
     });
+  }
+
+  private foundChip(chip: ChipSpot): void {
+    const h = this.h;
+    const c = this.chips;
+    if (!h.save.chips.includes(chip.id)) h.save.chips.push(chip.id);
+    const p = chip.pos;
+    h.audio.play('chip', { volume: 0.9 });
+    h.fx.impact(p.x, p.y, p.z, 0.8);
+    h.events.emit('chip:collected', { id: chip.id, total: c.count });
+    const all = c.count === c.total;
+    const bonus = all ? 2000 : 100;
+    this.addMoney(bonus);
+    h.events.emit('toast', { text: all ? `Every golden chip! +$${bonus}` : `Golden chip ${c.count}/${c.total}  +$${bonus}`, ms: 2600, tone: 'good' });
+    h.writeSave();
   }
 
   /** Something Smal knocked over: counts, and a quick run of them pays. */
@@ -417,6 +435,11 @@ export class Life {
     const hx = f0.x;
     const hz = f0.z;
     h.world.props?.update(dt, focus.x, focus.z, (x, z) => playing && Math.hypot(x - hx, z - hz) < 9);
+    if (playing) {
+      const car = hero.state === 'driving' ? hero.vehicle : null;
+      const chip = this.chips.update(dt, car ? car.phys.pos : hero.pos, car ? 3 : 1.3);
+      if (chip) this.foundChip(chip);
+    }
     if (this.gulls) {
       const car = hero.state === 'driving' ? hero.vehicle : null;
       const speed = car ? car.phys.speed : Math.hypot(hero.vel.x, hero.vel.z);

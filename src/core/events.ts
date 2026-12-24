@@ -17,6 +17,8 @@ export interface GameEvents {
   mischief: { amount: number; kind: string };
   'stunt:start': Record<string, never>;
   'stunt:land': { distance: number; airtime: number; best: boolean };
+  /** Photo mode opened or closed. */
+  photo: { on: boolean };
   'chip:collected': { id: number; total: number };
   'bother:stage': { stage: number };
   'bother:caught': Record<string, never>;

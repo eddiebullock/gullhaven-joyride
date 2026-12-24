@@ -37,6 +37,9 @@ export interface RampInfo {
   z: number;
   yaw: number;
   name: string;
+  /** Top of the lip, centre. */
+  lip: Vector3;
+  height: number;
 }
 
 export class Landmarks {
@@ -162,7 +165,7 @@ export class Landmarks {
     add(hw, height, hl);
     const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
     if (desc) this.physics.world.createCollider(desc.setFriction(0.9).setCollisionGroups(GROUPS.static), this.body);
-    this.ramps.push({ x, z, yaw, name });
+    this.ramps.push({ x, z, yaw, name, lip: new Vector3(x + fx * hl, y0 + height, z + fz * hl), height });
   }
 
   // ---- the pier ---------------------------------------------------------------------

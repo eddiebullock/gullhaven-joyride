@@ -36,6 +36,10 @@ export class City implements WorldLike {
     if (this.features.lampMesh) this.features.lampMesh.castShadow = on;
   }
 
+  get ramps() {
+    return this.features.ramps;
+  }
+
   get shops() {
     return this.buildings.shops;
   }

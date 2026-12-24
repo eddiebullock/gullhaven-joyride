@@ -79,6 +79,8 @@ export class Game {
   private lastFrameDt = 1 / 60;
   /** Stunt tracking for the car she is driving. */
   private air = { t: 0, t0: 0, x: 0, z: 0, peak: 0, speed: 0 };
+  /** Photo mode: the world frozen, a free camera, no HUD. */
+  private photo: { pos: Vector3; yaw: number; pitch: number; fov: number; save: boolean; exit: boolean } | null = null;
 
   constructor(
     container: HTMLElement,
@@ -362,10 +364,12 @@ export class Game {
     hero.render(alpha);
     this.heroModel.update(dt, hero.anim(), hero.vehicle);
 
+    if (this.photo) this.updatePhoto(dt);
+
     // Optional mouse look
     const drag = this.input.takeDrag();
     const pad = this.input.lookX !== 0 || this.input.lookY !== 0;
-    if (this.save.settings.mouseLook && (drag.x !== 0 || drag.y !== 0 || drag.wheel !== 0 || pad)) {
+    if (!this.photo && this.save.settings.mouseLook && (drag.x !== 0 || drag.y !== 0 || drag.wheel !== 0 || pad)) {
       this.cam.look(drag.x * 0.0042 + this.input.lookX * dt * 2.5, drag.y * 0.003 + this.input.lookY * dt * 1.5, drag.wheel);
     }
 
@@ -412,14 +416,110 @@ export class Game {
     this.hud.update(dt);
     this.feel.update(dt * this.loop.timeScale, this.loop.paused, this.playing);
 
-    if (this.playing) {
+    if (this.playing && !this.photo) {
       this.updateStunts();
       this.updateHud(dt);
     }
     this.post.setNight(this.sky.night);
     this.renderer.info.reset();
     this.post.render(dt);
+    if (this.photo?.save) this.savePhoto();
     this.updateDebug(dt);
+  }
+
+  get photoMode(): boolean {
+    return this.photo !== null;
+  }
+
+  /** P: freeze the world and fly a camera round her; Enter saves a PNG. */
+  private setPhoto(on: boolean): void {
+    const inp = this.input;
+    if (on) {
+      const cam = this.cam.camera;
+      const dir = cam.getWorldDirection(new Vector3());
+      this.photo = {
+        pos: cam.position.clone(),
+        yaw: Math.atan2(dir.x, dir.z),
+        pitch: Math.asin(Math.max(-1, Math.min(1, dir.y))),
+        fov: cam.fov,
+        save: false,
+        exit: false,
+      };
+      this.loop.timeScale = 0;
+      inp.enabled = false;
+      inp.onRawKey = (code, down) => {
+        if (!down || !this.photo) return;
+        // leave on the next frame: leaving here would re-enable input mid-keypress and queue P again
+        if (code === 'KeyP') this.photo.exit = true;
+        else if (code === 'Enter') this.photo.save = true;
+        else if (code === 'KeyH') this.hud.togglePhotoBar();
+      };
+      this.hud.setPhoto(true);
+      this.events.emit('photo', { on: true });
+    } else {
+      this.photo = null;
+      this.cam.override = null;
+      this.loop.timeScale = 1;
+      inp.enabled = true;
+      inp.onRawKey = null;
+      this.hud.setPhoto(false);
+      this.events.emit('photo', { on: false });
+    }
+  }
+
+  private updatePhoto(dt: number): void {
+    const ph = this.photo!;
+    const inp = this.input;
+    const key = (c: string) => (inp.key(c) ? 1 : 0);
+    const drag = inp.takeDrag();
+    ph.yaw -= drag.x * 0.004 + (key('ArrowRight') - key('ArrowLeft')) * dt * 1.3;
+    ph.pitch -= drag.y * 0.003 - (key('ArrowUp') - key('ArrowDown')) * dt * 0.9;
+    ph.pitch = Math.max(-1.45, Math.min(1.45, ph.pitch));
+    ph.fov = Math.max(18, Math.min(95, ph.fov + (key('KeyX') - key('KeyZ')) * dt * 30 + drag.wheel * 0.02));
+    const sp = (inp.key('ShiftLeft') || inp.key('ShiftRight') ? 18 : 6) * dt;
+    const fwd = key('KeyW') - key('KeyS');
+    const side = key('KeyD') - key('KeyA');
+    const up = key('KeyE') + key('Space') - key('KeyQ');
+    const sy = Math.sin(ph.yaw);
+    const cy = Math.cos(ph.yaw);
+    ph.pos.x += (sy * fwd - cy * side) * sp;
+    ph.pos.z += (cy * fwd + sy * side) * sp;
+    ph.pos.y += up * sp;
+    // stay within reach of her, above the ground and the sea
+    const h = this.hero.renderPos;
+    const dx = ph.pos.x - h.x;
+    const dz = ph.pos.z - h.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 80) {
+      ph.pos.x = h.x + (dx / d) * 80;
+      ph.pos.z = h.z + (dz / d) * 80;
+    }
+    const floor = Math.max(this.world.heightAt(ph.pos.x, ph.pos.z), this.world.seaLevel ?? -1e9) + 0.4;
+    ph.pos.y = Math.max(floor, Math.min(h.y + 60, ph.pos.y));
+    const cp = Math.cos(ph.pitch);
+    this.cam.override = {
+      pos: [ph.pos.x, ph.pos.y, ph.pos.z],
+      look: [ph.pos.x + sy * cp, ph.pos.y + Math.sin(ph.pitch), ph.pos.z + cy * cp],
+      fov: ph.fov,
+    };
+  }
+
+  /** Grab the frame just drawn (before the browser clears it) as a download. */
+  private savePhoto(): void {
+    const ph = this.photo!;
+    ph.save = false;
+    const canvas = this.renderer.domElement;
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      a.download = `smal-joyride-${stamp}.png`;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+    this.audio.play('click', { volume: 0.8 });
+    this.hud.photoFlash();
   }
 
   /** Big air: a moment of slow motion, then distance and airtime on landing. */
@@ -477,8 +577,16 @@ export class Game {
     const inp = this.input;
     if (inp.consumeTap('debug')) this.showDebug = !this.showDebug;
     if (!this.playing) return;
+    if (this.photo) {
+      if (inp.consumeTap('pause') || this.photo.exit) this.setPhoto(false);
+      return;
+    }
     if (inp.consumeTap('pause')) this.setPaused(!this.pause.open);
     if (this.pause.open) return;
+    if (inp.consumeTap('photo')) {
+      this.setPhoto(true);
+      return;
+    }
     if (inp.consumeTap('time')) {
       this.sky.setTime(this.sky.time + WORLD.timeSkip);
       this.sky.updateEnv(this.renderer, this.scene, true);
@@ -623,7 +731,8 @@ export class Game {
   private statsLine(): string {
     const s = this.save;
     const best = s.bestJump;
-    return `Cash $${s.money.toLocaleString('en-GB')} · ${s.smashed} smashed · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air`;
+    const chips = (this.life as Life | undefined)?.chips;
+    return `Cash $${s.money.toLocaleString('en-GB')} · Golden chips ${chips?.count ?? 0}/${chips?.total ?? 20} · ${s.smashed} smashed · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air`;
   }
 
   private resize(): void {
