@@ -1,0 +1,91 @@
+// The city's ground truth: roads agree at junctions, grades are drivable,
+// the physics heightfield matches the visible terrain, and resets land on a road.
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import { initPhysics, Physics } from '../../src/core/physics';
+import { LANDMARKS, NODES } from '../../src/world/layout';
+import { RoadNetwork } from '../../src/world/roads';
+import { baseHeight, Terrain } from '../../src/world/terrain';
+
+let roads: RoadNetwork;
+let terrain: Terrain;
+let physics: Physics;
+let buildMs = 0;
+
+beforeAll(async () => {
+  await initPhysics();
+  physics = new Physics();
+  const t0 = performance.now();
+  roads = new RoadNetwork(baseHeight);
+  terrain = new Terrain(physics, roads);
+  buildMs = performance.now() - t0;
+  physics.world.step();
+});
+
+describe('city layout', () => {
+  it('builds roads and terrain quickly', () => {
+    expect(roads.roads.length).toBeGreaterThan(10);
+    expect(buildMs).toBeLessThan(4000);
+  });
+
+  it('roads meet at the same height at every junction', () => {
+    for (const j of roads.junctions) {
+      const ys = j.roads.map((a) => roads.roads[a.road]!.pts[a.i]!.y);
+      const spread = Math.max(...ys) - Math.min(...ys);
+      expect(spread, `junction ${j.id}`).toBeLessThan(0.05);
+    }
+  });
+
+  it('keeps every road drivable', () => {
+    for (const r of roads.roads) {
+      let worst = 0;
+      for (let i = 1; i < r.pts.length; i++) {
+        const a = r.pts[i - 1]!;
+        const b = r.pts[i]!;
+        const ds = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        worst = Math.max(worst, Math.abs(b.y - a.y) / ds);
+      }
+      expect(worst, r.def.name).toBeLessThan(0.3);
+      // no road dips under the sea
+      for (const p of r.pts) expect(p.y, `${r.def.name} at ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBeGreaterThan(0.8);
+    }
+  });
+
+  it('matches the physics heightfield to the visible terrain', () => {
+    let worst = 0;
+    for (let i = 0; i < 400; i++) {
+      const x = -300 + ((i * 37) % 600) + 0.37;
+      const z = -230 + ((i * 53) % 560) + 0.71;
+      const phys = physics.groundHeight(x, z);
+      if (phys === null) continue;
+      const vis = terrain.heightAt(x, z);
+      // kerbs and pavements sit on top of the terrain; ignore hits clearly above it
+      if (phys > vis + 0.05) continue;
+      worst = Math.max(worst, Math.abs(phys - vis));
+    }
+    expect(worst).toBeLessThan(0.02);
+  });
+
+  it('flattens the ground under the roads', () => {
+    for (const id of ['fm1', 'ma2', 'mc3', 'hc', 'dm']) {
+      const [x, z] = NODES[id]!;
+      const j = roads.junctions.find((jj) => jj.id === id);
+      const y = j ? j.y : terrain.heightAt(x, z);
+      expect(Math.abs(terrain.heightAt(x, z) - y), id).toBeLessThan(0.3);
+    }
+  });
+
+  it('puts resets on a road in the left-hand lane', () => {
+    const p = roads.nearestPose(LANDMARKS.market.x + 30, LANDMARKS.market.z + 20);
+    expect(p).not.toBeNull();
+    expect(roads.clearance(p!.x, p!.z)).toBeLessThan(0);
+    const spawn = LANDMARKS.spawn;
+    expect(terrain.heightAt(spawn.x, spawn.z)).toBeGreaterThan(1.5);
+  });
+
+  it('keeps the town above water and the sea below it', () => {
+    expect(terrain.heightAt(20, 85)).toBeGreaterThan(1.5);
+    expect(terrain.heightAt(0, 300)).toBeLessThan(-1);
+    expect(terrain.heightAt(-330, 0)).toBeLessThan(-1);
+  });
+});

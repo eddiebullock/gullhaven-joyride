@@ -2,6 +2,10 @@
 // Change these and rebuild; nothing else needs touching.
 
 export interface PersonalConfig {
+  /** Game title shown on the title screen, tab and README. */
+  gameTitle: string;
+  /** Poster tagline under the title. */
+  tagline: string;
   heroName: string;
   heroHair: 'blonde';
   /** Optional line under the title. Empty string hides it. */
@@ -11,7 +15,9 @@ export interface PersonalConfig {
 }
 
 export const PERSONAL: PersonalConfig = {
-  heroName: 'Mags Finch',
+  gameTitle: 'Smal Joyride',
+  tagline: 'She smashes everything.',
+  heroName: 'Smal',
   heroHair: 'blonde',
   dedication: '',
   inJokes: [],

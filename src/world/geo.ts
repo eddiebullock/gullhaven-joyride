@@ -1,20 +1,63 @@
-// Flat-shaded, vertex-coloured geometry builder. Everything in the city and
-// every vehicle is assembled from these primitives and merged into a single
-// BufferGeometry per model, so a whole district is one or two draw calls.
+// Geometry builder for everything made in code: buildings, props, vehicles.
 //
-// Each vertex also carries a `glow` value: 0 for plain surfaces, otherwise the
-// strength of night-time light (windows, lamps, headlights). The shared
-// material turns it on with a uniform.
+// Each vertex carries:
+//   color  albedo tint (linear)
+//   glow   night light: >0 warm window light, <0 lamp in its own colour;
+//          |glow| is the darkness level at which it switches on
+//   surf   (texture layer, roughness, metalness)
+//   suv    texture coordinates in metres / surface scale, projected in the
+//          shape's own frame so rotated walls do not stretch
+// Shapes are merged into one BufferGeometry per model (one draw call).
 
-import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, Vector3, type Material } from 'three';
+import { SURF } from './textures';
+
+export interface Surface {
+  layer: number;
+  rough: number;
+  metal: number;
+  /** Metres per texture repeat. */
+  scale: number;
+}
+
+export const SURFACES = {
+  plain: { layer: SURF.plain, rough: 0.8, metal: 0, scale: 1 },
+  matte: { layer: SURF.plain, rough: 0.95, metal: 0, scale: 1 },
+  gloss: { layer: SURF.plain, rough: 0.3, metal: 0, scale: 1 },
+  paint: { layer: SURF.plaster, rough: 0.88, metal: 0, scale: 3.2 },
+  brick: { layer: SURF.brick, rough: 0.92, metal: 0, scale: 2.6 },
+  stone: { layer: SURF.stone, rough: 0.9, metal: 0, scale: 3.5 },
+  wood: { layer: SURF.wood, rough: 0.8, metal: 0, scale: 1.6 },
+  metal: { layer: SURF.metal, rough: 0.5, metal: 0.6, scale: 2.2 },
+  roofTile: { layer: SURF.roofTile, rough: 0.85, metal: 0, scale: 2.2 },
+  slate: { layer: SURF.slate, rough: 0.7, metal: 0, scale: 2.4 },
+  asphalt: { layer: SURF.asphalt, rough: 0.92, metal: 0, scale: 5 },
+  pavement: { layer: SURF.pavement, rough: 0.9, metal: 0, scale: 3 },
+  cobble: { layer: SURF.cobble, rough: 0.85, metal: 0, scale: 3 },
+  sand: { layer: SURF.sand, rough: 0.95, metal: 0, scale: 4 },
+  grass: { layer: SURF.grass, rough: 0.95, metal: 0, scale: 4 },
+  rock: { layer: SURF.rock, rough: 0.9, metal: 0, scale: 7 },
+  concrete: { layer: SURF.concrete, rough: 0.9, metal: 0, scale: 6 },
+  window: { layer: SURF.window, rough: 0.6, metal: 0.1, scale: 1 },
+  shopfront: { layer: SURF.shopfront, rough: 0.6, metal: 0.1, scale: 1 },
+  fabric: { layer: SURF.fabric, rough: 0.95, metal: 0, scale: 0.8 },
+  chrome: { layer: SURF.plain, rough: 0.12, metal: 1, scale: 1 },
+  steel: { layer: SURF.plain, rough: 0.35, metal: 0.85, scale: 1 },
+  glass: { layer: SURF.plain, rough: 0.04, metal: 0.6, scale: 1 },
+  rubber: { layer: SURF.plain, rough: 0.92, metal: 0, scale: 1 },
+  carPaint: { layer: SURF.plain, rough: 0.28, metal: 0.35, scale: 1 },
+  lamp: { layer: SURF.plain, rough: 0.3, metal: 0, scale: 1 },
+} satisfies Record<string, Surface>;
 
 const _c = new Color();
 const _a = new Vector3();
 const _b = new Vector3();
 const _d = new Vector3();
 const _n = new Vector3();
+const _ln = new Vector3();
 const _m = new Matrix4();
 const _v = new Vector3();
+const _off = new Vector3();
 
 export interface BoxOpts {
   bevel?: number;
@@ -24,10 +67,15 @@ export interface BoxOpts {
   /** Shift of the top face along z (raked windscreens). */
   shearZ?: number;
   glow?: number;
-  /** Colour of the top face, if different. */
   topColor?: number;
-  /** Colour of the bottom face, if different. */
   skipBottom?: boolean;
+  skipTop?: boolean;
+  surf?: Surface;
+  topSurf?: Surface;
+  /** Darken toward the bottom (baked ambient occlusion), 0..1. */
+  ao?: number;
+  /** Map 0..1 across each face (windows, signs) instead of world scale. */
+  unitUV?: boolean;
 }
 
 export class GeoBuilder {
@@ -35,72 +83,133 @@ export class GeoBuilder {
   nor: number[] = [];
   col: number[] = [];
   glow: number[] = [];
-  private stack: Matrix4[] = [];
+  surf: number[] = [];
+  suv: number[] = [];
+  surface: Surface = SURFACES.plain;
+  private stack: { mat: Matrix4; off: Vector3 }[] = [];
   private mat = new Matrix4();
-  private normalMat = new Matrix4();
   private identity = true;
+  /** Added to local positions when projecting texture coordinates. */
+  private uvOffset = new Vector3();
 
   get vertexCount(): number {
     return this.pos.length / 3;
   }
 
-  /** Push a transform applied to everything added until `pop`. */
-  push(m: Matrix4): this {
-    this.stack.push(this.mat.clone());
-    this.mat.multiply(m);
-    this.updateNormalMat();
+  setSurface(s: Surface): this {
+    this.surface = s;
     return this;
   }
 
+  push(m: Matrix4, uvOffset?: Vector3): this {
+    this.stack.push({ mat: this.mat.clone(), off: this.uvOffset.clone() });
+    this.mat.multiply(m);
+    if (uvOffset) this.uvOffset.copy(uvOffset);
+    this.identity = false;
+    return this;
+  }
+
+  /** Translate and rotate about Y. Texture coordinates continue in world space along the rotated axes. */
   pushTRS(x: number, y: number, z: number, rotY = 0, scale = 1): this {
     _m.makeRotationY(rotY);
     _m.setPosition(x, y, z);
     if (scale !== 1) _m.scale(_v.set(scale, scale, scale));
-    return this.push(_m);
+    const c = Math.cos(-rotY);
+    const s = Math.sin(-rotY);
+    _off.set(x * c + z * s, y, -x * s + z * c);
+    return this.push(_m, _off.add(this.uvOffset));
   }
 
   pop(): this {
-    const m = this.stack.pop();
-    if (m) this.mat.copy(m);
-    this.updateNormalMat();
+    const e = this.stack.pop();
+    if (e) {
+      this.mat.copy(e.mat);
+      this.uvOffset.copy(e.off);
+    }
+    this.identity = this.stack.length === 0;
     return this;
   }
 
-  private updateNormalMat(): void {
-    this.identity = this.stack.length === 0 && this.mat.equals(new Matrix4());
-    this.normalMat.copy(this.mat).invert().transpose();
-  }
-
-  /** Add one triangle with a flat normal (computed after transform). */
-  tri(a: Vector3, b: Vector3, c: Vector3, color: number, glow = 0): void {
+  /**
+   * Add one triangle (local coordinates). Texture coordinates are projected
+   * from the local face normal unless given; `shade` darkens per vertex.
+   */
+  tri(
+    a: Vector3,
+    b: Vector3,
+    c: Vector3,
+    color: number,
+    glow = 0,
+    uv?: number[],
+    shade?: number[],
+    surface: Surface = this.surface,
+  ): void {
     _c.set(color);
-    const pa = _a.copy(a);
-    const pb = _b.copy(b);
-    const pc = _d.copy(c);
-    if (!this.identity) {
-      pa.applyMatrix4(this.mat);
-      pb.applyMatrix4(this.mat);
-      pc.applyMatrix4(this.mat);
+    _ln.subVectors(c, b).cross(_v.subVectors(a, b));
+    const lnLen = _ln.length();
+    if (lnLen < 1e-9) return;
+    _ln.divideScalar(lnLen);
+    let uvs = uv;
+    if (!uvs) {
+      const ax = Math.abs(_ln.x);
+      const ay = Math.abs(_ln.y);
+      const az = Math.abs(_ln.z);
+      const o = this.uvOffset;
+      const inv = 1 / surface.scale;
+      const proj = (p: Vector3): [number, number] => {
+        const x = p.x + o.x;
+        const y = p.y + o.y;
+        const z = p.z + o.z;
+        if (ay >= ax && ay >= az) return [x * inv, z * inv];
+        if (ax >= az) return [(_ln.x > 0 ? -z : z) * inv, y * inv];
+        return [(_ln.z > 0 ? x : -x) * inv, y * inv];
+      };
+      const pa = proj(a);
+      const pb = proj(b);
+      const pc = proj(c);
+      uvs = [pa[0], pa[1], pb[0], pb[1], pc[0], pc[1]];
     }
-    _n.subVectors(pc, pb).cross(_v.subVectors(pa, pb)).normalize();
-    this.pos.push(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, pc.x, pc.y, pc.z);
+    const wa = _a.copy(a);
+    const wb = _b.copy(b);
+    const wc = _d.copy(c);
+    if (!this.identity) {
+      wa.applyMatrix4(this.mat);
+      wb.applyMatrix4(this.mat);
+      wc.applyMatrix4(this.mat);
+    }
+    _n.subVectors(wc, wb).cross(_v.subVectors(wa, wb)).normalize();
+    this.pos.push(wa.x, wa.y, wa.z, wb.x, wb.y, wb.z, wc.x, wc.y, wc.z);
     for (let i = 0; i < 3; i++) {
+      const k = shade ? shade[i]! : 1;
       this.nor.push(_n.x, _n.y, _n.z);
-      this.col.push(_c.r, _c.g, _c.b);
+      this.col.push(_c.r * k, _c.g * k, _c.b * k);
       this.glow.push(glow);
+      this.surf.push(surface.layer, surface.rough, surface.metal);
+      this.suv.push(uvs[i * 2]!, uvs[i * 2 + 1]!);
     }
   }
 
-  quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: number, glow = 0): void {
-    this.tri(a, b, c, color, glow);
-    this.tri(a, c, d, color, glow);
+  quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: number, glow = 0, unitUV = false, surface?: Surface): void {
+    if (unitUV) {
+      this.tri(a, b, c, color, glow, [0, 0, 1, 0, 1, 1], undefined, surface);
+      this.tri(a, c, d, color, glow, [0, 0, 1, 1, 0, 1], undefined, surface);
+    } else {
+      this.tri(a, b, c, color, glow, undefined, undefined, surface);
+      this.tri(a, c, d, color, glow, undefined, undefined, surface);
+    }
   }
 
   /**
-   * Box centred at (cx, cy, cz) with full size (sx, sy, sz), optionally
-   * chamfered, tapered and rotated about Y. Triangles face outward.
+   * Box centred at (cx, cy, cz), full size (sx, sy, sz), optionally chamfered,
+   * tapered and rotated about Y. Triangles face outward.
    */
   box(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, color: number, o: BoxOpts = {}, rotY = 0): void {
+    this.pushTRS(cx, cy, cz, rotY);
+    this.boxLocal(sx, sy, sz, color, o);
+    this.pop();
+  }
+
+  private boxLocal(sx: number, sy: number, sz: number, color: number, o: BoxOpts): void {
     const hx = sx / 2;
     const hy = sy / 2;
     const hz = sz / 2;
@@ -109,8 +218,9 @@ export class GeoBuilder {
     const tz = o.taperZ ?? 1;
     const shear = o.shearZ ?? 0;
     const glow = o.glow ?? 0;
-    const cos = Math.cos(rotY);
-    const sin = Math.sin(rotY);
+    const surf = o.surf ?? this.surface;
+    const topSurf = o.topSurf ?? surf;
+    const ao = o.ao ?? 0;
     const P = (sxn: number, syn: number, szn: number, axis: 0 | 1 | 2): Vector3 => {
       const ix = axis === 0 ? 0 : b;
       const iy = axis === 1 ? 0 : b;
@@ -118,55 +228,71 @@ export class GeoBuilder {
       let x = sxn * (hx - ix);
       const y = syn * (hy - iy);
       let z = szn * (hz - iz);
-      // taper and shear scale with height (top at full effect)
       const f = (y + hy) / (2 * hy || 1);
       x *= 1 + (tx - 1) * f;
       z *= 1 + (tz - 1) * f;
       z += shear * f;
-      return new Vector3(cx + x * cos + z * sin, cy + y, cz - x * sin + z * cos);
+      return new Vector3(x, y, z);
     };
-    const centre = new Vector3(cx, cy, cz);
-    const add = (pts: Vector3[], color2: number) => {
-      // orient outward using the centroid relative to box centre
+    const shadeOf = (p: Vector3) => (ao > 0 ? 1 - ao * (1 - (p.y + hy) / (2 * hy || 1)) ** 2 : 1);
+    const centre = new Vector3(0, 0, shear * 0.5);
+    const add = (pts: Vector3[], color2: number, s: Surface, unit: boolean, faceU?: (p: Vector3) => [number, number]) => {
       const c0 = pts[0]!;
       for (let i = 1; i + 1 < pts.length; i++) {
-        const p1 = pts[i]!;
-        const p2 = pts[i + 1]!;
+        let p1 = pts[i]!;
+        let p2 = pts[i + 1]!;
         _n.subVectors(p2, p1).cross(_v.subVectors(c0, p1));
         const cen = _a.copy(c0).add(p1).add(p2).divideScalar(3).sub(centre);
-        if (_n.dot(cen) < 0) this.tri(c0, p2, p1, color2, glow);
-        else this.tri(c0, p1, p2, color2, glow);
+        if (_n.dot(cen) < 0) {
+          const t = p1;
+          p1 = p2;
+          p2 = t;
+        }
+        let uv: number[] | undefined;
+        if (unit && faceU) {
+          const u0 = faceU(c0);
+          const u1 = faceU(p1);
+          const u2 = faceU(p2);
+          uv = [u0[0], u0[1], u1[0], u1[1], u2[0], u2[1]];
+        }
+        this.tri(c0, p1, p2, color2, glow, uv, ao > 0 ? [shadeOf(c0), shadeOf(p1), shadeOf(p2)] : undefined, s);
       }
     };
+    const unit = !!o.unitUV;
     const s = [-1, 1];
-    // Faces
     for (const sg of s) {
-      // X faces
-      add([P(sg, -1, -1, 0), P(sg, 1, -1, 0), P(sg, 1, 1, 0), P(sg, -1, 1, 0)], color);
-      // Z faces
-      add([P(-1, -1, sg, 2), P(1, -1, sg, 2), P(1, 1, sg, 2), P(-1, 1, sg, 2)], color);
-      // Y faces
-      if (sg > 0 || !o.skipBottom) {
-        add([P(-1, sg, -1, 1), P(1, sg, -1, 1), P(1, sg, 1, 1), P(-1, sg, 1, 1)], sg > 0 ? (o.topColor ?? color) : color);
+      // X faces: u along z, v along y
+      add([P(sg, -1, -1, 0), P(sg, 1, -1, 0), P(sg, 1, 1, 0), P(sg, -1, 1, 0)], color, surf, unit, (p) => [
+        sg > 0 ? (hz - p.z) / (2 * hz) : (p.z + hz) / (2 * hz),
+        (p.y + hy) / (2 * hy),
+      ]);
+      // Z faces: u along x, v along y
+      add([P(-1, -1, sg, 2), P(1, -1, sg, 2), P(1, 1, sg, 2), P(-1, 1, sg, 2)], color, surf, unit, (p) => [
+        sg > 0 ? (p.x + hx) / (2 * hx) : (hx - p.x) / (2 * hx),
+        (p.y + hy) / (2 * hy),
+      ]);
+      if ((sg > 0 && !o.skipTop) || (sg < 0 && !o.skipBottom)) {
+        add(
+          [P(-1, sg, -1, 1), P(1, sg, -1, 1), P(1, sg, 1, 1), P(-1, sg, 1, 1)],
+          sg > 0 ? (o.topColor ?? color) : color,
+          sg > 0 ? topSurf : surf,
+          unit,
+          (p) => [(p.x + hx) / (2 * hx), (p.z + hz) / (2 * hz)],
+        );
       }
     }
     if (b <= 0) return;
-    // Edges
     for (const a of s) {
       for (const c of s) {
-        // edges parallel to z: between x face and y face
-        add([P(a, c, -1, 0), P(a, c, 1, 0), P(a, c, 1, 1), P(a, c, -1, 1)], color);
-        // edges parallel to x: between y face and z face
-        add([P(-1, a, c, 1), P(1, a, c, 1), P(1, a, c, 2), P(-1, a, c, 2)], color);
-        // edges parallel to y: between x face and z face
-        add([P(a, -1, c, 0), P(a, 1, c, 0), P(a, 1, c, 2), P(a, -1, c, 2)], color);
+        add([P(a, c, -1, 0), P(a, c, 1, 0), P(a, c, 1, 1), P(a, c, -1, 1)], c > 0 ? (o.topColor ?? color) : color, surf, false);
+        add([P(-1, a, c, 1), P(1, a, c, 1), P(1, a, c, 2), P(-1, a, c, 2)], a > 0 ? (o.topColor ?? color) : color, surf, false);
+        add([P(a, -1, c, 0), P(a, 1, c, 0), P(a, 1, c, 2), P(a, -1, c, 2)], color, surf, false);
       }
     }
-    // Corners
-    for (const a of s) for (const c of s) for (const d of s) add([P(a, c, d, 0), P(a, c, d, 1), P(a, c, d, 2)], color);
+    for (const a of s) for (const c of s) for (const d of s) add([P(a, c, d, 0), P(a, c, d, 1), P(a, c, d, 2)], color, surf, false);
   }
 
-  /** Cylinder along an axis with flat-shaded sides and caps. */
+  /** Cylinder (or cone when radiusTop differs) along an axis. */
   cylinder(
     cx: number,
     cy: number,
@@ -179,6 +305,7 @@ export class GeoBuilder {
     capColor = color,
     radiusTop = radius,
     glow = 0,
+    surface: Surface = this.surface,
   ): void {
     const pt = (ang: number, h: number, r: number): Vector3 => {
       const u = Math.cos(ang) * r;
@@ -194,8 +321,8 @@ export class GeoBuilder {
     const orient = (a: Vector3, b: Vector3, c: Vector3, colr: number) => {
       _n.subVectors(c, b).cross(_v.subVectors(a, b));
       const cen = _a.copy(a).add(b).add(c).divideScalar(3).sub(centre);
-      if (_n.dot(cen) < 0) this.tri(a, c, b, colr, glow);
-      else this.tri(a, b, c, colr, glow);
+      if (_n.dot(cen) < 0) this.tri(a, c, b, colr, glow, undefined, undefined, surface);
+      else this.tri(a, b, c, colr, glow, undefined, undefined, surface);
     };
     for (let i = 0; i < segments; i++) {
       const a0 = (i / segments) * Math.PI * 2;
@@ -205,50 +332,64 @@ export class GeoBuilder {
       const t0 = pt(a0, h, radiusTop);
       const t1 = pt(a1, h, radiusTop);
       orient(b0, b1, t1, color);
-      orient(b0, t1, t0, color);
+      if (radiusTop > 0) orient(b0, t1, t0, color);
       if (radiusTop > 0) orient(ctop, t0, t1, capColor);
       orient(cbot, b1, b0, capColor);
     }
   }
 
-  /** Triangular prism (gable roof) along z: width x, height y, length z. */
-  gable(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, color: number, endColor: number, rotY = 0, overhang = 0): void {
+  /** Triangular prism (gable roof) along local z. */
+  gable(
+    cx: number,
+    cy: number,
+    cz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    color: number,
+    endColor: number,
+    rotY = 0,
+    overhang = 0,
+    roofSurf: Surface = SURFACES.roofTile,
+    endSurf: Surface = this.surface,
+  ): void {
     const hx = sx / 2 + overhang;
     const hz = sz / 2 + overhang * 0.5;
-    const cos = Math.cos(rotY);
-    const sin = Math.sin(rotY);
-    const T = (x: number, y: number, z: number) => new Vector3(cx + x * cos + z * sin, cy + y, cz - x * sin + z * cos);
-    const l0 = T(-hx, 0, -hz);
-    const r0 = T(hx, 0, -hz);
-    const t0 = T(0, sy, -hz);
-    const l1 = T(-hx, 0, hz);
-    const r1 = T(hx, 0, hz);
-    const t1 = T(0, sy, hz);
-    const centre = new Vector3(cx, cy + sy / 3, cz);
-    const orient = (a: Vector3, b: Vector3, c: Vector3, colr: number) => {
+    this.pushTRS(cx, cy, cz, rotY);
+    const l0 = new Vector3(-hx, 0, -hz);
+    const r0 = new Vector3(hx, 0, -hz);
+    const t0 = new Vector3(0, sy, -hz);
+    const l1 = new Vector3(-hx, 0, hz);
+    const r1 = new Vector3(hx, 0, hz);
+    const t1 = new Vector3(0, sy, hz);
+    const centre = new Vector3(0, sy / 3, 0);
+    const slope = Math.hypot(hx, sy);
+    const inv = 1 / roofSurf.scale;
+    const orient = (a: Vector3, b: Vector3, c: Vector3, colr: number, s: Surface, roof: boolean) => {
       _n.subVectors(c, b).cross(_v.subVectors(a, b));
       const cen = _a.copy(a).add(b).add(c).divideScalar(3).sub(centre);
-      if (_n.dot(cen) < 0) this.tri(a, c, b, colr);
-      else this.tri(a, b, c, colr);
+      let p = a;
+      let q = b;
+      let r = c;
+      if (_n.dot(cen) < 0) {
+        q = c;
+        r = b;
+      }
+      // Roof planes: rows run along the ridge, v climbs the slope.
+      const uv = roof
+        ? [p, q, r].flatMap((v) => [v.z * inv, ((sy - v.y) / sy) * slope * inv])
+        : undefined;
+      this.tri(p, q, r, colr, 0, uv, undefined, s);
     };
-    orient(l0, t0, t1, color);
-    orient(l0, t1, l1, color);
-    orient(r0, r1, t1, color);
-    orient(r0, t1, t0, color);
-    orient(l0, r0, t0, endColor);
-    orient(l1, t1, r1, endColor);
-    orient(l0, l1, r1, endColor);
-    orient(l0, r1, r0, endColor);
-  }
-
-  /** Append another builder's triangles. */
-  append(other: GeoBuilder): void {
-    for (let i = 0; i < other.pos.length; i++) {
-      this.pos.push(other.pos[i]!);
-      this.nor.push(other.nor[i]!);
-      this.col.push(other.col[i]!);
-    }
-    for (let i = 0; i < other.glow.length; i++) this.glow.push(other.glow[i]!);
+    orient(l0, t0, t1, color, roofSurf, true);
+    orient(l0, t1, l1, color, roofSurf, true);
+    orient(r0, r1, t1, color, roofSurf, true);
+    orient(r0, t1, t0, color, roofSurf, true);
+    orient(l0, r0, t0, endColor, endSurf, false);
+    orient(l1, t1, r1, endColor, endSurf, false);
+    orient(l0, l1, r1, endColor, endSurf, false);
+    orient(l0, r1, r0, endColor, endSurf, false);
+    this.pop();
   }
 
   build(): BufferGeometry {
@@ -257,8 +398,38 @@ export class GeoBuilder {
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
     g.setAttribute('glow', new BufferAttribute(new Float32Array(this.glow), 1));
+    g.setAttribute('surf', new BufferAttribute(new Float32Array(this.surf), 3));
+    g.setAttribute('suv', new BufferAttribute(new Float32Array(this.suv), 2));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
+  }
+}
+
+/** One GeoBuilder per square tile, so big merged geometry can still be culled. */
+export class ChunkBuilder {
+  private tiles = new Map<number, GeoBuilder>();
+  constructor(readonly size: number) {}
+
+  at(x: number, z: number): GeoBuilder {
+    const k = (Math.floor(x / this.size) + 500) * 1000 + (Math.floor(z / this.size) + 500);
+    let g = this.tiles.get(k);
+    if (!g) this.tiles.set(k, (g = new GeoBuilder()));
+    return g;
+  }
+
+  meshes(mat: Material): Mesh[] {
+    const out: Mesh[] = [];
+    this.tiles.forEach((g) => {
+      if (g.vertexCount === 0) return;
+      out.push(new Mesh(g.build(), mat));
+    });
+    return out;
+  }
+
+  get triangles(): number {
+    let n = 0;
+    this.tiles.forEach((g) => (n += g.vertexCount / 3));
+    return n;
   }
 }

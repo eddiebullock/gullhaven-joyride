@@ -8,10 +8,13 @@ import {
   HemisphereLight,
   Mesh,
   Object3D,
+  PMREMGenerator,
+  Scene,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
-  type Scene,
+  type WebGLCubeRenderTarget,
+  type WebGLRenderer,
 } from 'three';
 import { PALETTE } from '../config/palette';
 import { WORLD } from '../config/tuning';
@@ -35,10 +38,10 @@ const KEYS: Key[] = [
   { e: -0.4, top: PALETTE.skyNightTop, hor: PALETTE.skyNightHorizon, sun: PALETTE.moon, sunI: 0.55, hemiSky: 0x5a6fa8, hemiGround: 0x1a2236, hemiI: 0.9, fog: 0x1a2742, night: 1 },
   { e: -0.12, top: 0x1d2a52, hor: 0x3a3f66, sun: PALETTE.moon, sunI: 0.35, hemiSky: 0x5c6aa0, hemiGround: 0x2a2436, hemiI: 0.85, fog: 0x2e3558, night: 1 },
   { e: -0.02, top: PALETTE.skyDuskTop, hor: PALETTE.skyDuskHorizon, sun: 0xff7a50, sunI: 0.25, hemiSky: 0x7a6ea8, hemiGround: 0x4a3036, hemiI: 0.8, fog: 0x8a6070, night: 0.75 },
-  { e: 0.05, top: PALETTE.skyGoldenTop, hor: 0xf4a86e, sun: 0xff9448, sunI: 2.2, hemiSky: 0x9fb4d8, hemiGround: 0x8a5e44, hemiI: 0.85, fog: 0xe8b088, night: 0.3 },
-  { e: 0.16, top: PALETTE.skyGoldenTop, hor: PALETTE.skyGoldenHorizon, sun: 0xffbb6e, sunI: 3.0, hemiSky: 0xa8c6e0, hemiGround: 0x9a7a5a, hemiI: 0.95, fog: 0xf0d0a8, night: 0 },
-  { e: 0.42, top: PALETTE.skyDayTop, hor: PALETTE.skyDayHorizon, sun: PALETTE.sunDay, sunI: 3.1, hemiSky: 0xbfe0ee, hemiGround: 0x9c8e70, hemiI: 1.05, fog: 0xcfe6e6, night: 0 },
-  { e: 1.0, top: 0x5aa8d4, hor: 0xc4e4e8, sun: PALETTE.sunDay, sunI: 3.2, hemiSky: 0xc4e4f0, hemiGround: 0x9c8e70, hemiI: 1.1, fog: 0xc8e2e6, night: 0 },
+  { e: 0.05, top: PALETTE.skyGoldenTop, hor: 0xf4a86e, sun: 0xff9448, sunI: 1.8, hemiSky: 0x9fb4d8, hemiGround: 0x8a5e44, hemiI: 0.85, fog: 0xe8b088, night: 0.3 },
+  { e: 0.16, top: PALETTE.skyGoldenTop, hor: PALETTE.skyGoldenHorizon, sun: 0xffbb6e, sunI: 2.35, hemiSky: 0xa8c6e0, hemiGround: 0x9a7a5a, hemiI: 0.95, fog: 0xf0d0a8, night: 0 },
+  { e: 0.42, top: PALETTE.skyDayTop, hor: PALETTE.skyDayHorizon, sun: PALETTE.sunDay, sunI: 2.45, hemiSky: 0xbfe0ee, hemiGround: 0x9c8e70, hemiI: 1.05, fog: 0xcfe6e6, night: 0 },
+  { e: 1.0, top: 0x5aa8d4, hor: 0xc4e4e8, sun: PALETTE.sunDay, sunI: 2.55, hemiSky: 0xc4e4f0, hemiGround: 0x9c8e70, hemiI: 1.1, fog: 0xc8e2e6, night: 0 },
 ];
 
 const _ca = new Color();
@@ -67,6 +70,13 @@ export class Sky {
   private uniforms;
   private target = new Object3D();
   private shadowRange = 55;
+  private envScene = new Scene();
+  private pmrem: PMREMGenerator | null = null;
+  private envTarget: WebGLCubeRenderTarget | null = null;
+  private envTime = -1;
+  private elapsed = 0;
+  /** Ambient from the hemisphere light; the reflection map adds the rest. */
+  hemiScale = 0.5;
 
   constructor(scene: Scene) {
     this.uniforms = {
@@ -77,6 +87,10 @@ export class Sky {
       uSunColor: { value: new Color() },
       uNight: { value: 0 },
       uSunVis: { value: 1 },
+      uTime: { value: 0 },
+      uClouds: { value: 1 },
+      uEnv: { value: 0 },
+      uGround: { value: new Color(0x8a7a62) },
     };
     const mat = new ShaderMaterial({
       uniforms: this.uniforms,
@@ -93,23 +107,48 @@ export class Sky {
       fragmentShader: /* glsl */ `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uBottom;
         uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uNight; uniform float uSunVis;
+        uniform float uTime; uniform float uClouds; uniform float uEnv; uniform vec3 uGround;
         varying vec3 vDir;
         float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n2(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
+        }
+        float fbm(vec2 p) { float s = 0.0; float a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p *= 2.03; a *= 0.5; } return s; }
         void main() {
           vec3 d = normalize(vDir);
           float h = d.y;
-          vec3 col = mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.55));
-          col = mix(col, uBottom, smoothstep(0.0, -0.12, h));
+          vec3 col = mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.5));
+          col = mix(col, uBottom, smoothstep(0.0, -0.1, h));
           float sd = max(dot(d, uSunDir), 0.0);
-          col += uSunColor * uSunVis * (pow(sd, 1200.0) * 8.0 + pow(sd, 90.0) * 0.6 + pow(sd, 8.0) * 0.22);
-          // moon disc opposite the sun
+          vec3 sun = uSunColor * uSunVis * (pow(sd, 1400.0) * 4.0 + pow(sd, 120.0) * 0.7 + pow(sd, 10.0) * 0.28 + pow(sd, 3.0) * 0.1);
+          // clouds: a soft deck that catches the sun at the edges
+          float cov = 0.0;
+          if (h > 0.0 && uClouds > 0.0) {
+            vec2 cp = d.xz / (h + 0.1) * 1.3 + vec2(uTime * 0.006, uTime * 0.0025);
+            float c = fbm(cp);
+            cov = smoothstep(0.5, 0.78, c) * smoothstep(0.0, 0.2, h) * uClouds;
+            vec3 lit = mix(uHorizon, vec3(1.0), 0.55) * (0.78 + 0.3 * sd) + uSunColor * pow(sd, 5.0) * 0.55;
+            vec3 dark = mix(uTop, uHorizon, 0.5) * 0.75;
+            vec3 cloudCol = mix(dark, lit, smoothstep(0.5, 0.9, c + sd * 0.25));
+            cloudCol = mix(cloudCol, uTop * 0.55 + vec3(0.02), uNight * 0.85);
+            col = mix(col, cloudCol, cov * 0.9);
+          }
+          col += sun * (1.0 - cov * 0.85);
           float md = max(dot(d, -uSunDir), 0.0);
-          col += vec3(0.85, 0.9, 1.0) * uNight * (pow(md, 2400.0) * 3.0 + pow(md, 60.0) * 0.08);
+          col += vec3(0.85, 0.9, 1.0) * uNight * (pow(md, 2400.0) * 3.0 + pow(md, 60.0) * 0.08) * (1.0 - cov);
           if (uNight > 0.01 && h > 0.0) {
             vec3 cell = floor(d * 260.0);
             float n = hash(cell);
-            float tw = 0.6 + 0.4 * sin(n * 400.0);
-            col += step(0.9965, n) * uNight * smoothstep(0.02, 0.25, h) * tw * vec3(1.0, 0.96, 0.9);
+            float tw = 0.6 + 0.4 * sin(n * 400.0 + uTime * 2.0);
+            col += step(0.9965, n) * uNight * smoothstep(0.02, 0.25, h) * tw * (1.0 - cov) * vec3(1.0, 0.96, 0.9);
+          }
+          if (uEnv > 0.5) {
+            // reflection map: calmer sky colour and a warm ground bounce below the horizon
+            float l = dot(col, vec3(0.299, 0.587, 0.114));
+            col = mix(vec3(l), col, 0.5);
+            col = mix(col, uGround, smoothstep(0.02, -0.12, h));
           }
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
@@ -120,10 +159,13 @@ export class Sky {
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
     scene.add(this.dome);
+    const envDome = new Mesh(new SphereGeometry(40, 24, 16), mat);
+    this.envScene.add(envDome);
 
     this.light = new DirectionalLight(0xffffff, 3);
     this.light.castShadow = true;
     this.light.shadow.mapSize.set(2048, 2048);
+    this.light.shadow.radius = 2;
     this.light.shadow.bias = -0.0004;
     this.light.shadow.normalBias = 0.04;
     this.setShadowRange(55);
@@ -133,7 +175,7 @@ export class Sky {
     this.hemi = new HemisphereLight(0xffffff, 0x888888, 1);
     scene.add(this.hemi);
 
-    this.fog = new Fog(0xcfe6e6, 160, 760);
+    this.fog = new Fog(0xcfe6e6, 220, 900);
     scene.fog = this.fog;
     this.apply();
   }
@@ -162,8 +204,27 @@ export class Sky {
     this.apply();
   }
 
+  /** Rebuild the reflection map from the sky when the light has changed enough. */
+  updateEnv(renderer: WebGLRenderer, scene: Scene, force = false): void {
+    const dt = Math.abs(this.time - this.envTime);
+    if (!force && Math.min(dt, 1 - dt) < 0.006) return;
+    this.envTime = this.time;
+    if (!this.pmrem) this.pmrem = new PMREMGenerator(renderer);
+    const prev = this.envTarget;
+    this.uniforms.uClouds.value = 0.6;
+    this.uniforms.uEnv.value = 1;
+    this.uniforms.uGround.value.copy(this.hemi.groundColor).multiplyScalar(0.8);
+    this.envTarget = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
+    this.uniforms.uClouds.value = 1;
+    this.uniforms.uEnv.value = 0;
+    scene.environment = this.envTarget.texture;
+    prev?.dispose();
+  }
+
   update(dt: number, focus: Vector3, cameraPos: Vector3): void {
     if (!this.paused) this.time = (this.time + dt / this.dayLength) % 1;
+    this.elapsed += dt;
+    this.uniforms.uTime.value = this.elapsed;
     this.apply();
     this.dome.position.copy(cameraPos);
 
@@ -202,7 +263,7 @@ export class Sky {
     this.light.intensity = a.sunI + (b.sunI - a.sunI) * t;
     lerpHex(this.hemi.color, a.hemiSky, b.hemiSky, t);
     lerpHex(this.hemi.groundColor, a.hemiGround, b.hemiGround, t);
-    this.hemi.intensity = a.hemiI + (b.hemiI - a.hemiI) * t;
+    this.hemi.intensity = (a.hemiI + (b.hemiI - a.hemiI) * t) * this.hemiScale;
     this.night = a.night + (b.night - a.night) * t;
     u.uNight.value = this.night;
     u.uSunVis.value = Math.min(1, Math.max(0, (elev + 0.06) / 0.1));

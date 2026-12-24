@@ -10,10 +10,16 @@ export class TitleScreen {
 
   constructor(parent: HTMLElement, onPlay: () => void) {
     this.root = el('div', 'title');
+    el('div', 'letterbox top', '', this.root);
+    el('div', 'letterbox bottom', '', this.root);
+    const words = PERSONAL.gameTitle.trim().split(/\s+/);
+    const first = words[0] ?? PERSONAL.gameTitle;
+    const rest = words.slice(1).join(' ');
     const mark = el('div', 'wordmark', '', this.root);
-    el('span', 'w1', 'Gullhaven', mark);
-    el('span', 'w2', 'JOYRIDE', mark);
+    el('span', 'w1', escapeHtml(first), mark).setAttribute('data-text', first);
+    if (rest) el('span', 'w2', escapeHtml(rest), mark);
     mark.insertAdjacentHTML('beforeend', GULL_SVG);
+    if (PERSONAL.tagline.trim()) el('div', 'tagline', escapeHtml(PERSONAL.tagline), this.root);
     if (PERSONAL.dedication.trim()) el('div', 'dedication', escapeHtml(PERSONAL.dedication), this.root);
     this.button = el('button', 'play interactive', 'Play', this.root);
     this.button.setAttribute('data-testid', 'play');

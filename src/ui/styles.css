@@ -1,4 +1,5 @@
-@import '@fontsource-variable/fredoka';
+@import '@fontsource/anton';
+@import '@fontsource-variable/oswald';
 
 :root {
   --marmalade: #f2932e;
@@ -7,7 +8,8 @@
   --ink: #1c2b45;
   --postbox: #d8412f;
   --ink-soft: rgba(28, 43, 69, 0.78);
-  --font: 'Fredoka Variable', 'Trebuchet MS', system-ui, sans-serif;
+  --font: 'Oswald Variable', 'Arial Narrow', system-ui, sans-serif;
+  --display: 'Anton', 'Impact', 'Arial Black', sans-serif;
 }
 
 * {
@@ -78,10 +80,15 @@ button {
   text-align: center;
 }
 .boot-mark {
-  font-size: 44px;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 54px;
   letter-spacing: 0.04em;
-  color: var(--cream);
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffc04a 45%, #ff6a3d 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transform: skewX(-6deg);
 }
 .boot-bar {
   width: 240px;
@@ -137,48 +144,83 @@ button {
   justify-content: center;
   align-items: flex-start;
   padding: 0 7vw;
-  background: linear-gradient(90deg, rgba(28, 43, 69, 0.62) 0%, rgba(28, 43, 69, 0.18) 48%, rgba(28, 43, 69, 0) 70%);
+  background:
+    linear-gradient(90deg, rgba(8, 10, 18, 0.72) 0%, rgba(8, 10, 18, 0.25) 45%, rgba(8, 10, 18, 0) 68%),
+    radial-gradient(ellipse at 20% 50%, rgba(255, 120, 60, 0.18), rgba(0, 0, 0, 0) 60%);
   transition: opacity 0.5s ease;
 }
 .title.gone {
   opacity: 0;
 }
+.letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7vh;
+  background: #07080c;
+  pointer-events: none;
+}
+.letterbox.top {
+  top: 0;
+}
+.letterbox.bottom {
+  bottom: 0;
+}
 .wordmark {
   position: relative;
-  line-height: 0.86;
-  transform: rotate(-3deg);
+  line-height: 0.82;
+  transform: rotate(-4deg) skewX(-6deg);
   transform-origin: left center;
 }
 .wordmark .w1 {
+  position: relative;
   display: block;
-  font-size: clamp(56px, 10vw, 148px);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--cream);
-  -webkit-text-stroke: 3px var(--ink);
-  paint-order: stroke fill;
-  text-shadow:
-    0 6px 0 var(--marmalade),
-    0 12px 0 var(--ink);
+  font-family: var(--display);
+  font-size: clamp(96px, 17vw, 250px);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffc04a 38%, #ff6a3d 70%, #e2245e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 4px #0b0d14;
+  filter: drop-shadow(0 8px 0 #0b0d14) drop-shadow(0 18px 24px rgba(0, 0, 0, 0.45));
 }
 .wordmark .w2 {
   display: inline-block;
-  margin: 18px 0 0 0.6em;
-  padding: 6px 22px 10px;
-  font-size: clamp(30px, 4.6vw, 66px);
-  font-weight: 650;
-  letter-spacing: 0.18em;
-  color: var(--marmalade);
-  background: var(--ink);
-  border-radius: 14px;
-  transform: rotate(2deg);
-  box-shadow: 0 6px 0 var(--sea);
+  margin: 10px 0 0 0.35em;
+  padding: 4px 26px 8px;
+  font-family: var(--display);
+  font-size: clamp(36px, 5.4vw, 82px);
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #0b0d14;
+  background: linear-gradient(90deg, #4ff0ff, #5fb8a5);
+  transform: rotate(2deg) skewX(-8deg);
+  box-shadow:
+    8px 8px 0 #0b0d14,
+    0 18px 30px rgba(0, 0, 0, 0.35);
 }
 .wordmark svg {
   position: absolute;
-  width: clamp(60px, 8vw, 110px);
-  right: -0.4em;
-  top: -0.55em;
+  width: clamp(60px, 8vw, 120px);
+  left: 3.6em;
+  top: -0.7em;
+}
+.tagline {
+  margin: 30px 0 0 6px;
+  font-family: var(--font);
+  font-size: clamp(20px, 2.2vw, 32px);
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff3dc;
+  text-shadow:
+    0 2px 0 #0b0d14,
+    0 4px 14px rgba(0, 0, 0, 0.6);
 }
 .dedication {
   margin: 34px 0 0 4px;
@@ -189,16 +231,20 @@ button {
   max-width: 34em;
 }
 .play {
-  margin-top: 38px;
-  padding: 16px 64px 18px;
-  font-size: 34px;
-  font-weight: 700;
-  color: var(--ink);
-  background: var(--marmalade);
+  margin-top: 40px;
+  padding: 12px 58px 14px;
+  font-family: var(--display);
+  font-size: 38px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0b0d14;
+  background: linear-gradient(180deg, #ffd25a, #ff8a3d);
   border: 0;
-  border-radius: 999px;
+  border-radius: 4px;
+  transform: skewX(-8deg);
   box-shadow:
-    0 6px 0 #b86a1c,
+    6px 6px 0 #0b0d14,
     0 14px 30px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   transition:
@@ -207,18 +253,18 @@ button {
 }
 .play:hover,
 .play:focus-visible {
-  transform: translateY(-2px) rotate(-1deg);
+  transform: translateY(-2px) skewX(-8deg);
   outline: 4px solid var(--cream);
   outline-offset: 4px;
 }
 .play:active {
-  transform: translateY(4px);
-  box-shadow: 0 2px 0 #b86a1c;
+  transform: translateY(4px) skewX(-8deg);
+  box-shadow: 2px 2px 0 #0b0d14;
 }
 .title-foot {
   position: absolute;
   left: 7vw;
-  bottom: 28px;
+  bottom: calc(7vh + 18px);
   font-size: 15px;
   opacity: 0.85;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);

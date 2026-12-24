@@ -17,6 +17,7 @@ import { EventBus } from './core/events';
 import { Input } from './core/input';
 import { Loop } from './core/loop';
 import { Physics } from './core/physics';
+import { Post } from './core/post';
 import { Quality } from './core/quality';
 import { loadSave, writeSave, type SaveData } from './core/save';
 import type { WorldLike } from './core/types';
@@ -53,6 +54,8 @@ export class Game {
   readonly hud: Hud;
   readonly audio = new AudioSystem();
   readonly pause: PauseMenu;
+  readonly post: Post;
+  private wetTime = 0;
   /** False while the title screen is up. */
   playing = false;
   simTime = 0;
@@ -79,6 +82,8 @@ export class Game {
     this.renderer.toneMapping = NeutralToneMapping ?? ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
+    // count every pass of a frame, not just the last one
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(this.renderer.domElement);
@@ -88,6 +93,7 @@ export class Game {
     this.quality = new Quality(this.save.settings.quality);
     this.sky = new Sky(this.scene);
     this.cam = new CameraRig(this.physics, window.innerWidth / window.innerHeight);
+    this.post = new Post(this.renderer, this.scene, this.cam.camera);
     this.hud = new Hud(uiRoot);
     this.hud.setVisible(false);
     this.pause = new PauseMenu(uiRoot, {
@@ -116,7 +122,7 @@ export class Game {
       this.world = new TestGround(this.physics);
     } else {
       const { City } = await import('./world/city');
-      this.world = new City(this.physics, (f, m) => progress(0.3 + f * 0.5, m));
+      this.world = await City.create(this.physics, (f, m) => progress(0.3 + f * 0.5, m));
     }
     this.scene.add(this.world.root);
     progress(0.82, 'Parking the cars');
@@ -148,7 +154,8 @@ export class Game {
     this.cam.titlePath.radius = Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.33;
     this.physics.step();
     for (const v of this.vehicles) v.afterStep();
-    // Compile shaders before the first visible frame
+    // Reflections, then compile shaders before the first visible frame
+    this.sky.updateEnv(this.renderer, this.scene, true);
     this.renderer.compile(this.scene, this.cam.camera);
     progress(1, 'Ready');
   }
@@ -196,6 +203,28 @@ export class Game {
     for (const v of this.vehicles) v.afterStep();
     hero.afterStep();
     this.drainImpacts();
+    if (this.playing) this.checkWater(dt);
+  }
+
+  /** Into the sea: a moment to enjoy the splash, then back on the road. */
+  private checkWater(dt: number): void {
+    const sea = this.world.seaLevel;
+    if (sea === null) return;
+    const hero = this.hero;
+    const v = hero.vehicle;
+    const y = v ? v.phys.pos.y : hero.pos.y;
+    const under = v ? y < sea - 0.6 : y < sea - 1.1;
+    this.wetTime = under ? this.wetTime + dt : 0;
+    if (this.wetTime > (v ? 1.6 : 1.0)) {
+      this.wetTime = 0;
+      this.unstick();
+      this.events.emit('toast', { text: 'Fished out by the harbour master', ms: 2200 });
+    }
+    for (const o of this.vehicles) {
+      if (o === v) continue;
+      o.phys.readState();
+      if (o.phys.pos.y < sea - 3) this.resetVehicle(o);
+    }
   }
 
   private drivePlayerVehicle(v: Vehicle): void {
@@ -306,10 +335,13 @@ export class Game {
     _focus.copy(this.playing ? hero.renderPos : this.cam.camera.position);
     if (!this.playing) _focus.y = 0;
     this.sky.update(this.loop.paused ? 0 : dt * this.loop.timeScale, _focus, this.cam.camera.position);
+    this.sky.updateEnv(this.renderer, this.scene);
     this.world.update(dt, this.sky.time, _focus.x, _focus.z);
 
     if (this.playing) this.updateHud(dt);
-    this.renderer.render(this.scene, this.cam.camera);
+    this.post.setNight(this.sky.night);
+    this.renderer.info.reset();
+    this.post.render(dt);
     this.updateDebug(dt);
   }
 
@@ -321,6 +353,7 @@ export class Game {
     if (this.pause.open) return;
     if (inp.consumeTap('time')) {
       this.sky.setTime(this.sky.time + WORLD.timeSkip);
+      this.sky.updateEnv(this.renderer, this.scene, true);
       this.events.emit('toast', { text: `Time: ${this.sky.clock()}`, ms: 1200 });
       this.events.emit('time:skip', { time: this.sky.time });
     }
@@ -441,6 +474,8 @@ export class Game {
     this.cam.camera.far = q.drawDistance + 300;
     this.cam.camera.updateProjectionMatrix();
     this.sky.fog.far = q.drawDistance;
+    this.post.setEnabled(this.quality.tier !== 'low', true);
+    this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     // Materials must recompile when shadows toggle.
     this.scene.traverse((o) => {
       const m = (o as { material?: { needsUpdate: boolean } }).material;
@@ -456,6 +491,7 @@ export class Game {
 
   private resize(): void {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     this.cam.resize(window.innerWidth / window.innerHeight);
   }
 }

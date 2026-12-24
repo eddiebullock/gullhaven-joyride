@@ -29,3 +29,17 @@ export async function hold(page: Page, key: string, ms: number): Promise<void> {
   await page.waitForTimeout(ms);
   await page.keyboard.up(key);
 }
+
+/**
+ * Hold a key until the game has simulated `simSeconds` (software rendering in
+ * CI can run far below real time, so wall-clock waits are not enough).
+ */
+export async function holdSim(page: Page, key: string, simSeconds: number, timeoutMs = 60_000): Promise<void> {
+  const t0 = await page.evaluate(() => (window as any).__game.state().simTime as number);
+  await page.keyboard.down(key);
+  try {
+    await page.waitForFunction((t) => (window as any).__game.state().simTime >= t, t0 + simSeconds, { timeout: timeoutMs, polling: 50 });
+  } finally {
+    await page.keyboard.up(key);
+  }
+}

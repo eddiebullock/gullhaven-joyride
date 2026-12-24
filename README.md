@@ -1,6 +1,10 @@
-# Gullhaven Joyride
+# Smal Joyride
 
-A small, sunny, seaside open-world sandbox that runs in a laptop browser. Borrow any vehicle, run about, jump off things, knock things over and get chased by the Promenade Wardens. No missions, no tutorial.
+*She smashes everything.*
+
+A sun-soaked seaside open-world sandbox that runs in a laptop browser. Set in the town of Gullhaven: borrow any vehicle, run about, jump off things and knock things over. No missions, no tutorial.
+
+Play it: https://eddiebullock.github.io/gullhaven-joyride/
 
 Full documentation arrives with milestone 6. For now:
 
