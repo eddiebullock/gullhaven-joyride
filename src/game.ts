@@ -27,6 +27,8 @@ import { Fx } from './fx/fx';
 import { createHeroModel, type HeroModel } from './player/model';
 import { Hero } from './player/hero';
 import { Hud } from './ui/hud';
+import { CityMap, type MapLive } from './ui/map';
+import { DISTRICTS } from './world/layout';
 import { PauseMenu } from './ui/pause';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
 import { Sky } from './world/sky';
@@ -79,6 +81,9 @@ export class Game {
   private lastFrameDt = 1 / 60;
   /** Stunt tracking for the car she is driving. */
   private air = { t: 0, t0: 0, x: 0, z: 0, peak: 0, speed: 0 };
+  /** The town map (M), built the first time it is opened. */
+  private map: CityMap | null = null;
+  private mapOpen = false;
   /** Photo mode: the world frozen, a free camera, no HUD. */
   private photo: { pos: Vector3; yaw: number; pitch: number; fov: number; save: boolean; exit: boolean } | null = null;
 
@@ -339,14 +344,15 @@ export class Game {
       this.events.emit('vehicle:impact', { vehicleId: v.id, position: v.phys.pos, intensity, isPlayer });
       if (isPlayer && intensity > 0.3) this.cam.shake(Math.min(0.8, intensity * 0.25));
       // crash damage, at most a few times a second per car
-      if (intensity > 1.3) {
+      // a 25 mph wall costs about a third of a car; big smashes are the point
+      if (intensity > 2.5) {
         for (const c of [a, b]) {
           if (!c) continue;
           const last = this.hurtAt.get(c) ?? -1;
           if (this.simTime - last < 0.25) continue;
           this.hurtAt.set(c, this.simTime);
-          this.life.combat.damageVehicle(c, (intensity - 1.3) * 9, isPlayer && c.driver !== 'player');
-          if (c.driver === 'player') this.life.hurtHero(Math.max(0, intensity - 3) * 2);
+          this.life.combat.damageVehicle(c, Math.min(45, (intensity - 2.5) * 3.5), isPlayer && c.driver !== 'player');
+          if (c.driver === 'player') this.life.hurtHero(Math.min(20, Math.max(0, intensity - 6) * 1.5));
         }
       }
     });
@@ -425,6 +431,74 @@ export class Game {
     this.post.render(dt);
     if (this.photo?.save) this.savePhoto();
     this.updateDebug(dt);
+  }
+
+  get mapMode(): boolean {
+    return this.mapOpen;
+  }
+
+  /** M: the town map. The world waits while it is open. */
+  private setMap(on: boolean): void {
+    if (on) {
+      if (!this.map) this.map = this.buildMap();
+      if (!this.map) return;
+      this.mapOpen = true;
+      this.loop.paused = true;
+      this.input.clear();
+      this.hud.setVisible(false);
+      this.map.show(this.mapLive());
+    } else {
+      this.mapOpen = false;
+      this.map?.hide();
+      this.loop.paused = false;
+      this.hud.setVisible(true);
+    }
+  }
+
+  private buildMap(): CityMap | null {
+    const w = this.world;
+    if (!w.roads) return null;
+    const lm = w.landmarks;
+    const place = (k: string, name: string, big: boolean, dx = 0, dz = 0) => (lm[k] ? [{ name, x: lm[k].x + dx, z: lm[k].z + dz, big }] : []);
+    const places = [
+      ...place('front', DISTRICTS.front.name, true, 0, -14),
+      ...place('steps', DISTRICTS.steps.name, true),
+      ...place('market', DISTRICTS.market.name, true),
+      ...place('docks', DISTRICTS.docks.name, true, 0, 30),
+      ...place('lighthouse', DISTRICTS.head.name, true, 20, -40),
+      ...place('pierEnd', 'The Pier', false, 0, 14),
+      ...place('bigWheel', 'Big Wheel', false, 22, 0),
+      ...place('launch', 'Jumpers Point', false, 0, -16),
+      ...place('crane', 'The Quay', false, -46, 60),
+    ];
+    return new CityMap(this.hud.root.parentElement ?? document.body, {
+      bounds: w.bounds,
+      seaLevel: w.seaLevel,
+      heightAt: (x, z) => w.heightAt(x, z),
+      roads: w.roads.roads.map((r) => ({ name: r.def.name, kind: r.def.kind, half: r.half, closed: r.closed, pts: r.pts })),
+      lots: w.lots ?? [],
+      places,
+      ramps: w.ramps ?? [],
+    });
+  }
+
+  private mapLive(): MapLive {
+    const h = this.hero;
+    const v = h.state === 'driving' ? h.vehicle : null;
+    const pos = v ? v.phys.pos : h.pos;
+    const chips = this.life.chips;
+    const found = new Set(this.save.chips);
+    const heat = this.life.wanted.level;
+    return {
+      hero: { x: pos.x, z: pos.z, facing: v ? Math.atan2(v.phys.fwd.x, v.phys.fwd.z) : h.facing },
+      chips: chips.spots.filter((s) => found.has(s.id)).map((s) => ({ x: s.pos.x, z: s.pos.z })),
+      chipCount: chips.count,
+      chipTotal: chips.total,
+      police:
+        heat > 0
+          ? this.vehicles.filter((o) => o.active && o.driver === 'ai' && (o.kind === 'police' || o.kind === 'warden')).map((o) => ({ x: o.phys.pos.x, z: o.phys.pos.z }))
+          : [],
+    };
   }
 
   get photoMode(): boolean {
@@ -581,8 +655,16 @@ export class Game {
       if (inp.consumeTap('pause') || this.photo.exit) this.setPhoto(false);
       return;
     }
+    if (this.mapOpen) {
+      if (inp.consumeTap('map') || inp.consumeTap('pause')) this.setMap(false);
+      return;
+    }
     if (inp.consumeTap('pause')) this.setPaused(!this.pause.open);
     if (this.pause.open) return;
+    if (inp.consumeTap('map')) {
+      this.setMap(true);
+      return;
+    }
     if (inp.consumeTap('photo')) {
       this.setPhoto(true);
       return;

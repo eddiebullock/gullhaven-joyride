@@ -272,6 +272,7 @@ export class Combat {
     if (byPlayer) this.blame.add(v);
     if (v.hurt(amount)) {
       this.h.audio.play('whoosh', { volume: 0.5 * this.loud(v.phys.pos), pitch: 0.6 });
+      if (v.driver === 'player') this.h.events.emit('toast', { text: 'On fire! Get out!', ms: 2600, tone: 'warn' });
     }
   }
 

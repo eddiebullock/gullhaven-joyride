@@ -101,6 +101,7 @@ export function installDebug(game: Game): void {
         chips: game.life?.chips.count ?? 0,
         chipsTotal: game.life?.chips.total ?? 0,
         photo: game.photoMode,
+        map: game.mapMode,
         gulls: game.life?.gulls?.count ?? 0,
         gullsFlying: game.life?.gulls?.flying ?? 0,
         health: h.health,

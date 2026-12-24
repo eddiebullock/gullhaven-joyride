@@ -1,6 +1,6 @@
-// Golden chips and photo mode: walking into a chip collects it (and it stays
-// collected after a reload); P freezes the world, flies a free camera with
-// no HUD, saves a PNG on Enter and hands control back.
+// Golden chips, photo mode and the map: walking into a chip collects it (and
+// it stays collected after a reload); P freezes the world, flies a free camera
+// with no HUD, saves a PNG on Enter and hands control back; M shows the map.
 
 import { expect, test, type Page } from '@playwright/test';
 import { boot, holdSim, play, state, watchErrors } from './helpers';
@@ -82,6 +82,16 @@ test('golden chips and photo mode', async ({ page }) => {
   await holdSim(page, 'KeyW', 0.8, 60_000);
   s = await state(page);
   console.log('back:', { photo: s.photo, hud: await page.evaluate(() => document.querySelector('.hud')!.classList.contains('hidden')) });
+
+  // the town map
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => (window as any).__game.state().map === true);
+  const mapShown = await page.evaluate(() => getComputedStyle(document.querySelector('.citymap')!).display !== 'none');
+  expect(mapShown).toBe(true);
+  await page.waitForTimeout(300);
+  await shot(page, 'map');
+  await page.keyboard.press('KeyM');
+  await page.waitForFunction(() => (window as any).__game.state().map === false);
 
   // found chips are remembered
   await boot(page);

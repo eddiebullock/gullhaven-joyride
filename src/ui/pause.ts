@@ -22,6 +22,7 @@ const CONTROLS: [string, string, string][] = [
   ['<kbd>G</kbd>', 'Dance', 'Headlights'],
   ['<kbd>R</kbd>', 'Unstick', 'Reset vehicle'],
   ['<kbd>[</kbd> <kbd>]</kbd>', '', 'Radio station'],
+  ['<kbd>M</kbd>', 'Map', 'Map'],
   ['<kbd>T</kbd>', 'Skip time', 'Skip time'],
   ['<kbd>P</kbd>', 'Photo mode', 'Photo mode'],
   ['<kbd>Esc</kbd>', 'Pause', 'Pause'],

@@ -706,3 +706,75 @@ button {
     box-shadow: 0 0 0 26px rgba(246, 231, 200, 0);
   }
 }
+
+/* ---------- Town map ---------- */
+.citymap {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  background: rgba(16, 24, 40, 0.6);
+}
+.citymap canvas {
+  display: block;
+}
+.citymap .legend {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+  padding: 9px 18px 10px;
+  border-radius: 14px;
+  background: var(--ink-soft);
+  color: var(--cream);
+  font-family: var(--font);
+  font-size: 15px;
+}
+.citymap .legend b {
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--marmalade);
+}
+.citymap .legend span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 0;
+}
+.citymap .legend .me::before {
+  background: var(--marmalade);
+}
+.citymap .legend .chip::before {
+  background: #f5a623;
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.citymap .legend .cop::before {
+  background: #3d7bff;
+}
+.citymap .legend .ramp::before {
+  background: var(--postbox);
+  border-radius: 2px;
+}
+.citymap .legend span:last-child::before {
+  display: none;
+}
+.citymap kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 1px 7px 2px;
+  margin: 0 2px;
+  border-radius: 6px;
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 0.9em;
+  text-align: center;
+}

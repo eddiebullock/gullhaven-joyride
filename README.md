@@ -2,15 +2,122 @@
 
 *She smashes everything.*
 
-A sun-soaked seaside open-world sandbox that runs in a laptop browser. Set in the town of Gullhaven: borrow any vehicle, run about, jump off things and knock things over. No missions, no tutorial.
+A sun-soaked seaside open-world sandbox that runs in a laptop browser. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial. Press Play and go.
 
-Play it: https://eddiebullock.github.io/gullhaven-joyride/
+**Play it:** https://eddiebullock.github.io/gullhaven-joyride/
 
-Full documentation arrives with milestone 6. For now:
+It runs on integrated graphics with a keyboard and a trackpad. A gamepad works too.
+
+## What is in it
+
+- **A whole town.** Streets, junctions and pavements, shops with readable signs, terraces, the promenade and beach huts, a pier with a big wheel, a covered market, a stepped street up the hill, the docks with cranes and containers, a quay, a headland and a lighthouse. Day turns into night; street lamps, neon and headlights come on.
+- **Cars to take.** Pip (tiny hatchback), Brannigan (saloon), Swift Nine (quick), Loaf (van), Wasp (scooter), Mr Drizzle (ice cream van, with the jingle), Patrol Car and Police Van. Parked ones are there for the taking; to take a moving one, pull the driver out.
+- **Traffic and people.** Cars drive on the left in lanes, slow for anything in the way, honk, and panic when there's trouble. People walk the pavements, hang about at the market, the beach and the pier, complain when shoved, run from gunfire, and occasionally fight back.
+- **Police.** Crimes add heat, shown as five beacon lights. Patrol cars come in from out of sight, chase, ram, and send officers out when she is on foot. Stay out of sight long enough and they give up. Being caught means "NICKED" and a fine. Running out of health means "KNOCKED OUT" and an infirmary bill. Either way she is straight back on the street. The menu can switch the police off.
+- **Guns, cartoon style.** Q shoots with auto-aim, on foot or out of the window. People are knocked down, lie still, get up and run. There is no blood. Wrecked cars catch fire and explode a few seconds later.
+- **Smashing.** Bins, sandwich boards, benches, cones, crates and barrels fly about. Street lamps snap and topple. Everything she knocks over is counted, and a quick run of smashes pays out.
+- **Stunts.** Nine ramps, from the little Market Kicker to the giant launch at Jumpers Point. Big air drops into slow motion, and the landing shows distance, airtime and a cash bonus. The best jump is saved.
+- **Golden chips.** Twenty to find. Seven of them hang in the air past a ramp lip and can only be grabbed mid-jump.
+- **Gulls.** Flocks on the front, the beach, the pier, the docks and the rooftops scatter when she runs or drives at them. Clip a dozy one and you get a burst of feathers. No gull is ever hurt.
+- **Radio.** Three stations, all generated live: Breakwater 98.2, Neon Tide and Low Cloud.
+- **A town map.** Every street by name, the buildings, the ramps, the chips found so far, and the police when they are after her.
+- **Photo mode.** Freeze the world, fly the camera round, hide the HUD and save a PNG.
+
+Everything you see and hear is made by the game's own code. There are no image, model or sound files (see [CREDITS.md](CREDITS.md)).
+
+## Controls
+
+| Key | On foot | In a vehicle |
+| --- | --- | --- |
+| W A S D or arrows | Run | Accelerate, brake and reverse, steer |
+| Shift | Sprint | Boost |
+| Space | Jump | Handbrake |
+| F | Get in (or pull the driver out) | Get out |
+| E | Shove, punch, rob a shop at its door | Horn (siren in a police car) |
+| Q | Shoot | Shoot from the window |
+| C | | Look back |
+| G | Dance | Headlights |
+| R | Unstick | Reset the vehicle |
+| [ and ] | | Change radio station |
+| M | Town map | Town map |
+| T | Skip time | Skip time |
+| P | Photo mode | Photo mode |
+| Esc | Menu | Menu |
+| F3 | Debug overlay | Debug overlay |
+
+Drag with the mouse or trackpad to look around (this can be switched off in the menu). Gamepads use the standard layout: sticks to move and look, A jump or handbrake, Y get in or out, X shove or horn, LB shoot, RB boost.
+
+**Photo mode:** W A S D move, Q and E go down and up (Shift for faster), arrows or drag to look, Z and X zoom, H hides the key bar, Enter saves a PNG, and P or Esc goes back.
+
+## Quality
+
+The menu has Low, Medium, High and Auto. Auto starts on Medium and changes tier to keep frames smooth. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decision 33).
+
+## Running it locally
+
+You need Node 20.19 or newer (CI uses Node 24).
 
 ```sh
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit and headless driving-feel tests
-npm run test:e2e   # Playwright smoke test against the production build
+npm run dev          # http://localhost:5173
 ```
+
+Other scripts:
+
+```sh
+npm run typecheck    # strict TypeScript
+npm test             # unit tests (Vitest), including headless driving-feel tests
+npm run build        # production build into dist/
+npm run preview      # serve the build
+npm run test:e2e     # Playwright against the production build
+npm run zip          # gullhaven-joyride.zip for itch.io
+```
+
+### Browser tests
+
+`npm run test:e2e` builds the game, serves it under `/gullhaven-joyride/` like GitHub Pages, and runs the smoke, street-life, props, gulls, golden chips and photo mode tests in Chrome with software rendering. The tests wait on game time rather than wall-clock time, so they pass on slow machines and in CI. Some tests are opt-in:
+
+```sh
+SHOTS=1 npx playwright test          # also take screenshots into screenshots/latest/
+PERF=1  npx playwright test perf     # draw calls and triangles at busy spots on each tier
+SOAK=1  npx playwright test soak     # ten game-minutes of autopilot round the whole town
+QUALITY=medium npx playwright test   # run at another quality tier (default low)
+```
+
+## Deploying
+
+Every push to `main` runs `.github/workflows/deploy.yml`: typecheck, unit tests, build, the browser smoke test, then deploy to GitHub Pages. The itch.io zip is attached to each run as an artifact.
+
+For itch.io, upload `gullhaven-joyride.zip` as an HTML game with "This file will be played in the browser" ticked. A 1280 x 720 viewport with fullscreen allowed works well. The build uses relative paths, so it runs from any folder.
+
+## Making it yours
+
+Names, the title, the tagline, shop names, number plates, billboard lines and in-jokes are all in [`src/config/personal.ts`](src/config/personal.ts). Edit them and rebuild; nothing else needs to change. Handling and vehicle specs are in [`src/config/tuning.ts`](src/config/tuning.ts), and the colour palette is in [`src/config/palette.ts`](src/config/palette.ts).
+
+## Debugging
+
+- **F3** shows frame rate and time, draw calls, triangles, physics bodies, the quality tier, where Smal is and the time of day.
+- In development, or with `?debug=1` on the URL, `window.__game` has helpers: `teleportTo('pier')`, `spawn('swift')`, `setTime(0.8)`, `setQuality('low')`, `wanted(3)`, `autopilot(true)`, `camera(pos, look)` and `state()`. The tests use the same helpers.
+- Saves are kept in `localStorage` under `gullhaven-joyride/v1`.
+
+## How it is built
+
+TypeScript (strict), three.js for rendering, Rapier for physics, Vite for the build. Physics runs at a fixed 60 Hz with interpolated rendering.
+
+```
+src/
+  main.ts, game.ts   boot, the fixed-step loop, wiring
+  core/              input, physics wrapper, events, save, quality, post-processing, debug hooks
+  world/             terrain, roads, buildings, landmarks, water, sky, props, gulls
+  vehicles/          ray-cast vehicle physics, procedural car models
+  player/            Smal: on foot, entering and leaving vehicles, tumbles
+  characters/        one procedural rig and the looks for everybody
+  ai/                lanes, traffic, pedestrians, police
+  crime/             heat, combat, cash, shops, golden chips, the life orchestrator
+  camera/            chase, foot, title and photo cameras
+  fx/                skids, smoke, sparks, splashes, fire, feathers, game feel
+  audio/             synthesised engines, effects and radio
+  ui/                title, HUD, pause menu
+```
+
+Every design decision and trade-off is logged in [DECISIONS.md](DECISIONS.md).

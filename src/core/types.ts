@@ -45,6 +45,8 @@ export interface WorldLike {
   readonly props?: Smashables;
   /** Jump ramps (the city only). */
   readonly ramps?: readonly RampInfo[];
+  /** Building footprints, for the map. */
+  readonly lots?: readonly { x: number; z: number; yaw: number; w: number; d: number }[];
   /** Small things (props, lamp posts) cast shadows only on the top tier. */
   setDetailShadows?(on: boolean): void;
 }
