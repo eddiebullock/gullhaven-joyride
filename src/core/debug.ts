@@ -21,6 +21,8 @@ export interface DebugApi {
   /** Set the heat level (tests). */
   wanted(level: number): void;
   play(): Promise<void>;
+  /** Write the save now. */
+  persist(reason?: string): boolean;
   game: Game;
 }
 
@@ -115,6 +117,15 @@ export function installDebug(game: Game): void {
         simTime: game.simTime,
         frameMs: game.loop.frameTimeMs,
         quality: game.quality.tier,
+        pixelRatio: game.renderer.getPixelRatio(),
+        camYaw: game.cam.yaw,
+        touch: game.touch.active,
+        touchMode: game.touch.root.dataset.mode ?? 'off',
+        paused: game.pause.open,
+        stats: { ...game.save.stats },
+        resume: game.save.resume ? { ...game.save.resume } : null,
+        savedAt: game.save.savedAt,
+        input: { moveX: game.input.moveX, moveY: game.input.moveY, throttle: game.input.throttle, brake: game.input.brake },
         heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
         nan:
           !Number.isFinite(h.pos.x + h.pos.y + h.pos.z) ||
@@ -132,6 +143,9 @@ export function installDebug(game: Game): void {
     },
     play() {
       return game.play();
+    },
+    persist(reason = 'test') {
+      return game.persist(reason);
     },
   };
   (window as unknown as { __game: DebugApi }).__game = api;

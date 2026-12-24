@@ -96,6 +96,13 @@ export class AudioSystem {
     if (this.started) return;
     this.started = true;
     try {
+      // iOS: play through the silent switch, like a game should
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
+    } catch {
+      /* not supported */
+    }
+    try {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new Ctx({ latencyHint: 'interactive' });
       this.master = this.ctx.createGain();

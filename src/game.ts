@@ -12,14 +12,16 @@ import {
 import { AudioSystem } from './audio/audio';
 import { CameraRig } from './camera/rig';
 import { HERO_FIRST_NAME } from './config/personal';
-import { WORLD, type VehicleKind } from './config/tuning';
+import { VEHICLES, WORLD, type VehicleKind } from './config/tuning';
+import { DEVICE } from './core/device';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
 import { Loop } from './core/loop';
 import { Physics } from './core/physics';
 import { Post } from './core/post';
 import { Quality } from './core/quality';
-import { loadSave, writeSave, type SaveData } from './core/save';
+import { exportCode, importCode, loadSave, requestPersistence, writeSave, type SaveData } from './core/save';
+import { statGroups, StatsTracker } from './core/stats';
 import type { WorldLike } from './core/types';
 import { Life } from './crime/life';
 import { Feel } from './fx/feel';
@@ -30,6 +32,7 @@ import { Hud } from './ui/hud';
 import { CityMap, type MapLive } from './ui/map';
 import { DISTRICTS } from './world/layout';
 import { PauseMenu } from './ui/pause';
+import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
 import { Sky } from './world/sky';
 import { TestGround } from './world/testGround';
@@ -59,6 +62,8 @@ export class Game {
   readonly hud: Hud;
   readonly audio = new AudioSystem();
   readonly pause: PauseMenu;
+  readonly touch: TouchControls;
+  readonly stats: StatsTracker;
   readonly post: Post;
   readonly fx = new Fx();
   feel!: Feel;
@@ -84,6 +89,10 @@ export class Game {
   /** The town map (M), built the first time it is opened. */
   private map: CityMap | null = null;
   private mapOpen = false;
+  /** Seconds since the last autosave. */
+  private autosaveT = 0;
+  /** A save code was loaded: never write the old progress over it. */
+  private replaced = false;
   /** Photo mode: the world frozen, a free camera, no HUD. */
   private photo: { pos: Vector3; yaw: number; pitch: number; fov: number; save: boolean; exit: boolean } | null = null;
 
@@ -93,7 +102,10 @@ export class Game {
     readonly opts: GameOptions,
   ) {
     this.save = loadSave();
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.stats = new StatsTracker(this.save, this.events);
+    // dense phone screens hide jaggies themselves; MSAA there costs fill rate
+    const antialias = !(DEVICE.mobile && DEVICE.dpr >= 2);
+    this.renderer = new WebGLRenderer({ antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = NeutralToneMapping ?? ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
@@ -106,18 +118,24 @@ export class Game {
     this.renderer.domElement.tabIndex = 0;
 
     this.input = new Input(this.renderer.domElement);
-    this.quality = new Quality(this.save.settings.quality);
+    this.quality = new Quality(this.save.settings.quality, DEVICE.mobile);
     this.sky = new Sky(this.scene);
     this.cam = new CameraRig(this.physics, window.innerWidth / window.innerHeight);
-    this.post = new Post(this.renderer, this.scene, this.cam.camera);
+    this.post = new Post(this.renderer, this.scene, this.cam.camera, DEVICE.mobile ? 2 : 4);
     this.hud = new Hud(uiRoot);
     this.hud.setVisible(false);
+    // before the pause menu, so menus and the map sit above the controls
+    this.touch = new TouchControls(uiRoot, this.input);
     this.pause = new PauseMenu(uiRoot, {
       resume: () => this.setPaused(false),
       resetPosition: () => this.unstick(),
       settings: () => this.save.settings,
       update: (patch) => this.updateSettings(patch),
       stats: () => this.statsLine(),
+      progress: () => statGroups(this.save, { count: this.life?.chips.count ?? 0, total: this.life?.chips.total ?? 20 }),
+      exportCode: () => exportCode(this.save),
+      importCode: (code) => this.loadCode(code),
+      skipTime: () => this.skipTime(),
     });
     this.quality.onChange = () => this.applyQuality();
     this.applyQuality();
@@ -125,8 +143,21 @@ export class Game {
 
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.playing && !this.pause.open) this.setPaused(true);
+      if (!document.hidden) return;
+      // a phone may never come back to this tab: save now
+      this.persist('hidden');
+      if (this.playing && !this.pause.open) this.setPaused(true);
     });
+    window.addEventListener('pagehide', () => this.persist('pagehide'));
+    window.addEventListener('beforeunload', () => this.persist('unload'));
+    // iOS can leave audio interrupted after a call or an app switch
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        if (this.playing && !this.loop.paused && !this.photo) this.audio.resume();
+      },
+      { passive: true },
+    );
     this.events.on('toast', (t) => this.hud.toast(t.text, t.ms, t.tone));
   }
 
@@ -196,7 +227,7 @@ export class Game {
       crowd: () => this.quality.preset.crowd,
       policeEnabled: () => this.save.settings.wardens,
       playing: () => this.playing,
-      writeSave: () => writeSave(this.save),
+      writeSave: () => this.write(),
     });
     const b = this.world.bounds;
     this.cam.titlePath.center.set((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
@@ -225,14 +256,107 @@ export class Game {
     await this.audio.start();
     const s = this.save.settings;
     this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
+    const back = this.applyResume();
     this.playing = true;
     this.hud.setVisible(true);
     this.cam.snapBehind(this.hero.facing);
     this.renderer.domElement.focus({ preventScroll: true });
-    if (!this.save.hintsSeen) {
-      this.save.hintsSeen = true;
-      writeSave(this.save);
+    this.save.hintsSeen = true;
+    this.stats.beginSession();
+    this.persist('play');
+    requestPersistence();
+    if (back) this.events.emit('toast', { text: back, ms: 3200, tone: 'good' });
+  }
+
+  /**
+   * Put her back where she was last time: on the nearest road, at the same
+   * time of day, with the vehicle she was driving parked beside her. Heat
+   * always starts at zero. Returns a welcome line, or null for a fresh start.
+   */
+  private applyResume(): string | null {
+    const r = this.save.resume;
+    if (!r || this.opts.level !== 'city') return null;
+    const b = this.world.bounds;
+    if (r.x < b.minX + 5 || r.x > b.maxX - 5 || r.z < b.minZ + 5 || r.z > b.maxZ - 5) return null;
+    const road = this.world.nearestRoad(r.x, r.z);
+    if (!Number.isFinite(road.x) || !Number.isFinite(road.z)) return null;
+    // face along the road, the way she was heading
+    let yaw = road.yaw;
+    const d = Math.atan2(Math.sin(yaw - r.facing), Math.cos(yaw - r.facing));
+    if (Math.abs(d) > Math.PI / 2) yaw += Math.PI;
+    const sx = Math.sin(yaw);
+    const cz = Math.cos(yaw);
+    const ground = (x: number, z: number) => this.physics.groundHeight(x, z, road.y + 6) ?? road.y;
+    let line = 'Welcome back. Carrying on where you left off';
+    const kind = r.vehicle && Object.hasOwn(VEHICLES, r.vehicle) ? (r.vehicle as VehicleKind) : null;
+    if (kind) {
+      const v = this.spawnVehicle(kind, road.x, ground(road.x, road.z) + 0.6, road.z, yaw);
+      v.phys.readState();
+      line = `Welcome back. Your ${v.spec.name} is right here`;
+      // stand on the driver's side (right-hand drive), clear of the body
+      const side = v.spec.body[0] + 1.3;
+      const hx = road.x - cz * side;
+      const hz = road.z + sx * side;
+      this.hero.placeFeet(hx, ground(hx, hz), hz);
+    } else {
+      this.hero.placeFeet(road.x, ground(road.x, road.z), road.z);
     }
+    this.hero.facing = yaw;
+    if (Number.isFinite(r.time)) {
+      this.sky.setTime(r.time);
+      this.sky.updateEnv(this.renderer, this.scene, true);
+    }
+    return line;
+  }
+
+  /** Where she is right now, for the next session. */
+  private captureResume(): void {
+    if (!this.playing || this.opts.level !== 'city') return;
+    const h = this.hero;
+    const v = h.state === 'driving' || h.state === 'entering' ? h.vehicle : null;
+    const pos = v ? v.phys.pos : h.pos;
+    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    const sea = this.world.seaLevel;
+    if (sea !== null && pos.y < sea - 0.5) return; // in the drink: keep the last dry spot
+    this.save.resume = {
+      x: pos.x,
+      z: pos.z,
+      facing: v ? Math.atan2(v.phys.fwd.x, v.phys.fwd.z) : h.facing,
+      time: this.sky.time,
+      vehicle: v && !v.wrecked ? v.kind : null,
+    };
+  }
+
+  /** Write the save now (autosave, page hidden or closing, Play). */
+  persist(reason: string): boolean {
+    if (this.replaced) return false;
+    this.captureResume();
+    const ok = writeSave(this.save);
+    this.autosaveT = 0;
+    this.events.emit('saved', { reason, ok });
+    return ok;
+  }
+
+  /** Event-driven saves (cash, chips, records, settings). */
+  private write(): void {
+    if (!this.replaced) writeSave(this.save);
+  }
+
+  /** Load a save code from another device; reloads the page on success. */
+  private loadCode(code: string): boolean {
+    const data = importCode(code, this.save.settings);
+    if (!data) return false;
+    if (!writeSave(data)) return false;
+    this.replaced = true;
+    setTimeout(() => location.reload(), 250);
+    return true;
+  }
+
+  private skipTime(): void {
+    this.sky.setTime(this.sky.time + WORLD.timeSkip);
+    this.sky.updateEnv(this.renderer, this.scene, true);
+    this.events.emit('toast', { text: `Time: ${this.sky.clock()}`, ms: 1200 });
+    this.events.emit('time:skip', { time: this.sky.time });
   }
 
   // ---- loop -------------------------------------------------------------
@@ -375,7 +499,7 @@ export class Game {
     // Optional mouse look
     const drag = this.input.takeDrag();
     const pad = this.input.lookX !== 0 || this.input.lookY !== 0;
-    if (!this.photo && this.save.settings.mouseLook && (drag.x !== 0 || drag.y !== 0 || drag.wheel !== 0 || pad)) {
+    if (!this.photo && (this.save.settings.mouseLook || drag.touch) && (drag.x !== 0 || drag.y !== 0 || drag.wheel !== 0 || pad)) {
       this.cam.look(drag.x * 0.0042 + this.input.lookX * dt * 2.5, drag.y * 0.003 + this.input.lookY * dt * 1.5, drag.wheel);
     }
 
@@ -426,11 +550,33 @@ export class Game {
       this.updateStunts();
       this.updateHud(dt);
     }
+    this.touch.setMode(this.touchMode());
+    this.hud.touch = this.touch.active;
+    if (this.playing && !this.loop.paused && !this.photo) {
+      this.stats.frame(dt * this.loop.timeScale, this.moving());
+      this.autosaveT += dt;
+      if (this.autosaveT > 15) this.persist('auto');
+    }
     this.post.setNight(this.sky.night);
     this.renderer.info.reset();
     this.post.render(dt);
     if (this.photo?.save) this.savePhoto();
     this.updateDebug(dt);
+  }
+
+  private touchMode(): TouchMode {
+    if (!this.playing || this.mapOpen) return 'off';
+    if (this.photo) return 'photo';
+    const h = this.hero;
+    return h.vehicle && (h.state === 'driving' || h.state === 'entering') ? 'car' : 'foot';
+  }
+
+  /** What she is doing, for distance and top speed. */
+  private moving(): { mode: 'drive' | 'foot'; speed: number } | null {
+    const h = this.hero;
+    if (h.state === 'driving' && h.vehicle) return { mode: 'drive', speed: h.vehicle.phys.speed };
+    if (h.state === 'foot') return { mode: 'foot', speed: Math.hypot(h.vel.x, h.vel.z) };
+    return null;
   }
 
   get mapMode(): boolean {
@@ -440,7 +586,10 @@ export class Game {
   /** M: the town map. The world waits while it is open. */
   private setMap(on: boolean): void {
     if (on) {
-      if (!this.map) this.map = this.buildMap();
+      if (!this.map) {
+        this.map = this.buildMap();
+        if (this.map) this.map.onTap = () => this.setMap(false);
+      }
       if (!this.map) return;
       this.mapOpen = true;
       this.loop.paused = true;
@@ -529,6 +678,8 @@ export class Game {
         else if (code === 'KeyH') this.hud.togglePhotoBar();
       };
       this.hud.setPhoto(true);
+      // a still world is a quiet one
+      this.audio.suspend();
       this.events.emit('photo', { on: true });
     } else {
       this.photo = null;
@@ -537,6 +688,7 @@ export class Game {
       inp.enabled = true;
       inp.onRawKey = null;
       this.hud.setPhoto(false);
+      if (!this.pause.open) this.audio.resume();
       this.events.emit('photo', { on: false });
     }
   }
@@ -551,8 +703,8 @@ export class Game {
     ph.pitch = Math.max(-1.45, Math.min(1.45, ph.pitch));
     ph.fov = Math.max(18, Math.min(95, ph.fov + (key('KeyX') - key('KeyZ')) * dt * 30 + drag.wheel * 0.02));
     const sp = (inp.key('ShiftLeft') || inp.key('ShiftRight') ? 18 : 6) * dt;
-    const fwd = key('KeyW') - key('KeyS');
-    const side = key('KeyD') - key('KeyA');
+    const fwd = Math.max(-1, Math.min(1, key('KeyW') - key('KeyS') + inp.stickY));
+    const side = Math.max(-1, Math.min(1, key('KeyD') - key('KeyA') + inp.stickX));
     const up = key('KeyE') + key('Space') - key('KeyQ');
     const sy = Math.sin(ph.yaw);
     const cy = Math.cos(ph.yaw);
@@ -585,13 +737,24 @@ export class Game {
     const canvas = this.renderer.domElement;
     canvas.toBlob((blob) => {
       if (!blob) return;
-      const a = document.createElement('a');
       const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
-      a.download = `smal-joyride-${stamp}.png`;
-      a.href = URL.createObjectURL(blob);
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      const name = `smal-joyride-${stamp}.png`;
+      const download = () => {
+        const a = document.createElement('a');
+        a.download = name;
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      };
+      // on a phone the share sheet can put it straight into Photos
+      const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
+      if (this.touch.active && file && navigator.canShare?.({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Smal Joyride' }).catch((err: unknown) => {
+          if ((err as { name?: string })?.name !== 'AbortError') download();
+        });
+      } else download();
     }, 'image/png');
+    this.save.stats.photos++;
     this.audio.play('click', { volume: 0.8 });
     this.hud.photoFlash();
   }
@@ -633,7 +796,7 @@ export class Game {
       if (record) {
         best.distance = dist;
         best.airtime = Math.max(best.airtime, a.t);
-        writeSave(this.save);
+        this.write();
       }
       const bonus = Math.round(dist * 2 + a.t * 20);
       this.life.addMoney(bonus);
@@ -669,12 +832,7 @@ export class Game {
       this.setPhoto(true);
       return;
     }
-    if (inp.consumeTap('time')) {
-      this.sky.setTime(this.sky.time + WORLD.timeSkip);
-      this.sky.updateEnv(this.renderer, this.scene, true);
-      this.events.emit('toast', { text: `Time: ${this.sky.clock()}`, ms: 1200 });
-      this.events.emit('time:skip', { time: this.sky.time });
-    }
+    if (inp.consumeTap('time')) this.skipTime();
   }
 
   private updateHud(dt: number): void {
@@ -692,6 +850,8 @@ export class Game {
       const verb = c && c.driver === 'ai' ? 'Pull out the driver of the' : c?.wrecked ? '' : 'Take the';
       this.hud.setPrompt(lifePrompt || (c && verb ? `<kbd>F</kbd> ${verb} ${c.spec.name}` : ''));
       this.hud.updateHints(dt, 'foot');
+      this.touch.glow('get-in', !!(c && verb));
+      this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));
     }
   }
 
@@ -776,7 +936,7 @@ export class Game {
 
   private updateSettings(patch: Partial<SaveData['settings']>): void {
     Object.assign(this.save.settings, patch);
-    writeSave(this.save);
+    this.write();
     const s = this.save.settings;
     this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
     if (patch.quality) this.quality.set(patch.quality);
@@ -786,7 +946,9 @@ export class Game {
   private applyQuality(): void {
     const q = this.quality.preset;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(Math.min(q.pixelRatio * Math.max(1, dpr * 0.75), 1.5, dpr));
+    // phones: fill rate is the limit, and their screens are small and dense
+    const cap = DEVICE.mobile ? 1.25 : 1.5;
+    this.renderer.setPixelRatio(Math.min(q.pixelRatio * Math.max(1, dpr * 0.75), cap, dpr));
     this.renderer.shadowMap.enabled = q.shadows;
     this.sky.light.castShadow = q.shadows;
     this.sky.setShadowMapSize(q.shadowMap);
@@ -799,7 +961,8 @@ export class Game {
     this.cam.camera.far = q.drawDistance + 300;
     this.cam.camera.updateProjectionMatrix();
     this.sky.fog.far = q.drawDistance;
-    this.post.setEnabled(this.quality.tier !== 'low', true);
+    // the CSS grade on Low costs a full-screen compositing pass on phones
+    this.post.setEnabled(this.quality.tier !== 'low', true, !DEVICE.mobile);
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     this.fx.budget = q.effects;
     this.fx.setViewportHeight(window.innerHeight * this.renderer.getPixelRatio(), this.cam.camera.fov);

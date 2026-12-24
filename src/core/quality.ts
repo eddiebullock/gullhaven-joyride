@@ -32,13 +32,24 @@ export class Quality {
   private goodStreak = 0;
   onChange: ((tier: Tier) => void) | null = null;
 
-  constructor(setting: QualityLevel) {
+  /** Highest tier Auto may climb to by itself. */
+  private ceiling: number;
+
+  constructor(
+    setting: QualityLevel,
+    private mobile = false,
+  ) {
     this.setting = setting;
-    this.tier = setting === 'auto' ? 'medium' : setting;
+    // phones start light and never climb past Medium by themselves
+    this.tier = setting === 'auto' ? (mobile ? 'low' : 'medium') : setting;
+    this.ceiling = ORDER.indexOf(mobile ? 'medium' : 'high');
   }
 
   get preset(): QualityPreset {
-    return PRESETS[this.tier];
+    const p = PRESETS[this.tier];
+    if (!this.mobile) return p;
+    // smaller shadow maps, fewer people and a shorter view on phones
+    return { ...p, shadowMap: Math.min(p.shadowMap, 1024), shadowRange: Math.min(p.shadowRange, 45), crowd: Math.min(p.crowd, 0.75), drawDistance: Math.min(p.drawDistance, 560) };
   }
 
   set(level: QualityLevel): void {
@@ -79,7 +90,7 @@ export class Quality {
       this.apply(ORDER[i - 1]!);
       this.cooldown = 4;
       this.goodStreak = 0;
-    } else if (median < 1 / 58 && p90 < 1 / 50 && i < ORDER.length - 1) {
+    } else if (median < 1 / 58 && p90 < 1 / 50 && i < this.ceiling) {
       this.goodStreak++;
       if (this.goodStreak >= 4) {
         this.apply(ORDER[i + 1]!);

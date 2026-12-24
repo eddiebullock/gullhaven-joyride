@@ -36,6 +36,10 @@ export interface GameEvents {
   'player:nicked': Record<string, never>;
   'player:knockedOut': Record<string, never>;
   'settings:changed': Record<string, never>;
+  /** Something knocked over or clipped: a prop kind, 'lamp' or 'gull'. */
+  smash: { kind: string; byPlayer: boolean };
+  /** The game wrote its save. */
+  saved: { reason: string; ok: boolean };
 }
 
 export type CrimeKind =

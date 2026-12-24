@@ -26,7 +26,8 @@ export class TitleScreen {
     el(
       'div',
       'title-foot',
-      `<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>F</kbd> borrow any vehicle &nbsp; <kbd>Esc</kbd> menu`,
+      `<span class="keys-only"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp; <kbd>F</kbd> borrow any vehicle &nbsp; <kbd>Esc</kbd> menu</span>` +
+        `<span class="touch-only">Left thumb moves &nbsp; drag on the right to look &nbsp; Get in takes any vehicle</span>`,
       this.root,
     );
     const go = () => {
@@ -46,6 +47,7 @@ export class TitleScreen {
     this.button.addEventListener('click', go);
     window.addEventListener('keydown', onKey);
     parent.appendChild(this.root);
-    setTimeout(() => this.button.focus({ preventScroll: true }), 50);
+    // a focus ring on a phone just looks like a smudge
+    if (!document.body.classList.contains('touch')) setTimeout(() => this.button.focus({ preventScroll: true }), 50);
   }
 }

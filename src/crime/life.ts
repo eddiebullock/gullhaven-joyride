@@ -146,6 +146,7 @@ export class Life {
           h.fx.impact(x, y + 1, z, 1.5);
           if (vol > 0) h.audio.play('glass', { volume: vol * 0.7 });
         } else h.fx.impact(x, y, z, 0.4);
+        h.events.emit('smash', { kind, byPlayer });
         if (byPlayer) this.countSmash();
       };
     }
@@ -174,6 +175,7 @@ export class Life {
         h.fx.feathers(x, y, z);
         const vol = this.near(_v.set(x, y, z));
         if (vol > 0) h.audio.play('gull', { volume: Math.min(1, vol * 1.4), pitch: 1.15 + Math.random() * 0.2 });
+        h.events.emit('smash', { kind: 'gull', byPlayer });
         if (byPlayer) this.countSmash();
       };
       gulls.onScatter = (x, y, z) => {
@@ -264,6 +266,7 @@ export class Life {
     }
     this.h.audio.play('door', { volume: 0.9 });
     this.h.audio.play('complain', { volume: 0.8 });
+    this.h.events.emit('player:carjack', { vehicleId: v.id });
     this.crime('carjack');
   }
 

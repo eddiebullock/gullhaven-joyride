@@ -1,4 +1,6 @@
-// Keyboard-first input with optional mouse drag and standard gamepads.
+// Keyboard-first input with optional mouse drag, standard gamepads and the
+// on-screen touch controls (which press virtual keys and move a virtual stick,
+// so nothing downstream needs to know about touch).
 //
 // Presses are latched into two queues: one read by the fixed physics step and
 // one read once per rendered frame by the interface, so a quick tap is never
@@ -113,6 +115,13 @@ export class Input {
   dragY = 0;
   wheel = 0;
   private dragging = false;
+  /** The drag this frame came from a touch (always turns the camera). */
+  private touchLook = false;
+  /** On-screen stick, -1..1 each way, +y forward. */
+  stickX = 0;
+  stickY = 0;
+  /** A real key went down (the touch controls hide themselves). */
+  onPhysicalKey: (() => void) | null = null;
   /** Set false while a menu wants raw keys (no game actions). */
   enabled = true;
   /** Raw key listeners for menus and photo mode. */
@@ -140,23 +149,52 @@ export class Input {
   private onKeyDown = (e: KeyboardEvent): void => {
     if (this.isTyping(e)) return;
     if (SWALLOW.has(e.code)) e.preventDefault();
-    this.onRawKey?.(e.code, true);
-    if (e.repeat) return;
-    this.keys.add(e.code);
-    if (!this.enabled && e.code !== 'Escape') return;
-    const actions = CODE_TO_ACTIONS.get(e.code);
+    this.onPhysicalKey?.();
+    this.press(e.code, e.repeat);
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.release(e.code);
+  };
+
+  private press(code: string, repeat: boolean): void {
+    this.onRawKey?.(code, true);
+    if (repeat) return;
+    this.keys.add(code);
+    if (!this.enabled && code !== 'Escape') return;
+    const actions = CODE_TO_ACTIONS.get(code);
     if (actions) {
       for (const a of actions) {
         this.simQueue.add(a);
         this.uiQueue.add(a);
       }
     }
-  };
+  }
 
-  private onKeyUp = (e: KeyboardEvent): void => {
-    this.keys.delete(e.code);
-    this.onRawKey?.(e.code, false);
-  };
+  private release(code: string): void {
+    this.keys.delete(code);
+    this.onRawKey?.(code, false);
+  }
+
+  /** An on-screen button: behaves exactly like the key with this code. */
+  virtualKey(code: string, down: boolean): void {
+    if (down) {
+      if (!this.keys.has(code)) this.press(code, false);
+    } else if (this.keys.has(code)) this.release(code);
+  }
+
+  /** The on-screen stick (-1..1 each way, +y forward). */
+  setStick(x: number, y: number): void {
+    this.stickX = Math.max(-1, Math.min(1, x));
+    this.stickY = Math.max(-1, Math.min(1, y));
+  }
+
+  /** A touch drag on the camera area, in CSS pixels. */
+  addTouchLook(dx: number, dy: number): void {
+    this.dragX += dx;
+    this.dragY += dy;
+    this.touchLook = true;
+  }
 
   private onPointerDown = (e: PointerEvent): void => {
     if (e.button === 0 || e.button === 2) {
@@ -190,6 +228,8 @@ export class Input {
     this.simStep.clear();
     this.uiQueue.clear();
     this.dragging = false;
+    this.stickX = 0;
+    this.stickY = 0;
   };
 
   /** True while any key bound to the action is held. */
@@ -235,14 +275,15 @@ export class Input {
 
     const kx = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
     const ky = (this.held('up') ? 1 : 0) - (this.held('down') ? 1 : 0);
-    if (this.usingPad && kx === 0 && ky === 0) {
+    const stick = this.enabled && (this.stickX !== 0 || this.stickY !== 0);
+    if (this.usingPad && kx === 0 && ky === 0 && !stick) {
       // pad values already set in pollPad
     } else {
-      this.moveX = kx;
-      this.moveY = ky;
+      this.moveX = Math.max(-1, Math.min(1, kx + (stick ? this.stickX : 0)));
+      this.moveY = Math.max(-1, Math.min(1, ky + (stick ? this.stickY : 0)));
       this.throttle = this.held('up') ? 1 : 0;
       this.brake = this.held('down') ? 1 : 0;
-      if (kx !== 0 || ky !== 0) this.usingPad = false;
+      if (kx !== 0 || ky !== 0 || stick) this.usingPad = false;
     }
   }
 
@@ -258,11 +299,12 @@ export class Input {
     return true;
   }
 
-  takeDrag(): { x: number; y: number; wheel: number } {
-    const r = { x: this.dragX, y: this.dragY, wheel: this.wheel };
+  takeDrag(): { x: number; y: number; wheel: number; touch: boolean } {
+    const r = { x: this.dragX, y: this.dragY, wheel: this.wheel, touch: this.touchLook };
     this.dragX = 0;
     this.dragY = 0;
     this.wheel = 0;
+    this.touchLook = false;
     return r;
   }
 

@@ -48,6 +48,8 @@ export class CityMap {
   private base: HTMLCanvasElement | null = null;
   private baseKey = '';
   private scale = 1;
+  /** Label scale for small screens. */
+  private k = 1;
   private ox = 0;
   private oy = 0;
   open = false;
@@ -60,10 +62,20 @@ export class CityMap {
     this.canvas = el('canvas', '', undefined, this.root);
     this.legend = el('div', 'legend', '', this.root);
     this.root.style.display = 'none';
+    this.root.classList.add('interactive');
+    this.root.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      if (this.open && performance.now() - this.shownAt > 250) this.onTap?.();
+    });
   }
+
+  /** A tap or click on the map (the game closes it). */
+  onTap: (() => void) | null = null;
+  private shownAt = 0;
 
   show(live: MapLive): void {
     this.open = true;
+    this.shownAt = performance.now();
     this.root.style.display = 'block';
     this.draw(live);
   }
@@ -87,10 +99,15 @@ export class CityMap {
     this.canvas.style.width = `${window.innerWidth}px`;
     this.canvas.style.height = `${window.innerHeight}px`;
     const b = this.data.bounds;
+    // a short phone screen: smaller labels, and room under the map for the legend
+    const short = window.innerHeight < 520;
+    this.k = Math.max(0.62, Math.min(1, window.innerHeight / 640));
     const pad = 36 * dpr;
-    this.scale = Math.min((w - pad * 2) / (b.maxX - b.minX), (h - pad * 2) / (b.maxZ - b.minZ));
+    const padTop = (short ? 14 : 36) * dpr;
+    const padBottom = (short ? 62 : 36) * dpr;
+    this.scale = Math.min((w - pad * 2) / (b.maxX - b.minX), (h - padTop - padBottom) / (b.maxZ - b.minZ));
     this.ox = (w - (b.maxX - b.minX) * this.scale) / 2;
-    this.oy = (h - (b.maxZ - b.minZ) * this.scale) / 2;
+    this.oy = padTop + (h - padTop - padBottom - (b.maxZ - b.minZ) * this.scale) / 2;
     const key = `${w}x${h}`;
     if (!this.base || this.baseKey !== key) {
       this.base = this.drawBase(w, h, dpr);
@@ -149,7 +166,7 @@ export class CityMap {
     this.legend.innerHTML =
       `<b>GULLHAVEN</b><span class="me">You</span><span class="chip">Golden chips ${live.chipCount}/${live.chipTotal}</span>` +
       (live.police.length ? '<span class="cop">Police</span>' : '') +
-      '<span class="ramp">Ramps</span><span><kbd>M</kbd> or <kbd>Esc</kbd> close</span>';
+      '<span class="ramp">Ramps</span><span class="keys-only"><kbd>M</kbd> or <kbd>Esc</kbd> close</span><span class="touch-only">Tap anywhere to close</span>';
   }
 
   private drawBase(w: number, h: number, dpr: number): HTMLCanvasElement {
@@ -163,25 +180,47 @@ export class CityMap {
     c.fillStyle = 'rgba(16, 24, 40, 0.92)';
     c.fillRect(0, 0, w, h);
 
-    // land and sea, shaded by slope (light from the north west)
+    // land and sea, shaded by slope (light from the north west): one pixel
+    // per 4 m cell, then scaled up smoothly, so hills shade without banding
     const step = 4;
-    const cell = Math.max(1, step * this.scale);
-    for (let z = b.minZ; z < b.maxZ; z += step) {
-      for (let x = b.minX; x < b.maxX; x += step) {
+    const cols = Math.ceil((b.maxX - b.minX) / step);
+    const rows = Math.ceil((b.maxZ - b.minZ) / step);
+    const small = document.createElement('canvas');
+    small.width = cols;
+    small.height = rows;
+    const sc = small.getContext('2d')!;
+    const img = sc.createImageData(cols, rows);
+    const pix = img.data;
+    const rgb = (hex: string, light: number, i: number) => {
+      const n = parseInt(hex.slice(1), 16);
+      const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * (1 + light))));
+      pix[i] = f((n >> 16) & 255);
+      pix[i + 1] = f((n >> 8) & 255);
+      pix[i + 2] = f(n & 255);
+      pix[i + 3] = 255;
+    };
+    for (let r = 0; r < rows; r++) {
+      const z = b.minZ + r * step;
+      for (let k = 0; k < cols; k++) {
+        const x = b.minX + k * step;
+        const i = (r * cols + k) * 4;
         const y = d.heightAt(x + step / 2, z + step / 2);
-        const [px, py] = this.px(x, z);
         if (y < sea) {
-          c.fillStyle = y < sea - 6 ? SEA_DEEP : SEA;
-        } else {
-          const gx = d.heightAt(x + step, z + step / 2) - d.heightAt(x, z + step / 2);
-          const gz = d.heightAt(x + step / 2, z + step) - d.heightAt(x + step / 2, z);
-          const light = Math.max(-0.18, Math.min(0.12, (gx + gz) * 0.05));
-          const steep = Math.hypot(gx, gz) > 2.6;
-          c.fillStyle = shade(steep ? ROCK : y < sea + 2.2 ? SAND : GRASS, light);
+          rgb(y < sea - 6 ? SEA_DEEP : SEA, 0, i);
+          continue;
         }
-        c.fillRect(px, py, cell + 0.6, cell + 0.6);
+        const gx = d.heightAt(x + step, z + step / 2) - d.heightAt(x, z + step / 2);
+        const gz = d.heightAt(x + step / 2, z + step) - d.heightAt(x + step / 2, z);
+        const light = Math.max(-0.18, Math.min(0.12, (gx + gz) * 0.05));
+        const steep = Math.hypot(gx, gz) > 2.6;
+        rgb(steep ? ROCK : y < sea + 2.2 ? SAND : GRASS, light, i);
       }
     }
+    sc.putImageData(img, 0, 0);
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    const [x0, y0] = this.px(b.minX, b.minZ);
+    c.drawImage(small, x0, y0, cols * step * this.scale, rows * step * this.scale);
 
     // buildings
     c.fillStyle = BUILDING;
@@ -223,7 +262,7 @@ export class CityMap {
     }
 
     // street names along the longer roads
-    c.font = `600 ${Math.round(10.5 * dpr)}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
+    c.font = `600 ${Math.round(10.5 * dpr * Math.max(0.8, this.k))}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     for (const r of d.roads) {
@@ -269,9 +308,9 @@ export class CityMap {
     // places
     for (const p of d.places) {
       const [x, y] = this.px(p.x, p.z);
-      c.font = p.big ? `${Math.round(22 * dpr)}px 'Anton', 'Impact', sans-serif` : `600 ${Math.round(12 * dpr)}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
+      c.font = p.big ? `${Math.round(22 * dpr * this.k)}px 'Anton', 'Impact', sans-serif` : `600 ${Math.round(12 * dpr * Math.max(0.8, this.k))}px 'Oswald Variable', 'Arial Narrow', sans-serif`;
       const text = p.big ? p.name.toUpperCase() : p.name;
-      c.lineWidth = (p.big ? 5 : 3.5) * dpr;
+      c.lineWidth = (p.big ? 5 : 3.5) * dpr * this.k;
       c.strokeStyle = 'rgba(28, 43, 69, 0.85)';
       c.strokeText(text, x, y);
       c.fillStyle = p.big ? '#f6e7c8' : '#ffe9b8';
@@ -281,8 +320,3 @@ export class CityMap {
   }
 }
 
-function shade(hex: string, light: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * (1 + light))));
-  return `rgb(${f((n >> 16) & 255)}, ${f((n >> 8) & 255)}, ${f(n & 255)})`;
-}

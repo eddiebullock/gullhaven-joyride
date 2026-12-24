@@ -232,7 +232,11 @@ export class Smashables {
     this.syncAll();
   }
 
+  /** Small casters only on High; fallen lamps follow the same rule. */
+  private shadows = true;
+
   setShadows(on: boolean): void {
+    this.shadows = on;
     for (const m of this.root.children) m.castShadow = on;
   }
 
@@ -301,7 +305,7 @@ export class Smashables {
       const sp = Math.hypot(vel.x, vel.z) || 1;
       body.setAngvel({ x: (vel.z / sp) * 1.6, y: 0, z: (-vel.x / sp) * 1.6 }, true);
       const mesh = new Mesh(lm.lampMesh.geometry, lm.lampMesh.material);
-      mesh.castShadow = true;
+      mesh.castShadow = this.shadows;
       this.root.add(mesh);
       this.fallen.push({ body, mesh, t: 0 });
     }

@@ -1,7 +1,9 @@
-// Pause menu: resume, volume, graphics, Wardens, controls, reset position.
+// Pause menu: resume, progress and stats, save codes, volume, graphics,
+// police, controls, skip time, fullscreen and reset position.
 
 import type { QualityLevel, SaveData } from '../core/save';
-import { el } from './dom';
+import type { StatGroup } from '../core/stats';
+import { el, escapeHtml } from './dom';
 
 export interface PauseActions {
   resume(): void;
@@ -9,6 +11,11 @@ export interface PauseActions {
   settings(): SaveData['settings'];
   update(patch: Partial<SaveData['settings']>): void;
   stats(): string;
+  progress(): StatGroup[];
+  exportCode(): string;
+  /** True if the code was valid and has been loaded (the page reloads). */
+  importCode(code: string): boolean;
+  skipTime(): void;
 }
 
 const CONTROLS: [string, string, string][] = [
@@ -29,12 +36,42 @@ const CONTROLS: [string, string, string][] = [
   ['Mouse drag', 'Look around (optional)', 'Look around (optional)'],
 ];
 
+const TOUCH_CONTROLS: [string, string, string][] = [
+  ['Left thumb', 'Move (push to the edge to sprint)', 'Steer'],
+  ['Drag on the right', 'Look around', 'Look around'],
+  ['Jump', 'Jump', ''],
+  ['Gas, Brake', '', 'Go, brake and reverse'],
+  ['Drift, Boost', '', 'Handbrake, boost'],
+  ['Get in, Get out', 'Take any vehicle (it glows when one is close)', 'Get out'],
+  ['Punch', 'Shove, punch, rob a shop', ''],
+  ['Horn', '', 'Horn (siren in a police car)'],
+  ['Shoot', 'Shoot', 'Shoot from the window'],
+  ['Radio, Reset', '', 'Change station, put the car back on the road'],
+  ['Menu, Map, Photo', 'Pause, the town map, photo mode', 'The same'],
+];
+
+function canFullscreen(): boolean {
+  return !!document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function';
+}
+
+/** Fullscreen and a landscape lock where the browser allows it (never on iPhone). */
+export function enterFullscreen(): void {
+  if (!canFullscreen() || document.fullscreenElement) return;
+  document.documentElement
+    .requestFullscreen({ navigationUI: 'hide' })
+    .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => undefined);
+}
+
 export class PauseMenu {
   readonly root: HTMLDivElement;
   private body: HTMLDivElement;
   open = false;
 
-  constructor(parent: HTMLElement, private actions: PauseActions) {
+  constructor(
+    parent: HTMLElement,
+    private actions: PauseActions,
+  ) {
     this.root = el('div', 'overlay', '', parent);
     this.root.style.display = 'none';
     this.body = el('div', 'panel interactive', '', this.root);
@@ -54,15 +91,34 @@ export class PauseMenu {
     this.root.style.display = 'none';
   }
 
+  private get touch(): boolean {
+    return document.body.classList.contains('touch');
+  }
+
   private renderMain(): void {
     const s = this.actions.settings();
     this.body.innerHTML = '';
+    this.body.scrollTop = 0;
     el('h2', '', 'Paused', this.body);
     const btns = el('div', 'btns', '', this.body);
     const resume = el('button', 'primary', 'Resume', btns);
+    resume.setAttribute('data-testid', 'resume');
     resume.onclick = () => this.actions.resume();
+    const progress = el('button', '', 'Progress', btns);
+    progress.setAttribute('data-testid', 'progress');
+    progress.onclick = () => this.renderProgress();
     const controls = el('button', '', 'Controls', btns);
     controls.onclick = () => this.renderControls();
+    const time = el('button', '', 'Skip time', btns);
+    time.onclick = () => this.actions.skipTime();
+    if (canFullscreen()) {
+      const fs = el('button', '', document.fullscreenElement ? 'Leave fullscreen' : 'Fullscreen', btns);
+      fs.onclick = () => {
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+        else enterFullscreen();
+        setTimeout(() => this.open && this.renderMain(), 300);
+      };
+    }
     const reset = el('button', '', 'Reset position', btns);
     reset.onclick = () => {
       this.actions.resetPosition();
@@ -104,23 +160,116 @@ export class PauseMenu {
         this.renderMain();
       };
     }
-    const stats = el('div', 'row', '', this.body);
-    stats.style.opacity = '0.7';
-    stats.style.fontSize = '15px';
+    const stats = el('div', 'row statline', '', this.body);
     stats.textContent = this.actions.stats();
-    setTimeout(() => resume.focus({ preventScroll: true }), 30);
+    if (!this.touch) setTimeout(() => resume.focus({ preventScroll: true }), 30);
+  }
+
+  private renderProgress(): void {
+    this.body.innerHTML = '';
+    this.body.scrollTop = 0;
+    el('h2', '', 'Progress', this.body);
+    const wrap = el('div', 'progress', '', this.body);
+    wrap.setAttribute('data-testid', 'progress-table');
+    for (const g of this.actions.progress()) {
+      const sec = el('div', 'pgroup', '', wrap);
+      el('h3', '', escapeHtml(g.title), sec);
+      const t = el('table', 'stats', '', sec);
+      t.innerHTML = g.rows.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('');
+    }
+    el(
+      'p',
+      'note',
+      'Progress saves on this device by itself. To carry it to another phone or computer, copy the save code here and load it there.',
+      this.body,
+    );
+    const btns = el('div', 'btns', '', this.body);
+    const back = el('button', 'primary', 'Back', btns);
+    back.onclick = () => this.renderMain();
+    const copy = el('button', '', 'Copy save code', btns);
+    copy.onclick = () => this.renderExport();
+    const load = el('button', '', 'Load save code', btns);
+    load.onclick = () => this.renderImport();
+    if (!this.touch) setTimeout(() => back.focus({ preventScroll: true }), 30);
+  }
+
+  private renderExport(): void {
+    const code = this.actions.exportCode();
+    this.body.innerHTML = '';
+    el('h2', '', 'Save code', this.body);
+    el('p', 'note', 'This code holds all of her progress and stats (not the settings). Paste it into Load save code on another device.', this.body);
+    const area = el('textarea', 'code', undefined, this.body);
+    area.readOnly = true;
+    area.value = code;
+    area.rows = 4;
+    area.setAttribute('data-testid', 'save-code');
+    const status = el('p', 'note status', '', this.body);
+    const btns = el('div', 'btns', '', this.body);
+    const copy = el('button', 'primary', 'Copy', btns);
+    copy.onclick = () => {
+      area.focus();
+      area.select();
+      const done = () => (status.textContent = 'Copied. Paste it on the other device.');
+      const fail = () => (status.textContent = 'Could not copy by itself: select the code above and copy it.');
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(done, () => (document.execCommand('copy') ? done() : fail()));
+      else if (document.execCommand('copy')) done();
+      else fail();
+    };
+    const back = el('button', '', 'Back', btns);
+    back.onclick = () => this.renderProgress();
+  }
+
+  private renderImport(): void {
+    this.body.innerHTML = '';
+    el('h2', '', 'Load save code', this.body);
+    el('p', 'note', 'Paste a save code from another device. It replaces the progress on this one (your settings stay).', this.body);
+    const area = el('textarea', 'code', undefined, this.body);
+    area.rows = 4;
+    area.placeholder = 'SMAL2...';
+    area.setAttribute('data-testid', 'load-code');
+    area.addEventListener('keydown', (e) => e.stopPropagation());
+    const status = el('p', 'note status', '', this.body);
+    const btns = el('div', 'btns', '', this.body);
+    const load = el('button', 'primary', 'Load', btns);
+    load.setAttribute('data-testid', 'load-code-go');
+    let armed = false;
+    load.onclick = () => {
+      const code = area.value.trim();
+      if (!code) {
+        status.textContent = 'Paste a code first.';
+        return;
+      }
+      if (!armed) {
+        armed = true;
+        load.textContent = 'Replace progress';
+        status.textContent = 'This replaces the progress on this device. Tap again to load it.';
+        return;
+      }
+      if (this.actions.importCode(code)) {
+        status.textContent = 'Loaded. Restarting...';
+        load.disabled = true;
+      } else {
+        armed = false;
+        load.textContent = 'Load';
+        status.textContent = 'That code did not work. Check it was copied in full.';
+      }
+    };
+    const back = el('button', '', 'Back', btns);
+    back.onclick = () => this.renderProgress();
+    setTimeout(() => area.focus({ preventScroll: true }), 30);
   }
 
   private renderControls(): void {
     this.body.innerHTML = '';
     el('h2', '', 'Controls', this.body);
     const table = el('table', 'controls', '', this.body);
+    const rows = this.touch ? TOUCH_CONTROLS : CONTROLS;
     table.innerHTML =
-      '<tr><th>Key</th><th>On foot</th><th>In a vehicle</th></tr>' +
-      CONTROLS.map(([k, a, b]) => `<tr><td>${k}</td><td>${a}</td><td>${b}</td></tr>`).join('');
+      `<tr><th>${this.touch ? 'Button' : 'Key'}</th><th>On foot</th><th>In a vehicle</th></tr>` +
+      rows.map(([k, a, b]) => `<tr><td>${k}</td><td>${a}</td><td>${b}</td></tr>`).join('');
     const btns = el('div', 'btns', '', this.body);
     const back = el('button', 'primary', 'Back', btns);
     back.onclick = () => this.renderMain();
-    setTimeout(() => back.focus({ preventScroll: true }), 30);
+    if (!this.touch) setTimeout(() => back.focus({ preventScroll: true }), 30);
   }
 }

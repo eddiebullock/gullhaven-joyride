@@ -33,7 +33,10 @@ export class Hud {
   private lastPrompt = '';
   private hintTimer = 0;
   private hintMode: 'foot' | 'car' | '' = '';
+  private hintTouch = false;
   hintsEnabled = true;
+  /** The touch controls are showing: name buttons, not keys. */
+  touch = false;
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'hud', '', parent);
@@ -74,7 +77,10 @@ export class Hud {
           k('<kbd>H</kbd>', 'hide this'),
           k('<kbd>Enter</kbd>', 'save'),
           k('<kbd>P</kbd>', 'back'),
-        ].join(''),
+        ]
+          .map((x) => x.replace('<span>', '<span class="keys-only">'))
+          .join('') +
+        '<span class="touch-only">Left thumb flies, drag to look, Save keeps the shot</span>',
       parent,
     );
     this.photoBar.style.display = 'none';
@@ -172,6 +178,7 @@ export class Hud {
   }
 
   setPrompt(html: string): void {
+    if (this.touch) html = html.replace('<kbd>F</kbd>', '<kbd>Get in</kbd>').replace('<kbd>E</kbd>', '<kbd>Punch</kbd>');
     if (html === this.lastPrompt) return;
     this.lastPrompt = html;
     this.prompt.innerHTML = html;
@@ -190,10 +197,18 @@ export class Hud {
       }
       return;
     }
-    if (mode === this.hintMode) return;
+    if (mode === this.hintMode && this.touch === this.hintTouch) return;
     this.hintMode = mode;
+    this.hintTouch = this.touch;
     this.hints.style.display = 'flex';
     const k = (keys: string, label: string) => `<span>${keys} ${label}</span>`;
+    if (this.touch) {
+      this.hints.innerHTML =
+        mode === 'foot'
+          ? [k('<kbd>Left thumb</kbd>', 'run'), k('<kbd>Drag right</kbd>', 'look'), k('<kbd>Get in</kbd>', 'glows near a car')].join('')
+          : [k('<kbd>Gas</kbd><kbd>Brake</kbd>', 'go and stop'), k('<kbd>Left thumb</kbd>', 'steer'), k('<kbd>Drift</kbd><kbd>Boost</kbd>', 'show off')].join('');
+      return;
+    }
     this.hints.innerHTML =
       mode === 'foot'
         ? [

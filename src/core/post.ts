@@ -61,12 +61,15 @@ export class Post {
     private renderer: WebGLRenderer,
     private scene: Scene,
     private camera: Camera,
+    /** MSAA samples on the post target (phones use fewer). */
+    private samples = 4,
   ) {}
 
-  setEnabled(on: boolean, bloom: boolean): void {
+  /** `cssGrade`: without post, warm the picture with a cheap CSS filter instead. */
+  setEnabled(on: boolean, bloom: boolean, cssGrade = true): void {
     this.enabled = on;
     if (!on) {
-      this.renderer.domElement.style.filter = 'saturate(1.12) contrast(1.06)';
+      this.renderer.domElement.style.filter = cssGrade ? 'saturate(1.12) contrast(1.06)' : '';
       return;
     }
     this.renderer.domElement.style.filter = '';
@@ -76,7 +79,7 @@ export class Post {
 
   private build(): void {
     const size = this.renderer.getDrawingBufferSize(new Vector2());
-    const target = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: 4 });
+    const target = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: this.samples });
     const composer = new EffectComposer(this.renderer, target);
     composer.addPass(new RenderPass(this.scene, this.camera));
     const bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.55, 0.5, 1.05);

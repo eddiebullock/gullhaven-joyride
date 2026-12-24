@@ -4,6 +4,7 @@ import './ui/styles.css';
 import { installDebug } from './core/debug';
 import { initPhysics } from './core/physics';
 import { Game } from './game';
+import { enterFullscreen } from './ui/pause';
 import { TitleScreen } from './ui/title';
 
 function hasWebGL2(): boolean {
@@ -55,7 +56,11 @@ async function boot(): Promise<void> {
   setTimeout(() => bootEl?.remove(), 700);
 
   const ui = document.getElementById('ui')!;
-  const start = () => void game.play();
+  const start = () => {
+    // inside the tap itself: browsers only allow fullscreen from a gesture
+    if (game.touch.active) enterFullscreen();
+    void game.play();
+  };
   if (params.has('autoplay')) start();
   else new TitleScreen(ui, start);
 }
