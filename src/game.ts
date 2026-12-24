@@ -1,0 +1,465 @@
+// Wires every system together and runs the fixed-step loop.
+
+import {
+  ACESFilmicToneMapping,
+  NeutralToneMapping,
+  PCFShadowMap,
+  Scene,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { AudioSystem } from './audio/audio';
+import { CameraRig } from './camera/rig';
+import { HERO_FIRST_NAME } from './config/personal';
+import { WORLD, type VehicleKind } from './config/tuning';
+import { EventBus } from './core/events';
+import { Input } from './core/input';
+import { Loop } from './core/loop';
+import { Physics } from './core/physics';
+import { Quality } from './core/quality';
+import { loadSave, writeSave, type SaveData } from './core/save';
+import type { WorldLike } from './core/types';
+import { createHeroModel, type HeroModel } from './player/model';
+import { Hero } from './player/hero';
+import { Hud } from './ui/hud';
+import { PauseMenu } from './ui/pause';
+import { Vehicle, vehicleColliders } from './vehicles/vehicle';
+import { Sky } from './world/sky';
+import { TestGround } from './world/testGround';
+
+export interface GameOptions {
+  level: 'city' | 'test';
+  debug: boolean;
+}
+
+const _focus = new Vector3();
+
+export class Game {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly physics = new Physics();
+  readonly events = new EventBus();
+  readonly input: Input;
+  readonly loop: Loop;
+  readonly save: SaveData;
+  readonly quality: Quality;
+  readonly sky: Sky;
+  world!: WorldLike;
+  readonly vehicles: Vehicle[] = [];
+  hero!: Hero;
+  heroModel!: HeroModel;
+  readonly cam: CameraRig;
+  readonly hud: Hud;
+  readonly audio = new AudioSystem();
+  readonly pause: PauseMenu;
+  /** False while the title screen is up. */
+  playing = false;
+  simTime = 0;
+  frameCount = 0;
+  /** Scripted random driving for soak tests. */
+  autopilot = false;
+  private autoT = 0;
+  private autoStuck = 0;
+  private autoReverse = 0;
+  private showDebug = false;
+  private fpsAcc = 0;
+  private fpsFrames = 0;
+  private fps = 60;
+  private lastFrameDt = 1 / 60;
+
+  constructor(
+    container: HTMLElement,
+    uiRoot: HTMLElement,
+    readonly opts: GameOptions,
+  ) {
+    this.save = loadSave();
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = NeutralToneMapping ?? ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.tabIndex = 0;
+
+    this.input = new Input(this.renderer.domElement);
+    this.quality = new Quality(this.save.settings.quality);
+    this.sky = new Sky(this.scene);
+    this.cam = new CameraRig(this.physics, window.innerWidth / window.innerHeight);
+    this.hud = new Hud(uiRoot);
+    this.hud.setVisible(false);
+    this.pause = new PauseMenu(uiRoot, {
+      resume: () => this.setPaused(false),
+      resetPosition: () => this.unstick(),
+      settings: () => this.save.settings,
+      update: (patch) => this.updateSettings(patch),
+      stats: () => this.statsLine(),
+    });
+    this.quality.onChange = () => this.applyQuality();
+    this.applyQuality();
+    this.loop = new Loop({ fixed: (dt) => this.fixed(dt), frame: (dt, a) => this.frame(dt, a) });
+
+    window.addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.playing && !this.pause.open) this.setPaused(true);
+    });
+    this.events.on('toast', (t) => this.hud.toast(t.text, t.ms, t.tone));
+  }
+
+  /** Build the world and its contents. Heavy; called once during boot. */
+  async build(progress: (f: number, msg: string) => void): Promise<void> {
+    progress(0.3, 'Laying out the streets');
+    await nextFrame();
+    if (this.opts.level === 'test') {
+      this.world = new TestGround(this.physics);
+    } else {
+      const { City } = await import('./world/city');
+      this.world = new City(this.physics, (f, m) => progress(0.3 + f * 0.5, m));
+    }
+    this.scene.add(this.world.root);
+    progress(0.82, 'Parking the cars');
+    await nextFrame();
+    for (const s of this.world.vehicleSpawns) this.spawnVehicle(s.kind, s.pose.x, s.pose.y, s.pose.z, s.pose.yaw, s.color);
+
+    progress(0.9, `Waking up ${HERO_FIRST_NAME}`);
+    const sp = this.world.spawn;
+    this.hero = new Hero(
+      {
+        physics: this.physics,
+        input: this.input,
+        events: this.events,
+        world: this.world,
+        vehicles: () => this.vehicles,
+        cameraYaw: () => this.cam.yaw,
+      },
+      sp.x,
+      sp.y,
+      sp.z,
+      sp.yaw,
+    );
+    this.heroModel = createHeroModel();
+    this.hero.root.add(this.heroModel.root);
+    this.scene.add(this.hero.root);
+    this.cam.snapBehind(sp.yaw);
+    const b = this.world.bounds;
+    this.cam.titlePath.center.set((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
+    this.cam.titlePath.radius = Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.33;
+    this.physics.step();
+    for (const v of this.vehicles) v.afterStep();
+    // Compile shaders before the first visible frame
+    this.renderer.compile(this.scene, this.cam.camera);
+    progress(1, 'Ready');
+  }
+
+  spawnVehicle(kind: VehicleKind, x: number, y: number, z: number, yaw: number, color?: number): Vehicle {
+    const v = new Vehicle(this.physics, kind, x, y, z, yaw, color);
+    this.vehicles.push(v);
+    this.scene.add(v.root);
+    return v;
+  }
+
+  start(): void {
+    this.loop.start();
+  }
+
+  /** Called from the Play button. */
+  async play(): Promise<void> {
+    await this.audio.start();
+    const s = this.save.settings;
+    this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
+    this.playing = true;
+    this.hud.setVisible(true);
+    this.cam.snapBehind(this.hero.facing);
+    this.renderer.domElement.focus({ preventScroll: true });
+    if (!this.save.hintsSeen) {
+      this.save.hintsSeen = true;
+      writeSave(this.save);
+    }
+  }
+
+  // ---- loop -------------------------------------------------------------
+
+  private fixed(dt: number): void {
+    this.input.beginStep();
+    this.simTime += dt;
+    const hero = this.hero;
+    if (this.playing) {
+      hero.fixedUpdate(dt);
+      const v = hero.vehicle;
+      if (v && hero.state === 'driving') this.drivePlayerVehicle(v);
+      if (this.input.pressed('reset')) this.unstick();
+    }
+    for (const v of this.vehicles) v.beforeStep(dt);
+    this.physics.step();
+    for (const v of this.vehicles) v.afterStep();
+    hero.afterStep();
+    this.drainImpacts();
+  }
+
+  private drivePlayerVehicle(v: Vehicle): void {
+    const inp = this.input;
+    const p = v.phys.input;
+    if (this.autopilot) {
+      this.driveAuto(v);
+      return;
+    }
+    p.throttle = inp.throttle;
+    p.brake = inp.brake;
+    p.steer = inp.moveX;
+    p.handbrake = inp.held('jump');
+    p.boost = inp.held('sprint');
+    if (inp.pressed('dance')) {
+      v.headlightsOn = !v.headlightsOn;
+      this.events.emit('toast', { text: v.headlightsOn ? 'Headlights on' : 'Headlights off', ms: 1200 });
+    }
+  }
+
+  /** Random but purposeful driving: weaves, drifts, boosts, unsticks itself. */
+  private driveAuto(v: Vehicle): void {
+    const dt = 1 / 60;
+    this.autoT += dt;
+    const t = this.autoT;
+    const p = v.phys.input;
+    const sp = v.phys.speed;
+    this.autoStuck = sp < 1.5 ? this.autoStuck + dt : 0;
+    if (this.autoStuck > 2.5 && this.autoReverse <= 0) this.autoReverse = 1.4;
+    if (this.autoStuck > 7) {
+      this.resetVehicle(v);
+      this.autoStuck = 0;
+    }
+    if (this.autoReverse > 0) {
+      this.autoReverse -= dt;
+      p.throttle = 0;
+      p.brake = 1;
+      p.steer = Math.sin(t * 3) > 0 ? 1 : -1;
+      p.handbrake = false;
+      p.boost = false;
+      return;
+    }
+    p.throttle = 1;
+    p.brake = 0;
+    p.steer = Math.max(-1, Math.min(1, Math.sin(t * 0.7) * 0.8 + Math.sin(t * 2.3 + 1) * 0.4));
+    p.handbrake = Math.sin(t * 0.37) > 0.93;
+    p.boost = Math.sin(t * 0.21) > 0.6;
+  }
+
+  private drainImpacts(): void {
+    this.physics.eventQueue.drainContactForceEvents((e) => {
+      const a = vehicleColliders.get(e.collider1());
+      const b = vehicleColliders.get(e.collider2());
+      const v = a ?? b;
+      if (!v) return;
+      const intensity = e.maxForceMagnitude() / (v.spec.mass * 60);
+      const isPlayer = v.driver === 'player' || (a?.driver === 'player') || (b?.driver === 'player');
+      this.events.emit('vehicle:impact', { vehicleId: v.id, position: v.phys.pos, intensity, isPlayer });
+      if (isPlayer && intensity > 0.3) this.cam.shake(Math.min(0.8, intensity * 0.25));
+    });
+  }
+
+  private frame(dt: number, alpha: number): void {
+    this.input.beginFrame();
+    this.frameCount++;
+    this.lastFrameDt = dt;
+    this.handleUiKeys();
+    if (!this.loop.paused) this.quality.sample(dt);
+
+    for (const v of this.vehicles) v.render(alpha);
+    const hero = this.hero;
+    hero.render(alpha);
+    this.heroModel.update(dt, hero.anim(), hero.vehicle);
+
+    // Optional mouse look
+    const drag = this.input.takeDrag();
+    const pad = this.input.lookX !== 0 || this.input.lookY !== 0;
+    if (this.save.settings.mouseLook && (drag.x !== 0 || drag.y !== 0 || drag.wheel !== 0 || pad)) {
+      this.cam.look(drag.x * 0.0042 + this.input.lookX * dt * 2.5, drag.y * 0.003 + this.input.lookY * dt * 1.5, drag.wheel);
+    }
+
+    const v = hero.vehicle;
+    if (this.cam.updateOverride(dt)) {
+      // fixed camera for screenshots
+    } else if (!this.playing) {
+      this.cam.updateTitle(dt);
+    } else if (v && (hero.state === 'driving' || hero.state === 'entering')) {
+      const p = v.phys;
+      this.cam.updateCar(dt, {
+        pos: v.renderPos,
+        fwd: p.fwd,
+        vel: p.vel,
+        speed: p.speed,
+        forwardSpeed: p.forwardSpeed,
+        boosting: p.boosting,
+        size: v.spec.body[2],
+        lookBack: hero.state === 'driving' && this.input.held('fire'),
+      });
+    } else {
+      this.cam.updateFoot(dt, {
+        pos: hero.renderPos,
+        facing: hero.facing,
+        moving: Math.hypot(hero.vel.x, hero.vel.z) > 1,
+        speed: Math.hypot(hero.vel.x, hero.vel.z),
+      });
+    }
+
+    _focus.copy(this.playing ? hero.renderPos : this.cam.camera.position);
+    if (!this.playing) _focus.y = 0;
+    this.sky.update(this.loop.paused ? 0 : dt * this.loop.timeScale, _focus, this.cam.camera.position);
+    this.world.update(dt, this.sky.time, _focus.x, _focus.z);
+
+    if (this.playing) this.updateHud(dt);
+    this.renderer.render(this.scene, this.cam.camera);
+    this.updateDebug(dt);
+  }
+
+  private handleUiKeys(): void {
+    const inp = this.input;
+    if (inp.consumeTap('debug')) this.showDebug = !this.showDebug;
+    if (!this.playing) return;
+    if (inp.consumeTap('pause')) this.setPaused(!this.pause.open);
+    if (this.pause.open) return;
+    if (inp.consumeTap('time')) {
+      this.sky.setTime(this.sky.time + WORLD.timeSkip);
+      this.events.emit('toast', { text: `Time: ${this.sky.clock()}`, ms: 1200 });
+      this.events.emit('time:skip', { time: this.sky.time });
+    }
+  }
+
+  private updateHud(dt: number): void {
+    const hero = this.hero;
+    const v = hero.vehicle;
+    if (v && hero.state === 'driving') {
+      this.hud.setVehicle(v.spec.name, this.audio.stationName);
+      this.hud.setSpeed(v.phys.speed, v.phys.boostFuel / 3);
+      this.hud.setPrompt('');
+      this.hud.updateHints(dt, 'car');
+    } else {
+      this.hud.setVehicle(null);
+      const c = hero.enterCandidate();
+      this.hud.setPrompt(c ? `<kbd>F</kbd> Borrow the ${c.spec.name}` : '');
+      this.hud.updateHints(dt, 'foot');
+    }
+  }
+
+  private updateDebug(dt: number): void {
+    this.fpsAcc += dt;
+    this.fpsFrames++;
+    if (this.fpsAcc >= 0.5) {
+      this.fps = this.fpsFrames / this.fpsAcc;
+      this.fpsAcc = 0;
+      this.fpsFrames = 0;
+    }
+    if (!this.showDebug) {
+      this.hud.setDebug(null);
+      return;
+    }
+    const info = this.renderer.info;
+    const h = this.hero;
+    const p = h.renderPos;
+    this.hud.setDebug(
+      [
+        `fps ${this.fps.toFixed(0)}  frame ${(this.lastFrameDt * 1000).toFixed(1)} ms  script ${this.loop.frameTimeMs.toFixed(1)} ms`,
+        `draw calls ${info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(1)}k`,
+        `bodies ${this.physics.bodyCount()}  vehicles ${this.vehicles.length}`,
+        `quality ${this.quality.setting}/${this.quality.tier}  px ${this.renderer.getPixelRatio().toFixed(2)}`,
+        `pos ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}  ${h.state}`,
+        `time ${this.sky.clock()}`,
+      ].join('\n'),
+    );
+  }
+
+  // ---- actions ----------------------------------------------------------
+
+  setPaused(p: boolean): void {
+    this.loop.paused = p;
+    if (p) {
+      this.pause.show();
+      this.input.clear();
+      this.audio.suspend();
+    } else {
+      this.pause.hide();
+      this.audio.resume();
+      this.renderer.domElement.focus({ preventScroll: true });
+    }
+  }
+
+  /** R: reset the vehicle, or unstick her on foot. */
+  unstick(): void {
+    const hero = this.hero;
+    const v = hero.vehicle;
+    if (v) {
+      this.resetVehicle(v);
+      return;
+    }
+    // On foot: the nearest pavement is always a safe place to be.
+    const p = hero.pos;
+    const road = this.world.nearestRoad(p.x, p.z);
+    hero.placeFeet(road.x, road.y, road.z);
+    this.cam.snapBehind(hero.facing);
+  }
+
+  resetVehicle(v: Vehicle): void {
+    const p = v.phys;
+    p.readState();
+    const road = this.world.nearestRoad(p.pos.x, p.pos.z);
+    const offRoad = Math.hypot(road.x - p.pos.x, road.z - p.pos.z) > 8;
+    const sea = this.world.seaLevel;
+    const wet = sea !== null && p.pos.y < sea + 0.2;
+    const heading = Math.atan2(p.fwd.x, p.fwd.z);
+    if (offRoad || wet) {
+      // Face along the road in whichever direction is closer to where we were heading.
+      let yaw = road.yaw;
+      const d = Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading));
+      if (Math.abs(d) > Math.PI / 2) yaw += Math.PI;
+      v.place(road.x, road.y + 0.3, road.z, yaw);
+    } else {
+      const ground = this.physics.groundHeight(p.pos.x, p.pos.z, p.pos.y + 3) ?? road.y;
+      v.place(p.pos.x, ground + 0.3, p.pos.z, heading);
+    }
+    this.cam.snapBehind(Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+    this.events.emit('vehicle:reset', { vehicleId: v.id });
+  }
+
+  private updateSettings(patch: Partial<SaveData['settings']>): void {
+    Object.assign(this.save.settings, patch);
+    writeSave(this.save);
+    const s = this.save.settings;
+    this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
+    if (patch.quality) this.quality.set(patch.quality);
+    this.events.emit('settings:changed', {});
+  }
+
+  private applyQuality(): void {
+    const q = this.quality.preset;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(Math.min(q.pixelRatio * Math.max(1, dpr * 0.75), 1.5, dpr));
+    this.renderer.shadowMap.enabled = q.shadows;
+    this.sky.light.castShadow = q.shadows;
+    this.sky.setShadowMapSize(q.shadowMap);
+    this.sky.setShadowRange(q.shadowRange);
+    this.cam.camera.far = q.drawDistance + 300;
+    this.cam.camera.updateProjectionMatrix();
+    this.sky.fog.far = q.drawDistance;
+    // Materials must recompile when shadows toggle.
+    this.scene.traverse((o) => {
+      const m = (o as { material?: { needsUpdate: boolean } }).material;
+      if (m) m.needsUpdate = true;
+    });
+  }
+
+  private statsLine(): string {
+    const chips = this.save.chips.length;
+    const best = this.save.bestJump;
+    return `Golden chips ${chips}/20 · Best jump ${best.distance.toFixed(0)} m, ${best.airtime.toFixed(1)} s air`;
+  }
+
+  private resize(): void {
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.cam.resize(window.innerWidth / window.innerHeight);
+  }
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((r) => requestAnimationFrame(() => r()));
+}

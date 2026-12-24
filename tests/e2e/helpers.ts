@@ -1,0 +1,31 @@
+import { expect, type Page } from '@playwright/test';
+
+/** Collect console errors and page errors; returns the list (live). */
+export function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  return errors;
+}
+
+export async function boot(page: Page, query = ''): Promise<void> {
+  await page.goto(`./?debug=1${query ? '&' + query : ''}`);
+  await expect(page.getByTestId('play')).toBeVisible({ timeout: 120_000 });
+}
+
+export async function play(page: Page): Promise<void> {
+  await page.getByTestId('play').click();
+  await page.waitForFunction(() => (window as any).__game?.state().playing === true);
+}
+
+export function state(page: Page): Promise<any> {
+  return page.evaluate(() => (window as any).__game.state());
+}
+
+export async function hold(page: Page, key: string, ms: number): Promise<void> {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(key);
+}

@@ -1,0 +1,36 @@
+// Shared interfaces between modules. Keep this file small and stable.
+
+import type { Object3D } from 'three';
+import type { VehicleKind } from '../config/tuning';
+
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export interface VehicleSpawn {
+  kind: VehicleKind;
+  pose: Pose;
+  color?: number;
+}
+
+/** Anything the game can be played in: the city or the test ground. */
+export interface WorldLike {
+  readonly name: string;
+  readonly root: Object3D;
+  readonly spawn: Pose;
+  readonly vehicleSpawns: VehicleSpawn[];
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Sea level, or null if there is no water. */
+  readonly seaLevel: number | null;
+  /** Terrain height (ignores buildings and props). */
+  heightAt(x: number, z: number): number;
+  /** Nearest drivable pose, for resetting cars and spawning. */
+  nearestRoad(x: number, z: number): Pose;
+  /** Per-frame visual updates (water, flags, lamps). */
+  update(dt: number, time: number, focusX: number, focusZ: number): void;
+  /** Named teleport points for debugging and tests. */
+  readonly landmarks: Record<string, Pose>;
+}

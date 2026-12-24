@@ -1,0 +1,112 @@
+// window.__game: test and debugging hooks. Installed in development and when
+// the URL has ?debug=1.
+
+import type { VehicleKind } from '../config/tuning';
+import type { Game } from '../game';
+
+export interface DebugApi {
+  teleport(x: number, z: number, y?: number): void;
+  teleportTo(landmark: string): void;
+  spawn(kind: VehicleKind, color?: number): number;
+  enterNearest(): boolean;
+  exit(): void;
+  setTime(t: number): void;
+  pauseTime(paused: boolean): void;
+  setQuality(level: 'low' | 'medium' | 'high' | 'auto'): void;
+  autopilot(on: boolean): void;
+  camera(pos: [number, number, number] | null, look?: [number, number, number]): void;
+  state(): Record<string, unknown>;
+  landmarks(): string[];
+  play(): Promise<void>;
+  game: Game;
+}
+
+export function installDebug(game: Game): void {
+  const api: DebugApi = {
+    game,
+    teleport(x, z, y) {
+      const gy = y ?? game.world.heightAt(x, z);
+      const h = game.physics.groundHeight(x, z, gy + 60) ?? gy;
+      game.hero.placeFeet(x, h + 0.1, z);
+    },
+    teleportTo(name) {
+      const p = game.world.landmarks[name];
+      if (!p) throw new Error(`no landmark ${name}`);
+      api.teleport(p.x, p.z);
+      game.hero.facing = p.yaw;
+      game.cam.snapBehind(p.yaw);
+    },
+    spawn(kind, color) {
+      const h = game.hero;
+      const yaw = h.facing;
+      const x = h.pos.x + Math.sin(yaw) * 6;
+      const z = h.pos.z + Math.cos(yaw) * 6;
+      const y = game.physics.groundHeight(x, z, h.pos.y + 20) ?? game.world.heightAt(x, z);
+      return game.spawnVehicle(kind, x, y + 0.2, z, yaw, color).id;
+    },
+    enterNearest() {
+      const c = game.hero.enterCandidate();
+      if (!c) return false;
+      game.input.inject('enter');
+      return true;
+    },
+    exit() {
+      if (game.hero.vehicle) game.input.inject('enter');
+    },
+    setTime(t) {
+      game.sky.setTime(t);
+    },
+    pauseTime(p) {
+      game.sky.paused = p;
+    },
+    setQuality(level) {
+      game.save.settings.quality = level;
+      game.quality.set(level);
+    },
+    autopilot(on) {
+      game.autopilot = on;
+    },
+    camera(pos, look) {
+      game.cam.override = pos && look ? { pos, look } : null;
+    },
+    state() {
+      const h = game.hero;
+      const v = h.vehicle;
+      const info = game.renderer.info;
+      return {
+        playing: game.playing,
+        hero: { x: h.pos.x, y: h.pos.y - h.footOffset, z: h.pos.z, state: h.state, grounded: h.grounded },
+        vehicle: v
+          ? {
+              id: v.id,
+              kind: v.kind,
+              speed: v.phys.speed,
+              x: v.phys.pos.x,
+              y: v.phys.pos.y,
+              z: v.phys.pos.z,
+              up: v.phys.up.y,
+            }
+          : null,
+        vehicles: game.vehicles.length,
+        bodies: game.physics.bodyCount(),
+        drawCalls: info.render.calls,
+        triangles: info.render.triangles,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        time: game.sky.time,
+        simTime: game.simTime,
+        frameMs: game.loop.frameTimeMs,
+        quality: game.quality.tier,
+        heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
+        nan: !Number.isFinite(h.pos.x + h.pos.y + h.pos.z) || game.vehicles.some((x) => !Number.isFinite(x.phys.pos.x + x.phys.pos.y + x.phys.pos.z)),
+      };
+    },
+    landmarks() {
+      return Object.keys(game.world.landmarks);
+    },
+    play() {
+      return game.play();
+    },
+  };
+  (window as unknown as { __game: DebugApi }).__game = api;
+}
