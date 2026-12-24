@@ -3,6 +3,7 @@
 
 import type { VehicleKind } from '../config/tuning';
 import type { Game } from '../game';
+import { wheelPool } from '../vehicles/vehicle';
 
 export interface DebugApi {
   teleport(x: number, z: number, y?: number): void;
@@ -102,6 +103,7 @@ export function installDebug(game: Game): void {
         health: h.health,
         bodies: game.physics.bodyCount(),
         drawCalls: info.render.calls,
+        wheelsDrawn: wheelPool.drawn,
         triangles: info.render.triangles,
         geometries: info.memory.geometries,
         textures: info.memory.textures,

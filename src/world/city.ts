@@ -31,6 +31,11 @@ export class City implements WorldLike {
   readonly terrain: Terrain;
   readonly roads: RoadNetwork;
   readonly buildings: Buildings;
+  setDetailShadows(on: boolean): void {
+    this.props.setShadows(on);
+    if (this.features.lampMesh) this.features.lampMesh.castShadow = on;
+  }
+
   get shops() {
     return this.buildings.shops;
   }

@@ -232,6 +232,10 @@ export class Smashables {
     this.syncAll();
   }
 
+  setShadows(on: boolean): void {
+    for (const m of this.root.children) m.castShadow = on;
+  }
+
   get count(): number {
     return this.props.length;
   }

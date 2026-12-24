@@ -70,13 +70,13 @@ const BEAK = 0xf2b632;
 
 function bodyGeo(): BufferGeometry {
   const g = new GeoBuilder();
-  g.sphere(0, 0, 0, 0.1, 0.095, 0.24, WHITE, undefined, 8, 6);
+  g.sphere(0, 0, 0, 0.1, 0.095, 0.24, WHITE, undefined, 7, 5);
   g.box(0, 0.01, -0.25, 0.12, 0.03, 0.14, GREY, { taperX: 0.6 });
   g.box(0, 0.015, -0.3, 0.1, 0.025, 0.06, DARK);
-  g.sphere(0, 0.09, 0.2, 0.07, 0.068, 0.08, WHITE, undefined, 8, 6);
+  g.sphere(0, 0.09, 0.2, 0.07, 0.068, 0.08, WHITE, undefined, 6, 4);
   g.cylinder(0, 0.08, 0.3, 0.018, 0.09, 5, BEAK, 'z', BEAK, 0.006);
-  g.sphere(0.045, 0.11, 0.24, 0.012, 0.012, 0.012, DARK, undefined, 4, 3);
-  g.sphere(-0.045, 0.11, 0.24, 0.012, 0.012, 0.012, DARK, undefined, 4, 3);
+  g.box(0.05, 0.11, 0.24, 0.012, 0.02, 0.02, DARK);
+  g.box(-0.05, 0.11, 0.24, 0.012, 0.02, 0.02, DARK);
   // legs, tucked up in flight they barely show
   g.box(0.04, -0.12, 0.02, 0.018, 0.1, 0.018, BEAK);
   g.box(-0.04, -0.12, 0.02, 0.018, 0.1, 0.018, BEAK);
@@ -174,7 +174,8 @@ export class Gulls {
     this.wingR = new InstancedMesh(wingGeo(-1), mat, n);
     for (const m of [this.body, this.wingL, this.wingR]) {
       m.frustumCulled = false;
-      m.castShadow = true;
+      // a gull's shadow is a speck; not worth a second pass over every bird
+      m.castShadow = false;
       this.root.add(m);
     }
   }

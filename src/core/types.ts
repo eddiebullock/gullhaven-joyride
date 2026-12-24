@@ -42,4 +42,6 @@ export interface WorldLike {
   readonly shops?: readonly ShopSpot[];
   /** Bins, benches, lamps and the like that can be knocked flying. */
   readonly props?: Smashables;
+  /** Small things (props, lamp posts) cast shadows only on the top tier. */
+  setDetailShadows?(on: boolean): void;
 }

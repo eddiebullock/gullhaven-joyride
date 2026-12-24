@@ -27,7 +27,7 @@ function wheelGeo(spec: VehicleSpec): BufferGeometry {
  */
 class WheelPool {
   readonly root = new Group();
-  private pools = new Map<string, { mesh: InstancedMesh; free: number[] }>();
+  private pools = new Map<string, { mesh: InstancedMesh; free: number[]; live: Uint8Array }>();
   private static readonly CAP = 160;
   private zero = new Matrix4().makeScale(0, 0, 0);
 
@@ -39,12 +39,21 @@ class WheelPool {
       mesh.castShadow = true;
       mesh.frustumCulled = false;
       for (let i = 0; i < WheelPool.CAP; i++) mesh.setMatrixAt(i, this.zero);
-      p = { mesh, free: [...Array(WheelPool.CAP).keys()].reverse() };
+      // draw only up to the highest slot in use, not the whole capacity
+      mesh.count = 0;
+      p = { mesh, free: [...Array(WheelPool.CAP).keys()].reverse(), live: new Uint8Array(WheelPool.CAP) };
       this.pools.set(key, p);
       this.root.add(mesh);
     }
-    const index = p.free.pop();
-    if (index === undefined) throw new Error('wheel pool full');
+    // lowest free slot first, so the drawn range stays short
+    let best = -1;
+    for (let i = 0; i < p.free.length; i++) if (best < 0 || p.free[i]! < p.free[best]!) best = i;
+    if (best < 0) throw new Error('wheel pool full');
+    const index = p.free[best]!;
+    p.free[best] = p.free[p.free.length - 1]!;
+    p.free.pop();
+    p.live[index] = 1;
+    p.mesh.count = Math.max(p.mesh.count, index + 1);
     return { mesh: p.mesh, index };
   }
 
@@ -54,7 +63,20 @@ class WheelPool {
       mesh.setMatrixAt(index, this.zero);
       mesh.instanceMatrix.needsUpdate = true;
       p.free.push(index);
+      p.live[index] = 0;
+      while (mesh.count > 0 && !p.live[mesh.count - 1]) mesh.count--;
     }
+  }
+
+  setShadows(on: boolean): void {
+    for (const p of this.pools.values()) p.mesh.castShadow = on;
+  }
+
+  /** Wheels drawn (tests and the debug overlay). */
+  get drawn(): number {
+    let n = 0;
+    for (const p of this.pools.values()) n += p.mesh.count;
+    return n;
   }
 }
 

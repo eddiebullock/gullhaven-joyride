@@ -134,6 +134,7 @@ export class Game {
       this.world = await City.create(this.physics, (f, m) => progress(0.3 + f * 0.5, m));
     }
     this.scene.add(this.world.root);
+    this.world.setDetailShadows?.(this.quality.tier === 'high');
     this.scene.add(wheelPool.root);
     this.scene.add(this.fx.root);
     progress(0.82, 'Parking the cars');
@@ -600,6 +601,11 @@ export class Game {
     this.sky.light.castShadow = q.shadows;
     this.sky.setShadowMapSize(q.shadowMap);
     this.sky.setShadowRange(q.shadowRange);
+    // wheels, props and lamp posts are a lot of small casters for little gain
+    const detail = this.quality.tier === 'high';
+    // (applyQuality first runs before the world is built)
+    (this.world as WorldLike | undefined)?.setDetailShadows?.(detail);
+    wheelPool.setShadows(detail);
     this.cam.camera.far = q.drawDistance + 300;
     this.cam.camera.updateProjectionMatrix();
     this.sky.fog.far = q.drawDistance;
