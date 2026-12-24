@@ -77,6 +77,9 @@ export class Game {
   /** Somewhere she asked to be shown the way to. */
   waypoint: { x: number; z: number } | null = null;
   private mapDataCache: MapData | null = null;
+  /** The minimap's view of the world, reused every update (no garbage at 30 Hz). */
+  private mmPolice: { x: number; z: number }[] = [];
+  private mmLive: MapLive = { hero: { x: 0, z: 0, facing: 0 }, chips: [], chipCount: 0, chipTotal: 0, police: this.mmPolice, markers: [], waypoint: null };
   private hurtAt = new WeakMap<Vehicle, number>();
   private wetTime = 0;
   /** False while the title screen is up. */
@@ -810,7 +813,33 @@ export class Game {
       const p = this.hero.vehicle && this.hero.state === 'driving' ? this.hero.vehicle.phys.pos : this.hero.pos;
       if (Math.hypot(p.x - w.x, p.z - w.z) < 14) this.waypoint = null;
     }
-    mm.update(this.mapLive(), this.cam.yaw);
+    mm.update(this.minimapLive(), this.cam.yaw);
+  }
+
+  /** Just what the minimap draws, written into one reused object. */
+  private minimapLive(): MapLive {
+    const live = this.mmLive;
+    const h = this.hero;
+    const v = h.state === 'driving' ? h.vehicle : null;
+    const pos = v ? v.phys.pos : h.pos;
+    live.hero.x = pos.x;
+    live.hero.z = pos.z;
+    live.hero.facing = v ? Math.atan2(v.phys.fwd.x, v.phys.fwd.z) : h.facing;
+    const police = this.mmPolice;
+    let n = 0;
+    if (this.life.wanted.level > 0) {
+      for (const o of this.vehicles) {
+        if (!o.active || o.driver !== 'ai' || (o.kind !== 'police' && o.kind !== 'warden')) continue;
+        const p = (police[n] ??= { x: 0, z: 0 });
+        p.x = o.phys.pos.x;
+        p.z = o.phys.pos.z;
+        n++;
+      }
+    }
+    police.length = n;
+    live.markers = this.challenges.mapMarkers();
+    live.waypoint = this.challenges.target ?? this.waypoint;
+    return live;
   }
 
   /** From the Challenges screen: point the maps at a start ring. */

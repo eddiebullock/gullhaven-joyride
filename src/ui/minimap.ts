@@ -7,8 +7,13 @@
 import { el } from './dom';
 import { drawHeroArrow, drawMarker, paintTown, type MapData, type MapLive } from './map';
 
-/** Base picture resolution: pixels per metre (capped so the canvas stays small). */
+/**
+ * Base picture resolution: pixels per metre. It follows the window's real
+ * pixel density (a phone's small window needs far fewer pixels than a laptop's)
+ * and is capped so the picture stays small.
+ */
 const BASE_PPM = 1.4;
+const MIN_PPM = 0.6;
 const BASE_MAX = 2048;
 /** Metres from her to the rim. */
 const RANGE = 130;
@@ -23,6 +28,9 @@ export class Minimap {
   private dpr = 1;
   private skip = 0;
   private visible = true;
+  /** CSS width from a ResizeObserver, so drawing never forces a layout. */
+  private css = 0;
+  private north = '';
 
   constructor(
     parent: HTMLElement,
@@ -33,6 +41,12 @@ export class Minimap {
     this.canvas = el('canvas', '', undefined, this.root);
     el('div', 'mm-n', 'N', this.root);
     this.ctx = this.canvas.getContext('2d')!;
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver((e) => {
+        const w = e[0]?.contentRect.width ?? 0;
+        if (w > 0) this.css = w;
+      }).observe(this.root);
+    }
   }
 
   /** Paint the town picture now (otherwise it happens on first draw). */
@@ -41,7 +55,9 @@ export class Minimap {
     const b = this.data.bounds;
     const w = b.maxX - b.minX;
     const h = b.maxZ - b.minZ;
-    this.ppm = Math.min(BASE_PPM, BASE_MAX / Math.max(w, h));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const want = ((this.css || this.root.clientWidth || 176) * dpr * 1.1) / (2 * RANGE);
+    this.ppm = Math.min(BASE_PPM, Math.max(MIN_PPM, want), BASE_MAX / Math.max(w, h));
     this.base = paintTown(this.data, Math.ceil(w * this.ppm), Math.ceil(h * this.ppm), {
       scale: this.ppm,
       ox: 0,
@@ -69,7 +85,7 @@ export class Minimap {
     if (!force && this.skip++ % 2 === 1) return;
     this.prepare();
     const base = this.base!;
-    const css = this.root.clientWidth || 160;
+    const css = this.css || (this.css = this.root.clientWidth) || 160;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (css !== this.size || dpr !== this.dpr) {
       this.size = css;
@@ -108,9 +124,11 @@ export class Minimap {
       c.drawImage(base, sx, sy, ex - sx, ey - sy, (sx - hx) * f, (sy - hz) * f, (ex - sx) * f, (ey - sy) * f);
     }
     // world-space things, still in the turned frame
-    const at = (x: number, z: number): [number, number] => [(x - live.hero.x) * k, (z - live.hero.z) * k];
+    const ox = live.hero.x;
+    const oz = live.hero.z;
     for (const p of live.police) {
-      const [x, y] = at(p.x, p.z);
+      const x = (p.x - ox) * k;
+      const y = (p.z - oz) * k;
       if (x * x + y * y > R * R) continue;
       c.beginPath();
       c.arc(x, y, 4.5 * dpr, 0, Math.PI * 2);
@@ -122,7 +140,8 @@ export class Minimap {
     }
     // challenge starts: inside the window, or pinned to the rim
     for (const m of live.markers) {
-      let [x, y] = at(m.x, m.z);
+      let x = (m.x - ox) * k;
+      let y = (m.z - oz) * k;
       const d = Math.hypot(x, y);
       const rim = R - 9 * dpr;
       if (d > rim) {
@@ -137,7 +156,8 @@ export class Minimap {
       c.restore();
     }
     if (live.waypoint) {
-      let [x, y] = at(live.waypoint.x, live.waypoint.z);
+      let x = (live.waypoint.x - ox) * k;
+      let y = (live.waypoint.z - oz) * k;
       const d = Math.hypot(x, y);
       const rim = R - 7 * dpr;
       const inside = d <= rim;
@@ -178,6 +198,7 @@ export class Minimap {
     const na = turn - Math.PI / 2;
     const n = this.root.lastElementChild as HTMLElement;
     const nr = css / 2 - 9;
-    n.style.transform = `translate(${Math.cos(na) * nr}px, ${Math.sin(na) * nr}px)`;
+    const t = `translate(${(Math.cos(na) * nr).toFixed(1)}px, ${(Math.sin(na) * nr).toFixed(1)}px)`;
+    if (t !== this.north) n.style.transform = this.north = t;
   }
 }

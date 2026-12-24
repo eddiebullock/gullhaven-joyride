@@ -188,6 +188,13 @@ Built on round two and evaluated again:
 | R2 | The Low view from the pier measured 404.7k triangles after the rings went in (398k before), partly from ring slots drawn at zero size. | minor | Only rings in use are drawn: 400.0k on the next run, with every other Low view lower. Draw calls peak at 179, on High. |
 | C | More to do. | minor | Jumpers Point, a stunt challenge scored in metres, calibrated with the bot (decision 70). |
 
+### Round four
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| P1 | The minimap rebuilt the whole big-map state (sets and arrays) on every redraw and read its own width, forcing a layout, thirty times a second. Its town picture was laptop-sized on phones too. | minor | One reused object, cached icons, a ResizeObserver, and a picture sized to the screen. Decision 74. |
+| G5 | A sea landing at Jumpers Point left the challenge running for its full 40 seconds. | minor | A reset of her car ends it at once. Decision 75; covered in `tests/e2e/challenges.spec.ts`. |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone.

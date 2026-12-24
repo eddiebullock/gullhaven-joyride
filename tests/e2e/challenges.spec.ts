@@ -98,6 +98,18 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
   s = await state(page);
   expect(s.money - money0).toBe(500);
   expect(s.stats.challengesDone).toBe(2);
+
+  // the stunt ends at once if her car is put back (a sea landing never lands)
+  await page.evaluate(() => (window as any).__game.startChallenge('jumpers'));
+  expect((await state(page)).challenge.phase).toBe('running');
+  await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    g.resetVehicle(g.hero.vehicle);
+  });
+  s = await state(page);
+  expect(s.challenge.phase).toBe('idle');
+  expect(s.challenges.jumpers).toBeUndefined();
+  await expect(page.locator('.banner .t')).toHaveText('FAILED');
   console.log('errors:', errors);
   expect(errors).toEqual([]);
 });

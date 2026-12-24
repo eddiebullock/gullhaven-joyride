@@ -368,6 +368,16 @@ export interface ChallengeHost {
 
 export type Phase = 'idle' | 'countdown' | 'running';
 
+/** A challenge start as the maps draw it. */
+export interface MapIcon {
+  x: number;
+  z: number;
+  kind: ChallengeKind;
+  medal: number;
+}
+
+const NO_ICONS: readonly MapIcon[] = Object.freeze([]);
+
 /** What the HUD panel shows while a challenge is on. */
 export interface ChallengePanel {
   title: string;
@@ -424,6 +434,7 @@ export class Challenges {
   private botIdx = 0;
   private time = 0;
   private dirty = true;
+  private icons: MapIcon[] | null = null;
 
   constructor(private h: ChallengeHost) {
     this.list = resolveChallenges(h.world);
@@ -435,15 +446,22 @@ export class Challenges {
     h.events.on('stunt:land', (e) => {
       if (this.phase === 'running' && this.active?.kind === 'jump') this.finish(e.distance);
     });
+    h.events.on('vehicle:reset', (e) => {
+      // a car fished out of the sea (or put back by hand) never lands, so
+      // there is no stunt:land to finish on: the one run is spent
+      if (this.phase === 'running' && this.active?.kind === 'jump' && e.vehicleId === this.h.hero().vehicle?.id) this.fail('Back on the road: one run only');
+    });
     h.events.on('player:nicked', () => this.fail('Nicked', true));
     h.events.on('player:knockedOut', () => this.fail('Knocked out', true));
     this.layout();
   }
 
   /** Map and minimap icons. */
-  mapMarkers(): { x: number; z: number; kind: ChallengeKind; medal: number }[] {
-    if (this.active) return [];
-    return this.list.map((c) => ({ x: c.start.x, z: c.start.z, kind: c.kind, medal: this.h.save.challenges[c.id]?.medal ?? 0 }));
+  mapMarkers(): readonly MapIcon[] {
+    if (this.active) return NO_ICONS;
+    // the minimap asks thirty times a second: build the list only when a medal changes
+    this.icons ??= this.list.map((c) => ({ x: c.start.x, z: c.start.z, kind: c.kind, medal: this.h.save.challenges[c.id]?.medal ?? 0 }));
+    return this.icons;
   }
 
   /** Where the minimap should point: the next checkpoint in a race, the launch in the stunt. */
@@ -621,6 +639,7 @@ export class Challenges {
     const best = isBetter(c.kind, value, rec?.best);
     const pay = rewardFor(rec?.medal ?? 0, medal, c.rewards);
     save.challenges[c.id] = { best: best ? value : rec!.best, medal: Math.max(medal, rec?.medal ?? 0) };
+    this.icons = null;
     save.stats.challengesDone++;
     const result = formatResult(c.kind, value);
     const bits = [result];
