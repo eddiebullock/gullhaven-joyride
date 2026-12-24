@@ -4,7 +4,8 @@
 import type { BufferGeometry } from 'three';
 import { PALETTE } from '../config/palette';
 import type { VehicleKind, VehicleSpec } from '../config/tuning';
-import { GeoBuilder } from '../world/geo';
+import { Color } from 'three';
+import { GeoBuilder, SURFACES, type Surface } from '../world/geo';
 
 const GLASS = 0x2a3d5e;
 const TRIM = 0x2b2f3a;
@@ -41,9 +42,44 @@ function schemeFor(kind: VehicleKind, color: number): Scheme {
   }
 }
 
+const PLASTIC: Surface = { ...SURFACES.plain, rough: 0.55, metal: 0 };
+const PLATE: Surface = { ...SURFACES.plain, rough: 0.4, metal: 0.1 };
+
+/**
+ * Paint everything glossy, then give glass, trim, chrome, lamps and tyres
+ * their own finish by matching the colours they were built with.
+ */
+function finish(g: GeoBuilder): BufferGeometry {
+  const lin = (hex: number) => new Color(hex);
+  const table: [Color, Surface][] = [
+    [lin(GLASS), SURFACES.glass],
+    [lin(TRIM), PLASTIC],
+    [lin(CHROME), SURFACES.chrome],
+    [lin(HEAD), SURFACES.lamp],
+    [lin(TAIL), SURFACES.lamp],
+    [lin(0x24262e), SURFACES.rubber],
+    [lin(PALETTE.cream), PLATE],
+  ];
+  const n = g.vertexCount;
+  for (let i = 0; i < n; i++) {
+    const r = g.col[i * 3]!;
+    const gg = g.col[i * 3 + 1]!;
+    const b = g.col[i * 3 + 2]!;
+    for (const [c, surf] of table) {
+      if (Math.abs(c.r - r) + Math.abs(c.g - gg) + Math.abs(c.b - b) < 0.004) {
+        g.surf[i * 3] = surf.layer;
+        g.surf[i * 3 + 1] = surf.rough;
+        g.surf[i * 3 + 2] = surf.metal;
+        break;
+      }
+    }
+  }
+  return g.build();
+}
+
 /** Build the body geometry for a vehicle in a given paint colour. */
 export function buildVehicleBody(spec: VehicleSpec, color = spec.color): BufferGeometry {
-  const g = new GeoBuilder();
+  const g = new GeoBuilder().setSurface(SURFACES.carPaint);
   const sc = schemeFor(spec.kind, color);
   const [hx, hy, hz] = spec.body;
   const by = spec.bodyY;
@@ -141,7 +177,7 @@ export function buildVehicleBody(spec: VehicleSpec, color = spec.color): BufferG
     g.box(hx + 0.08, by + hy + 0.12, mz, 0.14, 0.1, 0.12, sc.body, { bevel: 0.02 });
     g.box(-hx - 0.08, by + hy + 0.12, mz, 0.14, 0.1, 0.12, sc.body, { bevel: 0.02 });
   }
-  return g.build();
+  return finish(g);
 }
 
 function buildDrizzleExtras(g: GeoBuilder, spec: VehicleSpec): void {
@@ -181,7 +217,7 @@ function buildWardenExtras(g: GeoBuilder, spec: VehicleSpec): void {
 }
 
 function buildScooter(spec: VehicleSpec, sc: Scheme): BufferGeometry {
-  const g = new GeoBuilder();
+  const g = new GeoBuilder().setSurface(SURFACES.carPaint);
   const by = spec.bodyY;
   // deck
   g.box(0, by - 0.12, -0.05, 0.36, 0.12, 1.1, TRIM, { bevel: 0.04 });
@@ -199,14 +235,16 @@ function buildScooter(spec: VehicleSpec, sc: Scheme): BufferGeometry {
   g.box(0, by - 0.02, spec.axleFront, 0.18, 0.08, 0.45, sc.body, { bevel: 0.03 });
   // tail lamp
   g.box(0, by + 0.25, -0.78, 0.16, 0.08, 0.04, TAIL, { glow: 0.8 });
-  return g.build();
+  return finish(g);
 }
 
 /** Shared wheel geometry for a radius and width (tyre plus hub), axis along x. */
 export function buildWheel(radius: number, width: number): BufferGeometry {
   const g = new GeoBuilder();
-  g.cylinder(0, 0, 0, radius, width, 12, 0x24262e, 'x', 0x24262e);
-  g.cylinder(0, 0, 0, radius * 0.55, width + 0.02, 8, CHROME, 'x', CHROME);
-  g.box(0, 0, 0, width + 0.04, radius * 0.25, radius * 0.25, 0x9aa0a8);
+  g.cylinder(0, 0, 0, radius, width, 14, 0x24262e, 'x', 0x24262e, radius, 0, SURFACES.rubber);
+  g.cylinder(0, 0, 0, radius * 0.58, width + 0.02, 10, CHROME, 'x', CHROME, radius * 0.58, 0, SURFACES.chrome);
+  g.box(0, 0, 0, width + 0.04, radius * 0.25, radius * 0.25, 0x9aa0a8, { surf: SURFACES.steel });
+  g.box(0, 0, 0, width + 0.04, radius * 0.9, radius * 0.12, 0x9aa0a8, { surf: SURFACES.steel });
+  g.box(0, 0, 0, width + 0.04, radius * 0.12, radius * 0.9, 0x9aa0a8, { surf: SURFACES.steel });
   return g.build();
 }

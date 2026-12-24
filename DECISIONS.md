@@ -20,3 +20,7 @@ Ambiguities settled during the build, newest last.
 16. **Signs are painted at load.** Shop signs, neon and billboards are drawn into one canvas atlas with the bundled fonts, so the city has readable signage with no image files.
 17. **Reflections use a calmer sky.** The reflection map is rendered from the sky with colour reduced by half and a warm ground bounce below the horizon. A plain sky probe turned every shaded dark surface navy.
 18. **End-to-end tests wait on game time.** Software rendering in CI can run far below real time, so the smoke test holds keys until the simulation has advanced, not for a fixed number of milliseconds.
+19. **One rig for every person.** Smal, pedestrians and police share one procedural rig: 21 bones, rigid skinning (each vertex belongs to exactly one bone), one draw call per person. Looks (hair, clothes, build, uniform) are data, so a crowd costs no art. Animation is a blend of hand-written poses plus overlays, not keyframes.
+20. **Wheels are instanced.** Every wheel in the city is an instance in one mesh per wheel size, so twenty cars cost a handful of draw calls instead of eighty.
+21. **All sound is synthesised.** Engines, tyres, impacts, guns, sirens, ambience and three radio stations (Breakwater, Neon Tide, Low Cloud) are generated with Web Audio at run time. There are no audio files to license or download.
+22. **The chase camera stays above water.** The sea surface is drawn one-sided, so the camera is held just above it when a car sinks; from below you would see the sea bed under an empty sky.

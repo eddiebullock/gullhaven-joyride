@@ -21,11 +21,13 @@ import { Post } from './core/post';
 import { Quality } from './core/quality';
 import { loadSave, writeSave, type SaveData } from './core/save';
 import type { WorldLike } from './core/types';
+import { Feel } from './fx/feel';
+import { Fx } from './fx/fx';
 import { createHeroModel, type HeroModel } from './player/model';
 import { Hero } from './player/hero';
 import { Hud } from './ui/hud';
 import { PauseMenu } from './ui/pause';
-import { Vehicle, vehicleColliders } from './vehicles/vehicle';
+import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
 import { Sky } from './world/sky';
 import { TestGround } from './world/testGround';
 
@@ -55,6 +57,8 @@ export class Game {
   readonly audio = new AudioSystem();
   readonly pause: PauseMenu;
   readonly post: Post;
+  readonly fx = new Fx();
+  feel!: Feel;
   private wetTime = 0;
   /** False while the title screen is up. */
   playing = false;
@@ -125,6 +129,8 @@ export class Game {
       this.world = await City.create(this.physics, (f, m) => progress(0.3 + f * 0.5, m));
     }
     this.scene.add(this.world.root);
+    this.scene.add(wheelPool.root);
+    this.scene.add(this.fx.root);
     progress(0.82, 'Parking the cars');
     await nextFrame();
     for (const s of this.world.vehicleSpawns) this.spawnVehicle(s.kind, s.pose.x, s.pose.y, s.pose.z, s.pose.yaw, s.color);
@@ -149,6 +155,17 @@ export class Game {
     this.hero.root.add(this.heroModel.root);
     this.scene.add(this.hero.root);
     this.cam.snapBehind(sp.yaw);
+    this.feel = new Feel({
+      fx: this.fx,
+      audio: this.audio,
+      events: this.events,
+      input: this.input,
+      cam: this.cam,
+      world: () => this.world,
+      hero: () => this.hero,
+      vehicles: () => this.vehicles,
+      night: () => this.sky.night,
+    });
     const b = this.world.bounds;
     this.cam.titlePath.center.set((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
     this.cam.titlePath.radius = Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.33;
@@ -332,11 +349,20 @@ export class Game {
       });
     }
 
+    // never let the chase camera sink: the sea surface is one-sided
+    const sea = this.world.seaLevel;
+    const camPos = this.cam.camera.position;
+    if (sea !== null && camPos.y < sea + 0.6 && this.world.heightAt(camPos.x, camPos.z) < sea + 0.6) {
+      camPos.y = sea + 0.6;
+      this.cam.camera.updateMatrixWorld();
+    }
+
     _focus.copy(this.playing ? hero.renderPos : this.cam.camera.position);
     if (!this.playing) _focus.y = 0;
     this.sky.update(this.loop.paused ? 0 : dt * this.loop.timeScale, _focus, this.cam.camera.position);
     this.sky.updateEnv(this.renderer, this.scene);
     this.world.update(dt, this.sky.time, _focus.x, _focus.z);
+    this.feel.update(dt * this.loop.timeScale, this.loop.paused, this.playing);
 
     if (this.playing) this.updateHud(dt);
     this.post.setNight(this.sky.night);
@@ -476,6 +502,8 @@ export class Game {
     this.sky.fog.far = q.drawDistance;
     this.post.setEnabled(this.quality.tier !== 'low', true);
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
+    this.fx.budget = q.effects;
+    this.fx.setViewportHeight(window.innerHeight * this.renderer.getPixelRatio(), this.cam.camera.fov);
     // Materials must recompile when shadows toggle.
     this.scene.traverse((o) => {
       const m = (o as { material?: { needsUpdate: boolean } }).material;
@@ -493,6 +521,7 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     this.cam.resize(window.innerWidth / window.innerHeight);
+    this.fx.setViewportHeight(window.innerHeight * this.renderer.getPixelRatio(), this.cam.camera.fov);
   }
 }
 

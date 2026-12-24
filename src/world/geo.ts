@@ -338,6 +338,38 @@ export class GeoBuilder {
     }
   }
 
+  /** Ellipsoid (lat-long), optionally only the upper part (cap from 0 = top to 1 = full). */
+  sphere(
+    cx: number,
+    cy: number,
+    cz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    color: number,
+    surface: Surface = this.surface,
+    seg = 10,
+    rings = 7,
+    cap = 1,
+    glow = 0,
+  ): void {
+    const P = (i: number, j: number) => {
+      const th = (j / rings) * Math.PI * cap;
+      const ph = (i / seg) * Math.PI * 2;
+      return new Vector3(cx + Math.sin(th) * Math.cos(ph) * rx, cy + Math.cos(th) * ry, cz + Math.sin(th) * Math.sin(ph) * rz);
+    };
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = P(i, j);
+        const b = P(i + 1, j);
+        const c = P(i + 1, j + 1);
+        const d = P(i, j + 1);
+        if (j > 0) this.tri(a, b, c, color, glow, undefined, undefined, surface);
+        this.tri(a, c, d, color, glow, undefined, undefined, surface);
+      }
+    }
+  }
+
   /** Triangular prism (gable roof) along local z. */
   gable(
     cx: number,
