@@ -11,13 +11,14 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Group, Vector3, type Camera } from 'three';
 import { policeLook, randomLook } from '../characters/looks';
 import { Animator, buildCharacter, type AnimInput, type Character } from '../characters/rig';
+import { zoomOf } from '../core/lod';
 import { GROUPS, RAPIER as R, type Physics } from '../core/physics';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { Walkway } from '../world/roads';
 import type { Obstacle } from './driver';
 import { inView } from './traffic';
 
-/** People further than this from the camera get the cheaper body (back inside PED_NEAR). */
+/** People further than this from the camera get the cheaper body, back inside PED_NEAR (at the usual zoom). */
 const PED_FAR = 28;
 const PED_NEAR = 24;
 
@@ -798,6 +799,9 @@ export class Peds {
   render(dt: number, alpha: number): void {
     const cam = this.host.camera;
     cam.getWorldPosition(_v);
+    const zoom = zoomOf(cam);
+    const far = PED_FAR * zoom;
+    const near = PED_NEAR * zoom;
     for (const p of this.list) {
       if (!p.active) continue;
       const x = p.prev.x + (p.pos.x - p.prev.x) * alpha;
@@ -815,7 +819,7 @@ export class Peds {
       // anyone walking along the line from flicking between them
       const mesh = p.ch.mesh;
       const isFar = mesh.geometry !== p.ch.near;
-      if (isFar ? d < PED_NEAR : d > PED_FAR) mesh.geometry = isFar ? p.ch.near : p.ch.far();
+      if (isFar ? d < near : d > far) mesh.geometry = isFar ? p.ch.near : p.ch.far();
       const moving = p.state === 'walk' || p.state === 'flee' || p.state === 'fight' || p.state === 'chase' || (p.cross !== null && p.state !== 'tumble');
       const speed = moving ? Math.hypot(p.vel.x, p.vel.z) : 0;
       const a: AnimInput = {

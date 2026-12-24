@@ -33,8 +33,11 @@ export interface WorldLike {
   heightAt(x: number, z: number): number;
   /** Nearest drivable pose, for resetting cars and spawning. */
   nearestRoad(x: number, z: number): Pose;
-  /** Per-frame visual updates (water, flags, lamps). */
-  update(dt: number, time: number, focusX: number, focusZ: number): void;
+  /**
+   * Per-frame visual updates (water, flags, lamps). The focus is the camera,
+   * and `zoom` how much it magnifies (core/lod.ts), for the distance shapes.
+   */
+  update(dt: number, time: number, focusX: number, focusZ: number, zoom?: number): void;
   /** Named teleport points for debugging and tests. */
   readonly landmarks: Record<string, Pose>;
   /** Streets for traffic and pavements for people (the city only). */

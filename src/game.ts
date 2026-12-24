@@ -17,6 +17,7 @@ import { VEHICLES, WORLD, type VehicleKind } from './config/tuning';
 import { DEVICE } from './core/device';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
+import { zoomOf } from './core/lod';
 import { Loop } from './core/loop';
 import { GROUPS, Physics } from './core/physics';
 import { Post } from './core/post';
@@ -702,7 +703,8 @@ export class Game {
     if (!this.playing) _focus.y = 0;
     this.sky.update(this.loop.paused ? 0 : dt * this.loop.timeScale, _focus, this.cam.camera.position);
     this.sky.updateEnv(this.renderer, this.scene);
-    this.world.update(dt, this.sky.time, _focus.x, _focus.z);
+    // distance shapes follow the camera (the photo camera roams 80 m from her)
+    this.world.update(dt, this.sky.time, camPos.x, camPos.z, zoomOf(this.cam.camera));
     if (!this.loop.paused) this.life.frame(dt * this.loop.timeScale, alpha);
     this.hud.update(dt);
     this.feel.update(dt * this.loop.timeScale, this.loop.paused, this.playing);

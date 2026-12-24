@@ -3,6 +3,7 @@
 import { BufferGeometry, Euler, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Sphere, Vector2, Vector3, type Camera } from 'three';
 import type { VehicleKind, VehicleSpec } from '../config/tuning';
 import { VEHICLES } from '../config/tuning';
+import { zoomOf } from '../core/lod';
 import { RAPIER, type Physics } from '../core/physics';
 import { vehicleMaterial, worldMaterial, type GlowUniform } from '../world/materials';
 import { buildVehicleBody, buildWheel, buildWheelFar } from './models';
@@ -118,7 +119,7 @@ class WheelPool {
     const cx = e[12]!;
     const cy = e[13]!;
     const cz = e[14]!;
-    const near2 = WHEEL_DETAIL * WHEEL_DETAIL;
+    const near2 = (WHEEL_DETAIL * zoomOf(camera)) ** 2;
     const c = this.sphere.center;
     let drawn = 0;
     let far = 0;

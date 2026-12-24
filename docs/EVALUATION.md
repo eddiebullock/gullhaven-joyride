@@ -198,6 +198,7 @@ Built on round two and evaluated again:
 | P3 | Every wheel in town was drawn whichever way the camera faced, at 132 triangles a wheel (188 wheels, 25k triangles at the pier). | minor | Culled to the view, cheap beyond 40 m. Decision 77; `tests/unit/wheels.test.ts`. |
 | G6 | On foot, a slow walk or a pause across a ring started its challenge, including Leg It's police chase. | minor | Stand still for 1.2 s to start; the countdown says how to back out. Decision 78; covered in `tests/e2e/challenges.spec.ts`. |
 | R3 | The gull drive-through test failed once in a full local run (no gull clipped) and passed four times alone: it picked its flock by which gulls were still perched, so the run-up changed between runs. | minor | It always uses the same flock on the front. |
+| G7 | A zoomed photo could show the far shapes: trees split round her, not round the photo camera 80 m away, and no detail distance knew about zoom. | minor | Distances from the camera, scaled by its zoom. Decision 81; `tests/unit/lod.test.ts`. |
 | C1 | The render budget again. | minor | After decisions 76 and 77: Low 352k triangles at worst (was 400k), Medium 435k (was 511k), High 483k (was 583k). The rest of Medium's excess was mostly people, so decision 80 gives distant people a body of about 800 triangles instead of 2,100: Low 338k, Medium 418k, High 437k, draw calls at most 175. `tests/unit/characters.test.ts` checks the far body fits the same skeleton. |
 
 ### Still open, in priority order

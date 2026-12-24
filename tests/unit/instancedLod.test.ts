@@ -69,3 +69,17 @@ describe('ShadowShape', () => {
     expect(s.triangles).toBe(10 + 20);
   });
 });
+
+describe('zoom', () => {
+  it('a zoomed camera keeps the full shape further out, and re-splits when it zooms', () => {
+    const lod = make([0, 200]);
+    lod.update(0, 0);
+    expect(lod.near.count).toBe(1);
+    lod.update(0, 0, 2.5); // same place, zoomed in: the 200 m one is now near
+    expect(lod.near.count).toBe(2);
+    lod.update(0, 0, 2.52); // a hair more zoom: nothing to do
+    expect(lod.near.count).toBe(2);
+    lod.update(0, 0, 0.8);
+    expect(lod.near.count).toBe(1);
+  });
+});

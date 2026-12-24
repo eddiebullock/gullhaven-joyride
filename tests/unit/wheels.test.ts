@@ -28,6 +28,14 @@ describe('wheel pool', () => {
     const tris = (m: typeof set.near) => m.geometry.getAttribute('position').count / 3;
     expect(tris(set.far)).toBeLessThan(tris(set.near) / 2);
 
+    // zoomed right in (a photo at 18 degrees), the wheel 120 m off looks
+    // close and gets the full shape
+    const zoomed = new PerspectiveCamera(18, 16 / 9, 0.1, 1000);
+    zoomed.updateMatrixWorld();
+    zoomed.updateProjectionMatrix();
+    wheelPool.flush(zoomed);
+    expect(wheelPool.drawnFar).toBe(0);
+
     // turn round: now only the one behind is in view, and it is near
     cam.rotation.y = Math.PI;
     wheelPool.flush(cam);

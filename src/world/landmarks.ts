@@ -33,7 +33,7 @@ const _q = new Quaternion();
 const _p = new Vector3();
 const _s = new Vector3(1, 1, 1);
 const _y = new Vector3(0, 1, 0);
-/** Trees and palms further than this from her use their cheap shapes. */
+/** Trees and palms further than this from the camera use their cheap shapes (at the usual zoom). */
 const TREE_DETAIL_RANGE = 120;
 
 export interface RampInfo {
@@ -900,10 +900,10 @@ export class Landmarks {
     this.root.add(pools);
   }
 
-  /** `x`, `z`: where she is (the trees swap shapes round her). */
-  update(dt: number, x: number, z: number): void {
-    this.treeLod?.update(x, z);
-    this.palmLod?.update(x, z);
+  /** `x`, `z`, `zoom`: the camera (the trees swap shapes round it). */
+  update(dt: number, x: number, z: number, zoom = 1): void {
+    this.treeLod?.update(x, z, zoom);
+    this.palmLod?.update(x, z, zoom);
     this.updateWheel(dt);
     if (this.beam && this.beamMat) {
       this.beam.rotation.y += dt * 0.6;

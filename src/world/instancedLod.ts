@@ -1,8 +1,9 @@
 // Near and far versions of a crowd of identical things (the trees). Each
 // instance is drawn by one of two InstancedMeshes: the full shape within
-// `range` of her, a cheap one further out, where nobody can count facets
-// through the haze. The split is redone only when she has moved a few metres,
-// and the GPU copy is rewritten only when an instance actually changed side.
+// `range` of the camera, a cheap one further out, where nobody can count
+// facets through the haze. The split is redone only when the camera has moved
+// a few metres or zoomed, and the GPU copy is rewritten only when an instance
+// actually changed side.
 //
 // The shadow goes with the near set only, as a stand-in on the shadow layer
 // (see shadowProxy.ts): the sun's shadow reaches 55 m at most, well inside
@@ -35,14 +36,15 @@ export class InstancedLod {
   private readonly all: Float32Array;
   private readonly xz: Float32Array;
   private readonly side: Uint8Array;
-  private readonly range2: number;
+  private readonly range: number;
   private readonly step: number;
   private lastX = Infinity;
   private lastZ = Infinity;
+  private lastZoom = 1;
 
   constructor(o: LodOptions) {
     const n = o.matrices.length;
-    this.range2 = o.range * o.range;
+    this.range = o.range;
     this.step = o.step ?? 6;
     this.all = new Float32Array(n * 16);
     this.xz = new Float32Array(n * 2);
@@ -85,19 +87,24 @@ export class InstancedLod {
     }
   }
 
-  /** Re-split round (x, z) once she has moved far enough. */
-  update(x: number, z: number): void {
+  /**
+   * Re-split round the camera at (x, z) once it has moved far enough, or
+   * zoomed: `zoom` stretches the near range (see core/lod.ts).
+   */
+  update(x: number, z: number, zoom = 1): void {
     const dx = x - this.lastX;
     const dz = z - this.lastZ;
-    if (dx * dx + dz * dz < this.step * this.step) return;
+    if (dx * dx + dz * dz < this.step * this.step && Math.abs(zoom / this.lastZoom - 1) < 0.05) return;
     this.lastX = x;
     this.lastZ = z;
+    this.lastZoom = zoom;
+    const range2 = (this.range * zoom) ** 2;
     const n = this.side.length;
     let changed = false;
     for (let i = 0; i < n; i++) {
       const ex = this.xz[i * 2]! - x;
       const ez = this.xz[i * 2 + 1]! - z;
-      const s = ex * ex + ez * ez < this.range2 ? 0 : 1;
+      const s = ex * ex + ez * ez < range2 ? 0 : 1;
       if (s !== this.side[i]) {
         this.side[i] = s;
         changed = true;
