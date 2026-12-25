@@ -1,9 +1,13 @@
 // Challenge rules that need no world: medals, rewards and how results read.
 // Kept free of three.js so the unit tests can run them directly.
 
-export type ChallengeKind = 'race' | 'smash' | 'getaway' | 'jump';
+export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air';
 
-/** Medal thresholds, bronze to gold. Races and getaways: seconds (less is better). Smash: points. Jump: metres. */
+/**
+ * Medal thresholds, bronze to gold. Races, foot races and getaways: seconds
+ * (less is better). Smash: points. Jump and drift: metres. Air: seconds off
+ * the ground.
+ */
 export type Medals = readonly [bronze: number, silver: number, gold: number];
 
 export const MEDAL_NAMES = ['No medal', 'Bronze', 'Silver', 'Gold'] as const;
@@ -15,14 +19,27 @@ export function smashPoints(kind: string): number {
   return 1;
 }
 
-/** Higher is better for smash scores and jump distances; lower is better for times. */
+/** Higher is better for scores, distances and airtime; lower is better for times. */
 export function higherIsBetter(kind: ChallengeKind): boolean {
-  return kind === 'smash' || kind === 'jump';
+  return kind === 'smash' || kind === 'jump' || kind === 'drift' || kind === 'air';
 }
 
-/** Races and the stunt need a vehicle. */
+/** Races, the stunt, drifting and big air need a vehicle. */
 export function needsWheels(kind: ChallengeKind): boolean {
-  return kind === 'race' || kind === 'jump';
+  return kind === 'race' || kind === 'jump' || kind === 'drift' || kind === 'air';
+}
+
+/** Kinds run along a line on the roads: checkpoints (races) or a launch (the stunt). */
+export function followsLine(kind: ChallengeKind): boolean {
+  return kind === 'race' || kind === 'run' || kind === 'jump';
+}
+
+/** A medal threshold as the targets line shows it: "1:04.2", "30", "58 m", "12 s". */
+export function formatTarget(kind: ChallengeKind, value: number): string {
+  if (kind === 'smash') return String(value);
+  if (kind === 'jump' || kind === 'drift') return `${value} m`;
+  if (kind === 'air') return `${value} s`;
+  return formatTime(value);
 }
 
 /** 0 none, 1 bronze, 2 silver, 3 gold. */
@@ -61,9 +78,11 @@ export function formatTime(seconds: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
 }
 
-/** A result as she would say it: a time, or so many points. */
+/** A result as she would say it: a time, so many points, metres or seconds of air. */
 export function formatResult(kind: ChallengeKind, value: number): string {
   if (kind === 'smash') return `${Math.round(value)} point${Math.round(value) === 1 ? '' : 's'}`;
   if (kind === 'jump') return `${value.toFixed(1)} m`;
+  if (kind === 'drift') return `${Math.round(value)} m sideways`;
+  if (kind === 'air') return `${value.toFixed(1)} s of air`;
   return formatTime(value);
 }

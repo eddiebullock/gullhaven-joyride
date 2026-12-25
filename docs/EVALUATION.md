@@ -201,8 +201,19 @@ Built on round two and evaluated again:
 | G7 | A zoomed photo could show the far shapes: trees split round her, not round the photo camera 80 m away, and no detail distance knew about zoom. | minor | Distances from the camera, scaled by its zoom. Decision 81; `tests/unit/lod.test.ts`. |
 | C1 | The render budget again. | minor | After decisions 76 and 77: Low 352k triangles at worst (was 400k), Medium 435k (was 511k), High 483k (was 583k). The rest of Medium's excess was mostly people, so decision 80 gives distant people a body of about 800 triangles instead of 2,100: Low 338k, Medium 418k, High 437k, draw calls at most 175. `tests/unit/characters.test.ts` checks the far body fits the same skeleton. |
 
+### Round five (the cover and more challenges)
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| C2 | Ten challenges, four kinds: everything was a drive, a smash or a chase. | minor | Four more, three of them new kinds: Midnight Run, Pier Sprint on foot, Sideways (drifting) and Big Air. Decision 83; `tests/e2e/challenges.spec.ts` and `tests/unit/challenges.test.ts`. |
+| G8 | The first drift ring sat by the yard's kicker ramp, whose sheer back face stopped the test car dead on its first spin. | minor | Moved to the clear south end of the yard; a test keeps every pair of rings at least 20 m apart. |
+| D3 | Drifting cannot be judged by the physics' own sliding flag: it drops out a moment into a held slide, and grip cornering already reaches 6 degrees of slip. | minor | Scored on slip angle (over 7 degrees) and speed, measured with a headless test driver in four cars. Decision 83. |
+| R4 | A test run killed mid-way left its preview server running, and every later run reused that server's stale build without saying so. | minor | Noted here: if `lsof -iTCP:4173` shows a server you did not start, stop it before testing. |
+| X1 | A printable cover was asked for. | - | `docs/cover`: an A4 front and a DVD insert, every panel staged in the game. Decision 82. |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone.
 2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
-3. More challenges are cheap to add (a race is a list of junctions): a night-time race and a chip hunt against the clock would fit.
+3. **Watch the new medals in real play.** Drift and big air medals came from test drivers; if real runs land far from them, move them.
+4. A chip hunt against the clock would still fit (the chips and their map markers exist).

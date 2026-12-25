@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatResult, formatTime, isBetter, medalFor, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
+import { followsLine, formatResult, formatTarget, formatTime, isBetter, medalFor, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
 import { defaultSave, exportCode, importCode, sanitize } from '../../src/core/save';
 import { statGroups } from '../../src/core/stats';
 
@@ -26,6 +26,34 @@ describe('challenge rules', () => {
     expect(needsWheels('race')).toBe(true);
     expect(needsWheels('jump')).toBe(true);
     expect(needsWheels('smash')).toBe(false);
+  });
+
+  it('scores the foot race by time and drifting and big air upwards', () => {
+    expect(medalFor('run', 20, [35, 25, 21])).toBe(3);
+    expect(medalFor('run', 30, [35, 25, 21])).toBe(1);
+    expect(medalFor('drift', 250, [120, 240, 360])).toBe(2);
+    expect(medalFor('drift', 100, [120, 240, 360])).toBe(0);
+    expect(medalFor('air', 15.2, [5, 10, 15])).toBe(3);
+    expect(isBetter('run', 20, 21)).toBe(true);
+    expect(isBetter('drift', 300, 250)).toBe(true);
+    expect(isBetter('air', 9, 9.5)).toBe(false);
+    // the foot race is the one race without wheels
+    expect(needsWheels('run')).toBe(false);
+    expect(needsWheels('drift')).toBe(true);
+    expect(needsWheels('air')).toBe(true);
+    expect(followsLine('run')).toBe(true);
+    expect(followsLine('race')).toBe(true);
+    expect(followsLine('jump')).toBe(true);
+    expect(followsLine('drift')).toBe(false);
+    expect(followsLine('air')).toBe(false);
+    expect(formatResult('run', 21.37)).toBe('21.3 s');
+    expect(formatResult('drift', 251.6)).toBe('252 m sideways');
+    expect(formatResult('air', 12.34)).toBe('12.3 s of air');
+    expect(formatTarget('drift', 240)).toBe('240 m');
+    expect(formatTarget('air', 10)).toBe('10 s');
+    expect(formatTarget('smash', 30)).toBe('30');
+    expect(formatTarget('jump', 58)).toBe('58 m');
+    expect(formatTarget('run', 64.25)).toBe('1:04.2');
   });
 
   it('knows which way is better', () => {

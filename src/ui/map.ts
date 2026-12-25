@@ -2,6 +2,7 @@
 // every street with its name, the ramps, the chips she has found, police on
 // her tail, and where she is. The town part is drawn once per window size.
 
+import type { ChallengeKind } from '../challenges/rules';
 import { el } from './dom';
 
 export interface MapRoad {
@@ -34,7 +35,7 @@ export interface MapLive {
   waypoint: { x: number; z: number } | null;
 }
 
-export type MarkerKind = 'race' | 'smash' | 'getaway' | 'jump';
+export type MarkerKind = ChallengeKind;
 
 export interface MapMarker {
   x: number;
@@ -46,7 +47,11 @@ export interface MapMarker {
 
 export const MEDAL_COLOURS = ['#f6e7c8', '#cd7f45', '#cfd6de', '#ffcf3a'];
 
-/** A challenge icon: a chequered flag tile, a starburst or a beacon, ringed in its medal colour. */
+/**
+ * A challenge icon, ringed in its medal colour: a chequered tile (race), a
+ * running shoe (foot race), a starburst (smash), a beacon (getaway), a ramp
+ * and a hop (the stunt), tyre swirls (drift) or a car's arc (big air).
+ */
 export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: number, y: number, r: number, medal: number): void {
   c.save();
   c.translate(x, y);
@@ -79,6 +84,51 @@ export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: num
     c.beginPath();
     c.arc(-s * 0.1, -s * 0.35, s * 0.32, 0, Math.PI * 2);
     c.fillStyle = '#f6e7c8';
+    c.fill();
+  } else if (kind === 'run') {
+    // a trainer, toe to the right
+    c.beginPath();
+    c.moveTo(-s * 0.95, s * 0.55);
+    c.lineTo(s * 1.0, s * 0.55);
+    c.quadraticCurveTo(s * 1.05, -s * 0.05, s * 0.35, -s * 0.1);
+    c.lineTo(-s * 0.15, -s * 0.7);
+    c.lineTo(-s * 0.95, -s * 0.7);
+    c.closePath();
+    c.fillStyle = '#ff6fae';
+    c.fill();
+    c.fillStyle = '#f6e7c8';
+    c.fillRect(-s * 0.95, s * 0.3, s * 1.95, s * 0.25);
+  } else if (kind === 'drift') {
+    // two curling tyre marks
+    c.lineWidth = Math.max(1.5, s * 0.32);
+    c.lineCap = 'round';
+    c.strokeStyle = '#b07cff';
+    for (const k of [-1, 1]) {
+      c.beginPath();
+      c.arc(s * 0.15 * k, 0, s * (k > 0 ? 0.85 : 0.45), Math.PI * 0.15, Math.PI * 1.35);
+      c.stroke();
+    }
+  } else if (kind === 'air') {
+    // a car's arc between two ramps
+    c.beginPath();
+    c.moveTo(-s, s * 0.75);
+    c.lineTo(-s * 0.35, s * 0.75);
+    c.lineTo(-s * 0.35, s * 0.25);
+    c.closePath();
+    c.moveTo(s, s * 0.75);
+    c.lineTo(s * 0.35, s * 0.75);
+    c.lineTo(s * 0.35, s * 0.25);
+    c.closePath();
+    c.fillStyle = '#c6f25a';
+    c.fill();
+    c.beginPath();
+    c.arc(0, s * 0.35, s * 0.6, Math.PI * 1.1, Math.PI * 1.9);
+    c.lineWidth = Math.max(1, s * 0.16);
+    c.strokeStyle = '#f6e7c8';
+    c.stroke();
+    c.beginPath();
+    c.arc(0, -s * 0.28, s * 0.24, 0, Math.PI * 2);
+    c.fillStyle = '#c6f25a';
     c.fill();
   } else if (kind === 'smash') {
     c.beginPath();

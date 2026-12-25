@@ -304,6 +304,7 @@ export class Game {
       hero: () => this.hero,
       heat: () => this.life.wanted.level,
       raiseHeat: (level) => this.life.wanted.raise(level),
+      setClock: (t) => this.sky.setTime(t),
       policeOn: () => this.save.settings.wardens,
       addMoney: (n) => this.life.addMoney(n),
       writeSave: () => this.write(),

@@ -227,3 +227,104 @@ test('smash, getaway, failing, giving up and the menus', async ({ page }) => {
   console.log('errors:', errors);
   expect(errors).toEqual([]);
 });
+
+test('the foot race, the midnight run, drifting and big air', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await page.evaluate(() => (window as any).__game.setQuality('low'));
+  await play(page);
+  const list = await page.evaluate(() => (window as any).__game.challenges());
+  for (const kind of ['run', 'drift', 'air']) expect(list.some((c: any) => c.kind === kind)).toBe(true);
+  // no two start rings close enough to blur into one
+  for (const a of list)
+    for (const b of list) if (a.id !== b.id) expect(Math.hypot(a.start.x - b.start.x, a.start.z - b.start.z), `${a.id} and ${b.id}`).toBeGreaterThan(20);
+
+  // the foot race: standing still in its ring starts it, checkpoints count on foot
+  const run = list.find((c: any) => c.id === 'pier-sprint');
+  expect(run.medals[2]).toBeLessThan(run.medals[1]);
+  expect(run.medals[1]).toBeLessThan(run.medals[0]);
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z), run);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'running', null, { timeout: 180_000 });
+  await expect(page.getByTestId('challenge-panel')).toContainText('Pier Sprint');
+  for (let i = 0; i < run.checkpoints.length; i++) {
+    const p = run.checkpoints[i];
+    await page.evaluate((p) => (window as any).__game.moveTo(p.x, p.z), p);
+    if (i < run.checkpoints.length - 1) await page.waitForFunction((n) => (window as any).__game.state().challenge.cp >= n, i + 1, { timeout: 120_000 });
+  }
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  let s = await state(page);
+  expect(s.challenges['pier-sprint'].medal).toBe(3);
+
+  // ...and turns a car away at the start
+  await page.evaluate((c) => (window as any).__game.teleport(c.start.x + 30, c.start.z - 8), run);
+  await simWait(page, 0.3);
+  await takeCar(page);
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), run);
+  await simWait(page, 1.5);
+  s = await state(page);
+  expect(s.challenge.phase).toBe('idle');
+  expect(s.challenge.prompt).toContain('On foot only');
+
+  // the midnight run puts the clock to the middle of the night
+  await page.evaluate(() => (window as any).__game.setTime(0.5));
+  await page.evaluate(() => (window as any).__game.startChallenge('midnight'));
+  s = await state(page);
+  expect(s.time).toBeGreaterThan(0.9);
+  await page.evaluate(() => (window as any).__game.game.challenges.giveUp());
+
+  // drifting: going straight scores nothing, sliding sideways scores the metres
+  const drift = list.find((c: any) => c.id === 'drift');
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), drift);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.startChallenge('drift'));
+  const shove = (sideways: boolean) =>
+    page.evaluate((sideways) => {
+      const v = (window as any).__game.game.hero.vehicle.phys;
+      const f = v.fwd;
+      const d = sideways ? { x: f.z, z: -f.x } : { x: f.x, z: f.z };
+      v.body.setLinvel({ x: d.x * 14, y: 0, z: d.z * 14 }, true);
+    }, sideways);
+  await shove(false);
+  await simWait(page, 0.3);
+  expect((await state(page)).challenge.points).toBe(0);
+  await shove(true);
+  await simWait(page, 0.3);
+  const slid = (await state(page)).challenge.points;
+  expect(slid).toBeGreaterThan(1);
+  await page.evaluate(() => (window as any).__game.challengeTime(44.95));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges.drift.best).toBeGreaterThanOrEqual(slid);
+
+  // big air: a hop counts when the wheels come back down
+  const air = list.find((c: any) => c.id === 'big-air');
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), air);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.startChallenge('big-air'));
+  await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    const v = g.hero.vehicle;
+    const p = v.phys.pos;
+    v.place(p.x, p.y + 11, p.z, Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+  });
+  await simWait(page, 0.6);
+  expect((await state(page)).challenge.points).toBe(0);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.points > 1, null, { timeout: 120_000 });
+  const hop = (await state(page)).challenge.points;
+  expect(hop).toBeLessThan(2.5);
+  await page.evaluate(() => (window as any).__game.challengeTime(59.95));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges['big-air'].best).toBeCloseTo(hop, 1);
+  await expect(page.locator('.banner .s')).toContainText('of air');
+
+  // the Challenges screen names the new kinds
+  await page.keyboard.press('Escape');
+  await page.getByTestId('challenges').click();
+  await expect(page.locator('.crow[data-id="pier-sprint"] .ckind')).toHaveText('Foot race');
+  await expect(page.locator('.crow[data-id="drift"] .ctargets')).toContainText('m');
+  await expect(page.locator('.crow[data-id="big-air"] .ctargets')).toContainText('of air');
+  await shot(page, 'challenge-list-new');
+  console.log('errors:', errors);
+  expect(errors).toEqual([]);
+});

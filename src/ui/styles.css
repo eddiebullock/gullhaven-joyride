@@ -1454,6 +1454,15 @@ body.touch .hud.chal-on .hints {
 .crow.jump {
   border-left-color: #5fe0c8;
 }
+.crow.run {
+  border-left-color: #ff6fae;
+}
+.crow.drift {
+  border-left-color: #b07cff;
+}
+.crow.air {
+  border-left-color: #c6f25a;
+}
 .crow .cinfo {
   flex: 1;
   min-width: 0;
