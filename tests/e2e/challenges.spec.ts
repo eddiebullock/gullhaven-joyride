@@ -228,13 +228,13 @@ test('smash, getaway, failing, giving up and the menus', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the foot race, the midnight run, drifting and big air', async ({ page }) => {
+test('the foot race, the midnight run, drifting, big air and the beacon hunt', async ({ page }) => {
   const errors = watchErrors(page);
   await boot(page);
   await page.evaluate(() => (window as any).__game.setQuality('low'));
   await play(page);
   const list = await page.evaluate(() => (window as any).__game.challenges());
-  for (const kind of ['run', 'drift', 'air']) expect(list.some((c: any) => c.kind === kind)).toBe(true);
+  for (const kind of ['run', 'drift', 'air', 'hunt']) expect(list.some((c: any) => c.kind === kind)).toBe(true);
   // no two start rings close enough to blur into one
   for (const a of list)
     for (const b of list) if (a.id !== b.id) expect(Math.hypot(a.start.x - b.start.x, a.start.z - b.start.z), `${a.id} and ${b.id}`).toBeGreaterThan(20);
@@ -318,12 +318,36 @@ test('the foot race, the midnight run, drifting and big air', async ({ page }) =
   expect(s.challenges['big-air'].best).toBeCloseTo(hop, 1);
   await expect(page.locator('.banner .s')).toContainText('of air');
 
+  // the beacon hunt: any order, in the car, the minimap after the nearest one left
+  const hunt = list.find((c: any) => c.id === 'beacons');
+  expect(hunt.checkpoints.length).toBe(8);
+  const midnight = list.find((c: any) => c.id === 'midnight');
+  console.log('hunt', Math.round(hunt.length), 'm', hunt.medals, '· midnight', Math.round(midnight.length), 'm', midnight.medals);
+  expect(hunt.medals[2]).toBeLessThan(hunt.medals[1]);
+  expect(hunt.medals[1]).toBeLessThan(hunt.medals[0]);
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), hunt);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.startChallenge('beacons'));
+  const beacons = [...hunt.checkpoints].reverse();
+  for (let i = 0; i < beacons.length; i++) {
+    const b = beacons[i];
+    const aim = await page.evaluate(() => (window as any).__game.game.challenges.target);
+    expect(aim).not.toBeNull();
+    await page.evaluate((p) => (window as any).__game.moveTo(p.x, p.z), b);
+    if (i < beacons.length - 1) await page.waitForFunction((n) => (window as any).__game.state().challenge.cp >= n, i + 1, { timeout: 120_000 });
+    if (i === 0) await expect(page.getByTestId('challenge-panel')).toContainText('1 of 8 beacons');
+  }
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges.beacons.medal).toBe(3);
+
   // the Challenges screen names the new kinds
   await page.keyboard.press('Escape');
   await page.getByTestId('challenges').click();
   await expect(page.locator('.crow[data-id="pier-sprint"] .ckind')).toHaveText('Foot race');
   await expect(page.locator('.crow[data-id="drift"] .ctargets')).toContainText('m');
   await expect(page.locator('.crow[data-id="big-air"] .ctargets')).toContainText('of air');
+  await expect(page.locator('.crow[data-id="beacons"] .ckind')).toHaveText('Hunt');
   await shot(page, 'challenge-list-new');
   console.log('errors:', errors);
   expect(errors).toEqual([]);

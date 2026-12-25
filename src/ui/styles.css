@@ -1463,6 +1463,9 @@ body.touch .hud.chal-on .hints {
 .crow.air {
   border-left-color: #c6f25a;
 }
+.crow.hunt {
+  border-left-color: #f4f8ff;
+}
 .crow .cinfo {
   flex: 1;
   min-width: 0;

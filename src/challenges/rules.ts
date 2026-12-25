@@ -1,11 +1,11 @@
 // Challenge rules that need no world: medals, rewards and how results read.
 // Kept free of three.js so the unit tests can run them directly.
 
-export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air';
+export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt';
 
 /**
- * Medal thresholds, bronze to gold. Races, foot races and getaways: seconds
- * (less is better). Smash: points. Jump and drift: metres. Air: seconds off
+ * Medal thresholds, bronze to gold. Races, foot races, hunts and getaways:
+ * seconds (less is better). Smash: points. Jump and drift: metres. Air: seconds off
  * the ground.
  */
 export type Medals = readonly [bronze: number, silver: number, gold: number];

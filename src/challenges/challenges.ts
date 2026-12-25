@@ -1,6 +1,6 @@
 // Challenges: races through checkpoints (one at midnight, one on foot), timed
 // smash sprees, getaways from a sudden burst of heat, the big jump, a drift
-// session and a minute of big air. Each has a glowing start ring somewhere in town;
+// session, a minute of big air and a beacon hunt. Each has a glowing start ring somewhere in town;
 // she stops inside it, a countdown runs, and the clock starts. Results earn
 // bronze, silver or gold, are saved per challenge, and each medal pays once.
 //
@@ -62,6 +62,8 @@ interface Def {
   duration?: number;
   /** Races: the clock jumps to the middle of the night when the countdown starts. */
   night?: boolean;
+  /** Hunts: the junctions where the beacons stand (any order). */
+  beacons?: string[];
   /** Smash and getaway medal thresholds (races work theirs out). */
   medals?: Medals;
   rewards?: [number, number, number];
@@ -196,6 +198,15 @@ const DEFS: Def[] = [
     medals: [AIR_MEDALS[0], AIR_MEDALS[1], AIR_MEDALS[2]],
   },
   {
+    id: 'beacons',
+    kind: 'hunt',
+    name: 'Beacon Hunt',
+    blurb: 'Eight beacons light up round the corners of the Old Market. Reach every one, in any order, on foot or on wheels.',
+    at: { x: -20, z: 50, yaw: Math.PI / 2 },
+    beacons: ['ma1', 'ma2', 'ma3', 'mb3', 'mc3', 'mc2', 'mc1', 'mb1'],
+    pace: 1.35,
+  },
+  {
     id: 'leg-it',
     kind: 'getaway',
     name: 'Leg It',
@@ -237,6 +248,10 @@ const AIR_MIN = 0.35;
 const AIR_MAX = 6;
 /** The time of day a midnight race sets (0.5 is noon). */
 const NIGHT_TIME = 0.96;
+/** A beacon is reached within this many metres. */
+const BEACON_R = 4.5;
+/** Streets are longer than a straight line between two points by about this much (the old town is a grid). */
+const ROAD_FACTOR = 1.3;
 const START_R = 6;
 /**
  * Starting by stopping in a ring: a car must all but stop (under 2.5 m/s for
@@ -393,7 +408,7 @@ function resolveRoute(d: Def, roads: readonly RoadLike[]): Challenge | null {
 
 function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Challenge | null {
   const at = d.at;
-  if (!at || !d.medals) return null;
+  if (!at || (!d.medals && !d.beacons)) return null;
   let start: Challenge['start'];
   if ('road' in at) {
     const road = roads.find((r) => r.def.name === at.road);
@@ -407,6 +422,22 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Chal
     if (!p) throw new Error(`no landmark ${at.landmark}`);
     start = { x: p.x, y: p.y, z: p.z, yaw: p.yaw };
   }
+  // a hunt's beacons stand on its junctions; medals from the shortest
+  // nearest-first tour, as the streets go, at race speeds
+  const checkpoints: PathPoint[] = [];
+  let length = 0;
+  let medals = d.medals;
+  if (d.beacons) {
+    for (const id of d.beacons) {
+      const road = roads.find((r) => r.nodes.has(id));
+      const p = road?.pts[road.nodes.get(id)!];
+      if (!p) throw new Error(`no junction ${id}`);
+      checkpoints.push({ x: p.x, y: p.y, z: p.z, s: 0 });
+    }
+    length = tourLength(start, checkpoints) * ROAD_FACTOR;
+    medals = RACE_SPEEDS.map((v) => Math.round((length / v) * (d.pace ?? 1))) as unknown as Medals;
+  }
+  if (!medals) return null;
   return {
     id: d.id,
     kind: d.kind,
@@ -414,14 +445,31 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Chal
     blurb: d.blurb,
     start,
     path: [],
-    checkpoints: [],
-    length: 0,
-    medals: d.medals,
-    limit: d.kind === 'getaway' ? 240 : (d.duration ?? 45),
+    checkpoints,
+    length,
+    medals,
+    limit: d.kind === 'getaway' ? 240 : d.kind === 'hunt' ? Math.round(medals[0] * 1.6 + 20) : (d.duration ?? 45),
     heat: d.heat ?? 0,
     night: false,
     rewards: d.rewards ?? [100, 250, 500],
   };
+}
+
+/** Straight-line length of the nearest-first tour from a start through every point. */
+export function tourLength(start: { x: number; z: number }, pts: readonly { x: number; z: number }[]): number {
+  const left = [...pts];
+  let at = start;
+  let total = 0;
+  while (left.length) {
+    let best = 0;
+    for (let i = 1; i < left.length; i++) {
+      if (Math.hypot(left[i]!.x - at.x, left[i]!.z - at.z) < Math.hypot(left[best]!.x - at.x, left[best]!.z - at.z)) best = i;
+    }
+    const p = left.splice(best, 1)[0]!;
+    total += Math.hypot(p.x - at.x, p.z - at.z);
+    at = p;
+  }
+  return total;
 }
 
 // ---- the running game ---------------------------------------------------------
@@ -501,6 +549,7 @@ export const KIND_COLOUR: Record<ChallengeKind, number> = {
   jump: 0x5fe0c8,
   drift: 0xb07cff,
   air: 0xc6f25a,
+  hunt: 0xf4f8ff,
 };
 const CHECK_COLOUR = 0xffe27a;
 const FINISH_COLOUR = 0xffffff;
@@ -520,6 +569,8 @@ export class Challenges {
   points = 0;
   /** Big air: the hop under way, in seconds. */
   private hop = 0;
+  /** Hunt: which beacons she has reached. */
+  private got: boolean[] = [];
   /** Drift: seconds since the car last slid (the HUD lights up while it does). */
   private slideT = 9;
   private outT = 0;
@@ -541,7 +592,8 @@ export class Challenges {
   constructor(private h: ChallengeHost) {
     this.list = resolveChallenges(h.world);
     // every start, then two checkpoint slots: a ring and a beam each
-    this.markers = makeMarkers(this.list.length * 2 + 4);
+    // start rings and beams, two checkpoints (four pieces), and a hunt's beacons
+    this.markers = makeMarkers(this.list.length * 2 + 4 + 16);
     h.events.on('smash', (e) => {
       if (this.phase === 'running' && this.active?.kind === 'smash' && e.byPlayer) this.points += smashPoints(e.kind);
     });
@@ -569,9 +621,11 @@ export class Challenges {
     return this.icons;
   }
 
-  /** Where the minimap should point: the next checkpoint in a race, the launch in the stunt. */
+  /** Where the minimap should point: the next checkpoint in a race, the launch in the stunt, the nearest beacon in a hunt. */
   get target(): { x: number; z: number } | null {
-    if (this.phase !== 'running' || !this.active || !followsLine(this.active.kind)) return null;
+    if (this.phase !== 'running' || !this.active) return null;
+    if (this.active.kind === 'hunt') return this.nearestBeacon();
+    if (!followsLine(this.active.kind)) return null;
     return this.active.checkpoints[this.cp] ?? null;
   }
 
@@ -661,6 +715,7 @@ export class Challenges {
     this.points = 0;
     this.hop = 0;
     this.slideT = 9;
+    this.got = c.checkpoints.map(() => false);
     this.outT = 0;
     this.stillT = 0;
     this.botIdx = 0;
@@ -686,7 +741,7 @@ export class Challenges {
     }
     // wandered off, or left the car: call it off
     const hero = this.h.hero();
-    const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > (needsWheels(c.kind) ? CALL_OFF_CAR : CALL_OFF_FOOT);
+    const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > (needsWheels(c.kind) || hero.state === 'driving' ? CALL_OFF_CAR : CALL_OFF_FOOT);
     const noCar = needsWheels(c.kind) && hero.state !== 'driving';
     const car = c.kind === 'run' && hero.state === 'driving';
     if (away || noCar || car) {
@@ -735,6 +790,17 @@ export class Challenges {
       if (this.t > c.limit) return this.fail('No jump in time');
     } else if (c.kind === 'smash') {
       if (this.t >= c.limit) return this.finish(this.points);
+    } else if (c.kind === 'hunt') {
+      // any beacon, any order, however she gets there
+      c.checkpoints.forEach((b, k) => {
+        if (this.got[k] || Math.hypot(pos.x - b.x, pos.z - b.z) > BEACON_R || Math.abs(pos.y - b.y) > 5) return;
+        this.got[k] = true;
+        this.cp++;
+        this.dirty = true;
+        if (this.cp < c.checkpoints.length) this.h.sound('check');
+      });
+      if (this.cp >= c.checkpoints.length) return this.finish(this.t);
+      if (this.t > c.limit) return this.fail('Out of time');
     } else if (c.kind === 'drift' || c.kind === 'air') {
       this.outT = v && !v.wrecked ? 0 : this.outT + dt;
       if (this.outT > OUT_LIMIT) return this.fail('You left your ride');
@@ -748,6 +814,24 @@ export class Challenges {
       if (this.h.heat() === 0) return this.finish(this.t);
       if (this.t > c.limit) return this.fail('Out of time');
     }
+  }
+
+  /** The closest beacon she still needs. */
+  private nearestBeacon(): { x: number; z: number } | null {
+    const c = this.active;
+    if (!c) return null;
+    const hero = this.h.hero();
+    const pos = hero.state === 'driving' && hero.vehicle ? hero.vehicle.phys.pos : hero.pos;
+    let best: PathPoint | null = null;
+    let bd = Infinity;
+    c.checkpoints.forEach((b, k) => {
+      const d = Math.hypot(pos.x - b.x, pos.z - b.z);
+      if (!this.got[k] && d < bd) {
+        bd = d;
+        best = b;
+      }
+    });
+    return best;
   }
 
   /** Drift: metres covered while sliding well off the way the car points. */
@@ -878,6 +962,8 @@ export class Challenges {
       sub =
         c.kind === 'race' || c.kind === 'run'
           ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m`
+          : c.kind === 'hunt'
+            ? `${c.checkpoints.length} beacons, any order`
           : c.kind === 'getaway'
             ? `Heat ${c.heat} incoming`
             : c.kind === 'jump'
@@ -889,6 +975,9 @@ export class Challenges {
                   : 'Get ready';
       // how to back out, while there is still time
       sub += needsWheels(c.kind) ? ' · get out to cancel' : ' · run off to cancel';
+    } else if (c.kind === 'hunt') {
+      main = formatTime(this.t);
+      sub = `${this.cp} of ${c.checkpoints.length} beacons`;
     } else if (c.kind === 'drift') {
       main = `${Math.round(this.points)} m`;
       sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s left`;
@@ -925,7 +1014,9 @@ export class Challenges {
     this.dirty = false;
     const mesh = this.markers;
     let i = 0;
+    const room = mesh.instanceMatrix.count;
     const put = (x: number, y: number, z: number, r: number, h: number, colour: number, k = 1) => {
+      if (i >= room) return;
       _p.set(x, y - 0.4, z);
       _s.set(r, h, r);
       _m.compose(_p, _q.identity(), _s);
@@ -948,6 +1039,14 @@ export class Challenges {
       const colour = finish ? FINISH_COLOUR : CHECK_COLOUR;
       put(cp.x, cp.y, cp.z, CHECK_R, k === 0 ? 3 : 1.6, colour, k === 0 ? 1 : 0.45);
       if (k === 0) put(cp.x, cp.y, cp.z, 1.3, 60, colour, 0.9);
+    }
+    // a hunt: every beacon still to reach, ring and beam
+    if (c?.kind === 'hunt' && this.phase !== 'idle') {
+      c.checkpoints.forEach((b, k) => {
+        if (this.got[k]) return;
+        put(b.x, b.y, b.z, BEACON_R, 2.4, KIND_COLOUR.hunt);
+        put(b.x, b.y, b.z, 1.2, 60, KIND_COLOUR.hunt, 0.9);
+      });
     }
     mesh.count = i;
     mesh.visible = i > 0;

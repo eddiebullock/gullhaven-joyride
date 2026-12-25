@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { followsLine, formatResult, formatTarget, formatTime, isBetter, medalFor, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
+import { tourLength } from '../../src/challenges/challenges';
 import { defaultSave, exportCode, importCode, sanitize } from '../../src/core/save';
 import { statGroups } from '../../src/core/stats';
 
@@ -54,6 +55,17 @@ describe('challenge rules', () => {
     expect(formatTarget('smash', 30)).toBe('30');
     expect(formatTarget('jump', 58)).toBe('58 m');
     expect(formatTarget('run', 64.25)).toBe('1:04.2');
+  });
+
+  it('times the beacon hunt, on foot or on wheels, along the nearest-first tour', () => {
+    expect(medalFor('hunt', 40, [57, 44, 36])).toBe(2);
+    expect(isBetter('hunt', 40, 41)).toBe(true);
+    expect(needsWheels('hunt')).toBe(false);
+    expect(followsLine('hunt')).toBe(false);
+    expect(formatTarget('hunt', 57)).toBe('57.0 s');
+    // nearest first: (0,0) to (10,0) to (10,10), then back across to (-5,10)
+    expect(tourLength({ x: 0, z: 0 }, [{ x: -5, z: 10 }, { x: 10, z: 10 }, { x: 10, z: 0 }])).toBeCloseTo(35);
+    expect(tourLength({ x: 3, z: 4 }, [])).toBe(0);
   });
 
   it('knows which way is better', () => {

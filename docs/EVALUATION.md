@@ -209,6 +209,7 @@ Built on round two and evaluated again:
 | G8 | The first drift ring sat by the yard's kicker ramp, whose sheer back face stopped the test car dead on its first spin. | minor | Moved to the clear south end of the yard; a test keeps every pair of rings at least 20 m apart. |
 | D3 | Drifting cannot be judged by the physics' own sliding flag: it drops out a moment into a held slide, and grip cornering already reaches 6 degrees of slip. | minor | Scored on slip angle (over 7 degrees) and speed, measured with a headless test driver in four cars. Decision 83. |
 | R4 | A test run killed mid-way left its preview server running, and every later run reused that server's stale build without saying so. | minor | Noted here: if `lsof -iTCP:4173` shows a server you did not start, stop it before testing. |
+| C3 | Every challenge set the route for her; none asked her to plan one. | minor | Beacon Hunt: eight beacons in any order, on foot or on wheels. Decision 84; covered by the same tests. |
 | X1 | A printable cover was asked for. | - | `docs/cover`: an A4 front and a DVD insert, every panel staged in the game. Decision 82. |
 
 ### Still open, in priority order
@@ -216,4 +217,4 @@ Built on round two and evaluated again:
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone.
 2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
 3. **Watch the new medals in real play.** Drift and big air medals came from test drivers; if real runs land far from them, move them.
-4. A chip hunt against the clock would still fit (the chips and their map markers exist).
+4. Another hunt, with the golden chips as its beacons, would fit too (the chips and their map markers exist). Wait to see whether she likes Beacon Hunt first.

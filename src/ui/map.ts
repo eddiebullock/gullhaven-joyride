@@ -50,7 +50,8 @@ export const MEDAL_COLOURS = ['#f6e7c8', '#cd7f45', '#cfd6de', '#ffcf3a'];
 /**
  * A challenge icon, ringed in its medal colour: a chequered tile (race), a
  * running shoe (foot race), a starburst (smash), a beacon (getaway), a ramp
- * and a hop (the stunt), tyre swirls (drift) or a car's arc (big air).
+ * and a hop (the stunt), tyre swirls (drift), a car's arc (big air) or a
+ * diamond with three sparks (beacon hunt).
  */
 export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: number, y: number, r: number, medal: number): void {
   c.save();
@@ -108,6 +109,22 @@ export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: num
       c.arc(s * 0.15 * k, 0, s * (k > 0 ? 0.85 : 0.45), Math.PI * 0.15, Math.PI * 1.35);
       c.stroke();
     }
+  } else if (kind === 'hunt') {
+    // a white diamond, three small ones scattered round it
+    const gem = (gx: number, gy: number, gr: number) => {
+      c.beginPath();
+      c.moveTo(gx, gy - gr);
+      c.lineTo(gx + gr * 0.7, gy);
+      c.lineTo(gx, gy + gr);
+      c.lineTo(gx - gr * 0.7, gy);
+      c.closePath();
+      c.fill();
+    };
+    c.fillStyle = '#f4f8ff';
+    gem(0, s * 0.1, s * 0.75);
+    gem(-s * 0.85, -s * 0.6, s * 0.3);
+    gem(s * 0.85, -s * 0.6, s * 0.3);
+    gem(s * 0.8, s * 0.75, s * 0.25);
   } else if (kind === 'air') {
     // a car's arc between two ramps
     c.beginPath();
