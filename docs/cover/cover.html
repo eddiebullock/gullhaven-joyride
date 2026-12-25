@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smal Joyride: printable cover</title>
+<!--
+  The printable cover. Open cover.html for the A4 front, cover.html#insert
+  for the DVD-case insert (273 x 183 mm, on A4 landscape). render.mjs prints
+  both to PDF and PNG. The pictures in shots/ are staged in the real game by
+  tests/e2e/cover.spec.ts. Everything here is invented: no real game's logo,
+  typeface, rating badge or platform mark.
+-->
+<style>
+  @font-face { font-family: 'Anton'; src: url('fonts/anton-latin-400-normal.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'Oswald'; src: url('fonts/oswald-latin-wght-normal.woff2') format('woff2'); font-weight: 200 700; }
+
+  :root {
+    --ink: #0b0b10;
+    --paper: #ffffff;
+    --red: #e8402a;
+    --sun: #ffb43c;
+    --rose: #ff4f74;
+    --dusk: #2b1846;
+    --sea: #14a3b4;
+    --gap: 2.2mm;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #77767e; }
+  body { font-family: 'Oswald', sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.print { background: var(--paper); }
+  .sheet { background: var(--paper); margin: 10mm auto; position: relative; overflow: hidden; }
+  body.print .sheet { margin: 0; }
+  body:not(.insert) .sheet.insert, body.insert .sheet.a4 { display: none; }
+  .sheet.a4 { width: 210mm; height: 297mm; padding: 7mm; }
+  .sheet.insert { width: 297mm; height: 210mm; }
+
+  /* ---------- the front ---------- */
+  .front { width: 196mm; height: 283mm; background: var(--ink); padding: var(--gap); display: grid; gap: var(--gap);
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: 62mm 58mm 62mm 1fr;
+    grid-template-areas:
+      "chase chase pier"
+      "hero  smash smash"
+      "hero  jump  jump"
+      "cop   title title";
+    position: relative; }
+  .panel { position: relative; overflow: hidden; outline: 0.55mm solid var(--paper); outline-offset: -0.55mm; background: #333; }
+  .panel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .p-chase { grid-area: chase; } .p-chase img { object-position: 50% 58%; }
+  .p-cop { grid-area: cop; } .p-cop img { object-position: 56% 50%; }
+  .p-hero { grid-area: hero; } .p-hero img { object-position: 52% 50%; }
+  .p-smash { grid-area: smash; } .p-smash img { object-position: 50% 62%; }
+  .p-jump { grid-area: jump; } .p-jump img { object-position: 50% 62%; }
+  .p-pier { grid-area: pier; } .p-pier img { object-position: 50% 50%; }
+
+  .title { grid-area: title; position: relative; overflow: hidden; outline: 0.55mm solid var(--paper); outline-offset: -0.55mm;
+    background:
+      radial-gradient(circle at 78% 112%, rgba(255, 196, 80, 0.95) 0 18%, rgba(255, 120, 90, 0.0) 52%),
+      linear-gradient(172deg, #1c1236 0%, #4a1f5c 34%, #c63a63 72%, #ff7a4a 100%);
+    display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 4.5mm 6mm 6mm; }
+  /* a ring of halftone dots in the sky of the title box */
+  .title::before { content: ''; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.16) 22%, transparent 24%);
+    background-size: 2.4mm 2.4mm;
+    -webkit-mask-image: radial-gradient(circle at 78% 105%, transparent 30%, #000 31%, #000 46%, transparent 70%);
+    mask-image: radial-gradient(circle at 78% 105%, transparent 30%, #000 31%, #000 46%, transparent 70%); }
+  .lockup { position: relative; display: flex; flex-direction: column; align-items: flex-start; transform: rotate(-4deg); transform-origin: 50% 50%; margin-right: 3mm; }
+  .smal { font-family: 'Anton', sans-serif; font-size: 43mm; line-height: 0.9; letter-spacing: 0.6mm; color: var(--paper);
+    -webkit-text-stroke: 2.8mm var(--ink); paint-order: stroke fill;
+    text-shadow: 1.4mm 1.4mm 0 var(--ink), 2.2mm 2.2mm 0 var(--ink); }
+  .joyride { font-family: 'Anton', sans-serif; font-size: 21.5mm; line-height: 1; letter-spacing: 1.1mm; color: var(--ink);
+    background: var(--sun); padding: 0.2mm 3.2mm 0.6mm 2.6mm; margin-top: -1.2mm; transform: skewX(-9deg); margin-left: 2.5mm;
+    box-shadow: 1.6mm 1.6mm 0 var(--ink); border: 0.7mm solid var(--ink); }
+  .joyride span { display: inline-block; transform: skewX(9deg); }
+  .tagline { font-family: 'Oswald', sans-serif; font-weight: 700; font-style: italic; text-transform: uppercase; font-size: 5.6mm; letter-spacing: 0.5mm;
+    color: var(--paper); background: var(--ink); padding: 0.9mm 3mm 1.2mm; margin-top: 3mm; margin-left: 8mm; transform: skewX(-9deg);
+    box-shadow: 1mm 1mm 0 var(--rose); }
+  .tagline span { display: inline-block; transform: skewX(9deg); }
+  .made { position: absolute; right: 4mm; bottom: 2.6mm; font-size: 2.5mm; letter-spacing: 0.35mm; text-transform: uppercase; color: rgba(255, 255, 255, 0.86); font-weight: 500; }
+
+  /* the round sticker: invented, nothing like a ratings mark */
+  .sticker { position: absolute; width: 31mm; height: 31mm; right: 7mm; top: 131mm; transform: rotate(11deg); z-index: 3;
+    display: grid; place-items: center; text-align: center; }
+  .sticker svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sticker .txt { position: relative; font-family: 'Anton', sans-serif; text-transform: uppercase; color: var(--ink); line-height: 0.95; }
+  .sticker .a { font-size: 3.5mm; letter-spacing: 0.25mm; display: block; }
+  .sticker .b { font-size: 7.4mm; display: block; }
+  .sticker .c { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 2.1mm; letter-spacing: 0.2mm; display: block; margin-top: 0.5mm; }
+
+  .strip { position: absolute; left: 5.5mm; top: 5.5mm; z-index: 3; display: flex; gap: 1.6mm; align-items: center; }
+  .strip b { font-family: 'Anton', sans-serif; font-weight: 400; font-size: 3.4mm; letter-spacing: 0.5mm; color: var(--paper); background: var(--red); padding: 0.6mm 2mm 0.7mm; border: 0.5mm solid var(--ink); }
+
+  /* ---------- the DVD insert: back | spine | front, 273 x 183 mm ---------- */
+  .wrap { position: absolute; left: 12mm; top: 13.5mm; width: 273mm; height: 183mm; display: grid; grid-template-columns: 129.5mm 14mm 129.5mm; background: var(--ink); box-shadow: 0 0 0 3mm var(--ink); /* 3 mm bleed */ }
+  .wrap .slot { width: 129.5mm; height: 183mm; overflow: hidden; position: relative; }
+  /* the A4 front is a touch narrower than a DVD front: fit its height, centre it */
+  .wrap .slot .front { position: absolute; left: calc((129.5mm - 196mm * 183 / 283) / 2); top: 0; transform-origin: 0 0; transform: scale(calc(183 / 283)); }
+  .wrap .slot.frontslot { background: var(--ink); }
+  .spine { background: var(--ink); color: var(--paper); display: flex; align-items: center; justify-content: center; position: relative;
+    border-left: 0.3mm solid #333; border-right: 0.3mm solid #333; }
+  .spine .run { transform: rotate(90deg); white-space: nowrap; display: flex; align-items: center; gap: 5mm; }
+  .spine .s1 { font-family: 'Anton', sans-serif; font-size: 8.6mm; letter-spacing: 0.6mm; -webkit-text-stroke: 0.7mm var(--ink); paint-order: stroke fill; }
+  .spine .s1 i { font-style: normal; color: var(--ink); background: var(--sun); padding: 0 1.4mm; margin-left: 1.2mm; -webkit-text-stroke: 0; }
+  .spine .s2 { font-family: 'Oswald', sans-serif; font-weight: 600; font-style: italic; font-size: 3mm; letter-spacing: 0.4mm; text-transform: uppercase; color: var(--sun); }
+  .spine .s3 { font-family: 'Anton', sans-serif; font-size: 3.4mm; letter-spacing: 0.4mm; background: var(--red); padding: 0.3mm 1.6mm; }
+
+  .back { background: var(--ink); color: var(--paper); padding: 6mm 6.5mm 5mm; display: flex; flex-direction: column; gap: 3mm; }
+  .back h2 { font-family: 'Anton', sans-serif; font-weight: 400; font-size: 11.5mm; line-height: 0.95; letter-spacing: 0.3mm; text-transform: uppercase; }
+  .back h2 em { font-style: normal; color: var(--sun); }
+  .back .blurb { font-size: 3.15mm; line-height: 1.42; font-weight: 400; color: #e9e6ef; }
+  .back .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm; }
+  .back .shots div { position: relative; height: 30mm; overflow: hidden; outline: 0.4mm solid var(--paper); outline-offset: -0.4mm; }
+  .back .shots img { width: 100%; height: 100%; object-fit: cover; }
+  .back .shots div:first-child { grid-column: span 2; height: 44mm; }
+  .back ul { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1.3mm 4mm; font-size: 2.95mm; line-height: 1.25; }
+  .back li { padding-left: 3.4mm; position: relative; }
+  .back li::before { content: ''; position: absolute; left: 0; top: 1mm; width: 1.6mm; height: 1.6mm; background: var(--red); transform: rotate(45deg); }
+  .back li b { font-weight: 700; text-transform: uppercase; letter-spacing: 0.2mm; }
+  .back .foot { margin-top: auto; display: flex; align-items: center; gap: 4mm; border-top: 0.35mm solid #3a3940; padding-top: 3mm; }
+  .back .foot img { width: 19mm; height: 19mm; background: var(--paper); padding: 0.8mm; }
+  .back .foot .how { font-size: 2.75mm; line-height: 1.35; color: #d6d3dd; }
+  .back .foot .how b { display: block; font-family: 'Anton', sans-serif; font-weight: 400; font-size: 4.6mm; letter-spacing: 0.3mm; color: var(--paper); text-transform: uppercase; }
+  .back .foot .url { color: var(--sun); font-weight: 600; }
+  .back .small { font-size: 2.1mm; color: #8d8a96; line-height: 1.35; }
+
+  /* trim marks for the insert */
+  .marks { position: absolute; inset: 0; pointer-events: none; }
+  .marks i { position: absolute; background: #000; }
+</style>
+</head>
+<body>
+
+<template id="front">
+  <div class="front">
+    <div class="panel p-chase"><img src="shots/chase.jpg" alt=""></div>
+    <div class="panel p-cop"><img src="shots/cop.jpg" alt=""></div>
+    <div class="panel p-hero"><img src="shots/hero.jpg" alt=""></div>
+    <div class="panel p-smash"><img src="shots/smash.jpg" alt=""></div>
+    <div class="panel p-jump"><img src="shots/jump.jpg" alt=""></div>
+    <div class="panel p-pier"><img src="shots/pier.jpg" alt=""></div>
+    <div class="title">
+      <div class="lockup">
+        <div class="smal">SMAL</div>
+        <div class="joyride"><span>JOYRIDE</span></div>
+        <div class="tagline"><span>She smashes everything.</span></div>
+      </div>
+      <div class="made">Made for Smal &middot; Gullhaven</div>
+    </div>
+    <div class="sticker">
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <polygon id="burst" fill="#ffd23c" stroke="#0b0b10" stroke-width="2.6" stroke-linejoin="round"></polygon>
+      </svg>
+      <div class="txt"><span class="a">Free to play</span><span class="b">Any</span><span class="a">browser</span><span class="c">phone or laptop</span></div>
+    </div>
+    <div class="strip"><b>OPEN WORLD</b></div>
+  </div>
+</template>
+
+<section class="sheet a4"><div class="slot a4slot"></div></section>
+
+<section class="sheet insert">
+  <div class="wrap">
+    <div class="slot back">
+      <h2>One seaside town.<br><em>No rules.</em></h2>
+      <p class="blurb">Gullhaven is a sleepy harbour town with a pier, a big wheel, a lighthouse on the headland and far too many crates. Then Smal arrives. Take any car on the street, flatten the market stalls, launch off Jumpers Point into the sea and lose the police in the back lanes. She smashes everything.</p>
+      <div class="shots">
+        <div><img src="shots/town.jpg" alt="" style="object-position: 50% 62%"></div>
+        <div><img src="shots/drive.jpg" alt="" style="object-position: 40% 60%"></div>
+        <div><img src="shots/lighthouse.jpg" alt="" style="object-position: 50% 52%"></div>
+      </div>
+      <ul>
+        <li><b>A whole town</b> to drive, from the Front to the hills</li>
+        <li><b>Take any car</b>, van or police cruiser</li>
+        <li><b>Smash</b> crates, stalls, signs and fences</li>
+        <li><b>Challenges</b>: races, drifts, big air and more</li>
+        <li><b>Day to night</b>, sunsets over the sea</li>
+        <li><b>Saves your stats</b> and every medal</li>
+      </ul>
+      <div class="foot">
+        <img src="qr.svg" alt="QR code for the game">
+        <div class="how"><b>Scan to play</b>No download, no sign-in. Plays on a laptop or a phone.<br><span class="url">eddiebullock.github.io/gullhaven-joyride</span></div>
+      </div>
+      <p class="small">Smal Joyride is a home-made game. Every place, person, car and sound in it is invented. Gullhaven Works.</p>
+    </div>
+    <div class="spine"><div class="run"><span class="s3">OPEN WORLD</span><span class="s1">SMAL<i>JOYRIDE</i></span><span class="s2">She smashes everything.</span></div></div>
+    <div class="slot frontslot"></div>
+  </div>
+  <div class="marks"></div>
+</section>
+
+<script>
+  // one front, used twice: full size on A4 and scaled into the insert
+  const tpl = document.getElementById('front');
+  for (const slot of document.querySelectorAll('.a4slot, .frontslot')) slot.appendChild(tpl.content.cloneNode(true));
+
+  // the sticker's starburst
+  for (const poly of document.querySelectorAll('#burst')) {
+    const pts = [];
+    const n = 22;
+    for (let i = 0; i < n * 2; i++) {
+      const r = i % 2 ? 41 : 48;
+      const a = (i / (n * 2)) * Math.PI * 2;
+      pts.push((Math.sin(a) * r).toFixed(2) + ',' + (-Math.cos(a) * r).toFixed(2));
+    }
+    poly.setAttribute('points', pts.join(' '));
+  }
+
+  // trim marks round the 273 x 183 mm insert (left 12, top 13.5 on A4 landscape)
+  const marks = document.querySelector('.marks');
+  const L = 12, T = 13.5, W = 273, H = 183, len = 6, off = 2, th = 0.2;
+  const xs = [L, L + 129.5, L + 143.5, L + W];
+  const ys = [T, T + H];
+  const add = (x, y, w, h) => {
+    const i = document.createElement('i');
+    Object.assign(i.style, { left: x + 'mm', top: y + 'mm', width: w + 'mm', height: h + 'mm' });
+    marks.appendChild(i);
+  };
+  for (const x of xs) { add(x - th / 2, T - off - len, th, len); add(x - th / 2, T + H + off, th, len); }
+  for (const y of ys) { add(L - off - len, y - th / 2, len, th); add(L + W + off, y - th / 2, len, th); }
+
+  const insert = location.hash === '#insert';
+  document.body.classList.toggle('insert', insert);
+  if (new URLSearchParams(location.search).has('print')) document.body.classList.add('print');
+  const page = document.createElement('style');
+  page.textContent = '@page { size: ' + (insert ? 'A4 landscape' : 'A4') + '; margin: 0; }';
+  document.head.appendChild(page);
+</script>
+</body>
+</html>

@@ -63,6 +63,10 @@ Rings of light stand round town with a tall beam you can see from streets away: 
 
 The menu's **Challenges** screen lists every one with its medal times, her best and her medal, and **Show the way** puts an arrow on the minimap and a ring on the town map. **Give up challenge** appears in the menu while one is running. Medals pay $100, $250 and $500 ($150, $350 and $750 for the lap and Most Wanted), topped up when she improves. Results go in the save and the save code, and the Progress screen counts them.
 
+## The printed cover
+
+[`docs/cover`](docs/cover) has a box-art cover to print: an A4 front ([PDF](docs/cover/smal-joyride-cover-a4.pdf)) and a DVD-case insert with a back, a spine and a QR code to the game ([PDF](docs/cover/smal-joyride-dvd-insert.pdf)). Print at actual size. Every picture on it is a scene staged in the game; [`docs/cover/README.md`](docs/cover/README.md) says how to print it and how to make it again.
+
 ## Playing on a phone or tablet
 
 Open the link and turn the phone sideways. The controls appear by themselves on any touch screen:
