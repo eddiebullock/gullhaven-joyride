@@ -29,6 +29,7 @@ export type Sfx =
   | 'punch'
   | 'explosion'
   | 'cash'
+  | 'levelup'
   | 'glass'
   | 'alarm'
   | 'honk';
@@ -237,6 +238,11 @@ export class AudioSystem {
         this.tone(out, t, 0.06, 'sine', 900 * p, 500 * p, 0.25 * v);
         break;
       case 'chip':
+      case 'levelup':
+        // a rising arpeggio, the top note held
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(out, t + i * 0.09, i === 3 ? 0.5 : 0.12, 'square', f * p, f * p, 0.1 * v));
+        this.tone(out, t + 0.27, 0.55, 'triangle', 2093 * p, 2093 * p, 0.06 * v);
+        break;
       case 'cash':
         this.tone(out, t, 0.09, 'square', 988 * p, 988 * p, 0.12 * v);
         this.tone(out, t + 0.08, 0.22, 'square', 1319 * p, 1319 * p, 0.12 * v);

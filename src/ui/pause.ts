@@ -7,6 +7,7 @@ import { MEDAL_NAMES } from '../challenges/rules';
 import type { QualityLevel, SaveData } from '../core/save';
 import type { StatGroup } from '../core/stats';
 import type { Store } from '../shop/stores';
+import { badgeSvg, levelOf, MAX_LEVEL, RANKS, rankOf } from '../core/rank';
 import { el, escapeHtml } from './dom';
 import { renderGear, renderStore, type ShopActions } from './shopScreen';
 
@@ -17,6 +18,8 @@ export interface PauseActions {
   update(patch: Partial<SaveData['settings']>): void;
   stats(): string;
   progress(): StatGroup[];
+  /** Her XP, ever. */
+  xp(): number;
   exportCode(): string;
   /** True if the code was valid and has been loaded (the page reloads). */
   importCode(code: string): boolean;
@@ -267,10 +270,44 @@ export class PauseMenu {
     if (!this.touch) setTimeout(() => back.focus({ preventScroll: true }), 30);
   }
 
+  /** Her level, how far to the next, and the ladder of ranks. */
+  private renderRank(): void {
+    const xp = this.actions.xp();
+    const info = levelOf(xp);
+    const rank = rankOf(info.level);
+    const next = RANKS.find((r) => r.from > info.level);
+    const card = el('div', 'rankcard', '', this.body);
+    card.setAttribute('data-testid', 'rank-card');
+    el('div', 'rbadge', badgeSvg(info.level, info.stars, 72), card);
+    const col = el('div', 'rinfo', '', card);
+    el('div', 'rname', `Level ${info.level} <b>${escapeHtml(rank.name)}</b>${info.stars ? ` · ${info.stars} star${info.stars > 1 ? 's' : ''}` : ''}`, col);
+    const bar = el('div', 'rbar', '', col);
+    el('span', '', '', bar).style.width = `${Math.floor((info.into / info.need) * 100)}%`;
+    const toNext = info.level >= MAX_LEVEL ? 'to the next star' : `to level ${info.level + 1}`;
+    el(
+      'div',
+      'rnext',
+      `${info.into.toLocaleString('en-GB')} of ${info.need.toLocaleString('en-GB')} XP ${toNext}` +
+        (next ? ` · next rank ${escapeHtml(next.name)} at level ${next.from}` : '') +
+        ` · ${Math.round(xp).toLocaleString('en-GB')} XP in all`,
+      col,
+    );
+    const ladder = el('div', 'ranks', '', this.body);
+    for (const r of RANKS) {
+      const got = info.level >= r.from;
+      const step = el('div', `rstep${got ? ' got' : ''}${r === rank ? ' now' : ''}`, '', ladder);
+      step.title = `${r.name}, from level ${r.from}`;
+      el('div', '', badgeSvg(r.from === MAX_LEVEL ? MAX_LEVEL : r.from + 4, 0, 34), step);
+      el('div', 'rs', `${escapeHtml(r.name)}<i>${r.from}</i>`, step);
+    }
+    el('p', 'note', 'XP comes from everything: carjacks, jumps, smashes, getaways, golden chips, challenges and miles driven. Each level pays cash, and each new rank from Deckhand up puts an outfit on sale at Sandy Bottoms.', this.body);
+  }
+
   private renderProgress(): void {
     this.body.innerHTML = '';
     this.body.scrollTop = 0;
     el('h2', '', 'Progress', this.body);
+    this.renderRank();
     const wrap = el('div', 'progress', '', this.body);
     wrap.setAttribute('data-testid', 'progress-table');
     for (const g of this.actions.progress()) {

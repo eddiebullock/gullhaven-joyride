@@ -5,6 +5,7 @@
 
 import type { Look } from '../characters/rig';
 import { VEHICLES, type VehicleKind, type VehicleSpec } from '../config/tuning';
+import { levelOf } from '../core/rank';
 
 // ---- guns ----------------------------------------------------------------------
 
@@ -178,6 +179,8 @@ export interface Outfit {
   look: Partial<Look>;
   /** Incognito: the police lose track of her quicker. */
   perk?: 'incognito';
+  /** On sale only from this level (a new rank's reward). */
+  level?: number;
 }
 
 export const OUTFITS: readonly Outfit[] = [
@@ -224,6 +227,47 @@ export const OUTFITS: readonly Outfit[] = [
     price: 8000,
     blurb: 'A gold jacket and gold boots. Pure showing off.',
     look: { jacket: 0xf2c14e, top: 0xf6f1e8, bottom: 0x1f2128, shoes: 0xf2c14e },
+  },
+  // the rank outfits: each new rank from Deckhand up puts one on sale
+  {
+    id: 'deckhand',
+    name: 'Deckhand',
+    price: 400,
+    level: 10,
+    blurb: 'A navy pea jacket, a cream jumper and a cap, for the rank of Deckhand.',
+    look: { jacket: 0x23355a, top: 0xf6f1e8, bottom: 0x2b2f3a, shoes: 0xf0f0ea, hairStyle: 'cap' },
+  },
+  {
+    id: 'surplus',
+    name: 'Army Surplus',
+    price: 800,
+    level: 20,
+    blurb: 'Olive drab and sturdy boots, for the rank of Joyrider.',
+    look: { jacket: 0x5d6b3a, top: 0x8a8a5a, bottom: 0x4a5230, shoes: 0x3a3226 },
+  },
+  {
+    id: 'gullwing',
+    name: 'Gull Botherer',
+    price: 1200,
+    level: 30,
+    blurb: 'Gull white and grey with yellow trainers, for the rank of Gull Botherer.',
+    look: { jacket: 0xf6f1e8, top: 0xa9b4bf, bottom: 0x6a7078, shoes: 0xf2c14e, extra: 'shades' },
+  },
+  {
+    id: 'bigwheel',
+    name: 'Big Wheel',
+    price: 2000,
+    level: 40,
+    blurb: 'A sea-glass jacket over black, and shades, for the rank of Big Wheel.',
+    look: { jacket: 0x2fd8c8, top: 0x1f2128, bottom: 0x1f2128, shoes: 0x2fd8c8, extra: 'shades' },
+  },
+  {
+    id: 'smasher',
+    name: 'Smasher',
+    price: 5000,
+    level: 50,
+    blurb: 'Black, marmalade and gold. Only for a Smasher.',
+    look: { jacket: 0x16181d, top: 0xd8732a, bottom: 0x16181d, shoes: 0xf2c14e, extra: 'shades' },
   },
 ];
 
@@ -340,7 +384,7 @@ export type Purchase =
   | { kind: 'upgrade'; id: UpgradeId };
 
 /** What it costs, or why it cannot be bought. */
-export function priceOf(shop: ShopData, p: Purchase): number | string {
+export function priceOf(shop: ShopData, p: Purchase, level = Infinity): number | string {
   switch (p.kind) {
     case 'gun': {
       const g = GUNS.find((x) => x.id === p.id);
@@ -352,7 +396,8 @@ export function priceOf(shop: ShopData, p: Purchase): number | string {
     case 'outfit': {
       const o = OUTFITS.find((x) => x.id === p.id);
       if (!o) return 'Not sold here';
-      return shop.outfits.includes(o.id) ? 'Owned' : o.price;
+      if (shop.outfits.includes(o.id)) return 'Owned';
+      return o.level && level < o.level ? `Level ${o.level}` : o.price;
     }
     case 'car': {
       const c = CARS.find((x) => x.kind === p.car);
@@ -373,8 +418,8 @@ export function priceOf(shop: ShopData, p: Purchase): number | string {
  * Buy something: takes the money and adds it to what she owns. Guns and
  * outfits are equipped at once. Returns the price paid, or why not.
  */
-export function buy(save: { money: number; shop: ShopData }, p: Purchase): { ok: true; price: number } | { ok: false; reason: string } {
-  const price = priceOf(save.shop, p);
+export function buy(save: { money: number; shop: ShopData; xp?: number }, p: Purchase): { ok: true; price: number } | { ok: false; reason: string } {
+  const price = priceOf(save.shop, p, save.xp === undefined ? Infinity : levelOf(save.xp).level);
   if (typeof price === 'string') return { ok: false, reason: price };
   if (save.money < price) return { ok: false, reason: `Needs $${(price - save.money).toLocaleString('en-GB')} more` };
   const s = save.shop;

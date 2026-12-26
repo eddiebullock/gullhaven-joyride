@@ -7,6 +7,7 @@
 // save with defaults.
 
 import { defaultShop, sanitizeShop, type ShopData } from '../shop/catalogue';
+import { backPay } from './rank';
 import { hashString } from './rng';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'auto';
@@ -91,6 +92,10 @@ export interface SaveData {
   challenges: Record<string, ChallengeRecord>;
   /** Guns, outfits, cars and upgrades she has bought, and what she has on. */
   shop: ShopData;
+  /** Experience, ever: her level comes from it (core/rank). */
+  xp: number;
+  /** She has been told her level (a save from before levels gets back pay). */
+  rankSeen: boolean;
   /** Epoch milliseconds of the last write. */
   savedAt: number;
 }
@@ -153,6 +158,8 @@ export function defaultSave(): SaveData {
     resume: null,
     challenges: {},
     shop: defaultShop(),
+    xp: 0,
+    rankSeen: false,
     savedAt: 0,
   };
 }
@@ -271,6 +278,9 @@ export function sanitize(input: unknown): SaveData {
     resume,
     challenges,
     shop: sanitizeShop(p.shop),
+    // a save from before levels: back pay for what she has already done
+    xp: typeof p.xp === 'number' ? int(p.xp, 0, 0, 1e12) : backPay({ stats, chips, challenges }),
+    rankSeen: bool(p.rankSeen, false),
     savedAt: num(p.savedAt, 0),
   };
 }

@@ -3,6 +3,7 @@
 // countdown, and key hints for the first minute.
 
 import type { ChallengePanel } from '../challenges/challenges';
+import { badgeSvg, rankOf, type LevelInfo } from '../core/rank';
 import { el, escapeHtml } from './dom';
 
 export type BannerTone = 'gold' | 'silver' | 'bronze' | 'plain' | 'fail';
@@ -38,6 +39,13 @@ export class Hud {
   private lastHeat = -1;
   private smash: HTMLDivElement;
   private lastSmashed = -1;
+  private rank: HTMLDivElement;
+  private rankBadge: HTMLSpanElement;
+  private rankLv: HTMLSpanElement;
+  private xpFill: HTMLSpanElement;
+  private lastRank = '';
+  private lastXp = -1;
+  private feed: HTMLDivElement;
   private lastSpeed = -1;
   private lastPrompt = '';
   private hintTimer = 0;
@@ -72,6 +80,14 @@ export class Hud {
     this.heatRow = el('div', 'heat', '', this.status);
     for (let i = 0; i < 5; i++) this.heatPips.push(el('span', '', '', this.heatRow));
     this.smash = el('div', 'smash', '', this.status);
+    this.rank = el('div', 'rank', '', this.status);
+    this.rank.setAttribute('data-testid', 'rank');
+    this.rankBadge = el('span', 'rb', '', this.rank);
+    const rcol = el('span', 'rcol', '', this.rank);
+    this.rankLv = el('span', 'lv', '', rcol);
+    const bar = el('span', 'xpbar', '', rcol);
+    this.xpFill = el('span', '', '', bar);
+    this.feed = el('div', 'xpfeed', '', this.status);
     this.banner = el('div', 'banner', '', this.root);
     this.chal = el('div', 'chal', '', this.root);
     this.chal.setAttribute('data-testid', 'challenge-panel');
@@ -154,6 +170,46 @@ export class Hud {
     this.heatRow.classList.toggle('searching', searching && heat > 0);
   }
 
+  /** Her level, rank badge and progress to the next level. */
+  setRank(info: LevelInfo): void {
+    const key = `${info.level}/${info.stars}`;
+    if (key !== this.lastRank) {
+      const r = rankOf(info.level);
+      this.rankBadge.innerHTML = badgeSvg(info.level, info.stars, this.touch ? 26 : 32);
+      this.rankLv.textContent = `LV ${info.level}${info.stars ? ` +${info.stars}` : ''} ${r.name}`;
+      if (this.lastRank) {
+        this.rank.classList.remove('up');
+        void this.rank.offsetWidth;
+        this.rank.classList.add('up');
+      }
+      this.lastRank = key;
+    }
+    const pc = Math.floor((info.into / info.need) * 100);
+    if (pc !== this.lastXp) {
+      this.xpFill.style.width = `${pc}%`;
+      this.lastXp = pc;
+    }
+  }
+
+  /** "+40 Carjack": rises under the cash and fades. */
+  xpPopup(amount: number, label: string): void {
+    const line = el('div', 'xp', `<b>+${amount.toLocaleString('en-GB')}</b> ${escapeHtml(label)}`, this.feed);
+    while (this.feed.children.length > 4) this.feed.firstElementChild?.remove();
+    setTimeout(() => line.remove(), 2400);
+  }
+
+  /** Level up: the badge, big, over the banner plate. */
+  showLevelUp(info: LevelInfo, title: string, sub: string): void {
+    // a medal or NICKED on screen goes first; the level up follows it
+    if (this.bannerTimer > 0.4) {
+      this.queued = () => this.showLevelUp(info, title, sub);
+      return;
+    }
+    this.banner.innerHTML = `<div class="lvb">${badgeSvg(info.level, info.stars, 92)}</div><div class="t">${escapeHtml(title)}</div><div class="s">${escapeHtml(sub)}</div>`;
+    this.banner.className = 'banner show gold levelup';
+    this.bannerTimer = 3.6;
+  }
+
   /** Big centre message, such as NICKED. Medal tones colour the plate. */
   showBanner(title: string, sub = '', ms = 3200, tone: BannerTone = 'fail'): void {
     this.banner.innerHTML = `<div class="t">${escapeHtml(title)}</div>${sub ? `<div class="s">${escapeHtml(sub)}</div>` : ''}`;
@@ -187,10 +243,16 @@ export class Hud {
     this.count.classList.toggle('go', text === 'GO');
   }
 
+  private queued: (() => void) | null = null;
+
   update(dt: number): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.banner.classList.remove('show');
+    } else if (this.queued) {
+      const q = this.queued;
+      this.queued = null;
+      q();
     }
   }
 

@@ -36,6 +36,8 @@ export interface GameEvents {
   /** A car caught fire (it goes up a few seconds later); byPlayer when she did it. */
   'car:alight': { vehicleId: number; byPlayer: boolean };
   'wanted:level': { level: number; previous: number };
+  /** She got away: the heat she lost. */
+  'wanted:lost': { level: number };
   'player:nicked': Record<string, never>;
   'player:knockedOut': Record<string, never>;
   'settings:changed': Record<string, never>;

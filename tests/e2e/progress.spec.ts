@@ -100,3 +100,57 @@ test('stats and progress persist, and travel by save code', async ({ page }) => 
 
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('levels: XP for what she does, a level up pays, and it all saves', async ({ page }) => {
+  const errors = watchErrors(page);
+  // a save from before levels: back pay for what it shows she has done
+  await boot(page);
+  await page.evaluate(() => {
+    (window as any).__game.game.replaced = true; // keep this page from saving over it
+    localStorage.setItem('gullhaven-joyride/v2', JSON.stringify({ version: 2, money: 100, stats: { carjacks: 10, robberies: 5 } }));
+  });
+  await page.reload();
+  await boot(page);
+  await play(page);
+  const lv = () => page.getByTestId('rank').locator('.lv').textContent();
+  const xp0 = (await stored(page)).xp as number;
+  expect(xp0).toBe(10 * 40 + 5 * 60);
+  expect(await lv()).toBe('LV 4 Pebble');
+  await expect(page.locator('.toast', { hasText: 'makes you level 4' })).toBeVisible({ timeout: 30_000 });
+
+  // a golden chip's worth of XP: it shows in the feed, and it is level 5, a new rank, with cash
+  const money0 = await page.evaluate(() => (window as any).__game.game.save.money as number);
+  await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    g.rank.award(900 - g.save.xp, 'Test');
+  });
+  await expect(page.locator('.xpfeed .xp', { hasText: 'Test' })).toBeVisible();
+  await expect(page.locator('.banner.levelup')).toContainText('ROCKPOOL');
+  expect(await lv()).toBe('LV 5 Rockpool');
+  const money1 = await page.evaluate(() => (window as any).__game.game.save.money as number);
+  expect(money1 - money0).toBe(500);
+
+  // real play earns it too: a carjack's worth from the event bus
+  const xp1 = await page.evaluate(() => (window as any).__game.game.save.xp as number);
+  await page.evaluate(() => (window as any).__game.game.events.emit('player:carjack', { vehicleId: 1 }));
+  expect(await page.evaluate(() => (window as any).__game.game.save.xp as number)).toBe(xp1 + 40);
+  await expect(page.locator('.xpfeed .xp', { hasText: 'Carjack' })).toBeVisible();
+
+  // the Progress screen shows the rank and the ladder
+  await page.keyboard.press('Escape');
+  await page.getByTestId('progress').click();
+  await expect(page.getByTestId('rank-card')).toContainText('Level 5');
+  await expect(page.getByTestId('rank-card')).toContainText('Rockpool');
+  await expect(page.locator('.ranks .rstep.got')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+
+  // saved, and still there after a reload
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  expect((await stored(page)).xp).toBe(xp1 + 40);
+  await page.reload();
+  await expect(page.getByTestId('play')).toBeVisible({ timeout: 120_000 });
+  await play(page);
+  expect(await lv()).toBe('LV 5 Rockpool');
+
+  expect(errors, errors.join('\n')).toEqual([]);
+});

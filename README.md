@@ -94,6 +94,10 @@ The menu's **Challenges** screen lists every one with its medal times, her best 
 
 The start rings are coloured by kind: yellow races, pink the foot race, orange smash sprees, blue the police ones (getaways and Hold Out), teal the stunt, purple drifting, lime big air, white hunts, light blue the speed trap, red Wrecking Crew, magenta the flying courses and vermilion the Drop Zone (both at the airfield). In a race the next checkpoint glows yellow and the finish white; in the chip hunt the chips are gold rings. A bright green ring with a short beam is a shop, and a green $ on the map. The small floating gold cones are the twenty golden chips to collect.
 
+## Levels and ranks
+
+Everything she does earns XP, shown as it comes in under her cash: carjacks (40), robberies (60), knockouts, wrecked cars, smashes, gulls and lamp posts, every stunt jump (more the further it goes), parachute jumps, golden chips (150), getting away from the police (100 for each level of heat), challenges (100 for finishing, 100 more per medal, extra for a personal best, and 10 just for trying) and every kilometre driven. Fifty levels, a little longer each, make ten ranks of five: Pebble, Rockpool, Deckhand, Tearaway, Joyrider, Pier Menace, Gull Botherer, Harbour Terror, Big Wheel and Town Legend, then Smasher at level 50, with a star for every 6,000 XP after that. The badge by her level gets a stripe for each level of its rank. Each level pays $100 times the level, and each new rank from Deckhand up puts an outfit on sale at Sandy Bottoms (Deckhand, Army Surplus, Gull Botherer, Big Wheel and Smasher). The Progress screen shows her level, the XP to the next and the ladder of ranks. A save from before levels starts at the level its stats have earned.
+
 ## Shops and upgrades
 
 Stop in a shop's green ring (on foot, stand still a moment) and it opens; leave the ring before it will open again. Money comes from the usual places: quick runs of smashes, stunt landings, robbing shops, golden chips and challenge medals. The menu's **Gear** screen lists what she owns, swaps guns and outfits, and brings any car of hers round to wherever she is.

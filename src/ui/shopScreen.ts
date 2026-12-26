@@ -22,6 +22,8 @@ import { el, escapeHtml } from './dom';
 export interface ShopActions {
   money(): number;
   shop(): ShopData;
+  /** Her level: rank outfits wait for it. */
+  level(): number;
   /** Buy it: null when done, or why not. */
   buy(p: Purchase): string | null;
   equipGun(id: string): void;
@@ -78,7 +80,7 @@ interface Ctx {
 
 /** A Buy button: tries, and either redraws or says why not. */
 function buyButton(ctx: Ctx, side: HTMLElement, p: Purchase, testId: string, label?: string): void {
-  const price = priceOf(ctx.a.shop(), p);
+  const price = priceOf(ctx.a.shop(), p, ctx.a.level());
   if (typeof price === 'string') {
     el('div', 'cmedal', escapeHtml(price), side);
     return;
@@ -116,7 +118,7 @@ function outfitRows(ctx: Ctx, list: HTMLElement, owned: boolean): void {
   for (const o of OUTFITS) {
     const has = s.outfits.includes(o.id);
     if (owned && !has) continue;
-    const { side, info } = row(list, o.id, o.name, o.perk ? 'Perk' : '', o.blurb, '');
+    const { side, info } = row(list, o.id, o.name, o.level ? 'Rank' : o.perk ? 'Perk' : '', o.blurb, '');
     swatches(info, outfitColours(o));
     if (!has) buyButton(ctx, side, { kind: 'outfit', id: o.id }, `buy-${o.id}`);
     else if (s.outfit === o.id) el('div', 'cmedal m3', 'Wearing', side);

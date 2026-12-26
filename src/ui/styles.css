@@ -656,6 +656,108 @@ button {
   animation: cash-up 0.35s ease;
 }
 
+/* ---- level, rank badge and the XP feed ---- */
+.status .rank {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.status .rank .rb {
+  display: flex;
+  filter: drop-shadow(0 2px 0 rgba(28, 43, 69, 0.8));
+}
+.status .rank .rcol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.status .rank .lv {
+  font-family: var(--display);
+  font-size: 17px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.status .rank .xpbar {
+  display: block;
+  width: 120px;
+  height: 6px;
+  transform: skewX(-18deg);
+  background: rgba(28, 43, 69, 0.75);
+  border: 2px solid var(--ink);
+}
+.status .rank .xpbar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #f2c14e, #fff1b8);
+  transition: width 0.4s;
+}
+.status .rank.up {
+  animation: cash-up 0.6s ease;
+}
+.status .xpfeed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-height: 0;
+}
+.status .xpfeed .xp {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--cream);
+  animation: xp-rise 2.4s ease-out forwards;
+}
+.status .xpfeed .xp b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  color: #f2c14e;
+}
+@keyframes xp-rise {
+  0% {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  10% {
+    opacity: 1;
+    transform: none;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.banner .lvb {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+  filter: drop-shadow(0 5px 0 rgba(28, 43, 69, 0.9));
+}
+.banner.levelup .t {
+  font-size: clamp(44px, 8vw, 96px);
+}
+body.touch .status .rank .lv {
+  font-size: 13px;
+}
+body.touch .status .rank .xpbar {
+  width: calc(96px * var(--s, 1));
+  height: 5px;
+}
+body.touch .status .xpfeed .xp {
+  font-size: 12px;
+}
+body.touch .status .xpfeed .xp b {
+  font-size: 14px;
+}
+
 /* ---------- Photo mode ---------- */
 .photo-bar {
   position: fixed;
@@ -1167,6 +1269,75 @@ body.touch .seg button {
 .panel .statline {
   opacity: 0.7;
   font-size: 15px;
+}
+.rankcard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 4px 0 10px;
+}
+.rankcard .rinfo {
+  flex: 1;
+  min-width: 0;
+}
+.rankcard .rname {
+  font-size: 18px;
+}
+.rankcard .rname b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 26px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-left: 6px;
+}
+.rankcard .rbar {
+  height: 12px;
+  margin: 6px 0;
+  transform: skewX(-18deg);
+  background: rgba(28, 43, 69, 0.18);
+  border: 2px solid var(--ink);
+}
+.rankcard .rbar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f2c14e, #ffdf7a);
+}
+.rankcard .rnext {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.ranks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 4px;
+  margin-bottom: 4px;
+}
+.ranks .rstep {
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.ranks .rstep.got {
+  opacity: 1;
+  filter: none;
+}
+.ranks .rstep.now .rs {
+  font-weight: 800;
+  text-decoration: underline;
+}
+.ranks .rs {
+  font-size: 11px;
+  line-height: 1.15;
+}
+.ranks .rs i {
+  display: block;
+  font-style: normal;
+  opacity: 0.7;
 }
 .progress {
   display: grid;

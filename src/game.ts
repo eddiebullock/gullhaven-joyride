@@ -31,6 +31,8 @@ import { Fx } from './fx/fx';
 import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
 import { Dog } from './player/dog';
 import { Coach, type CoachMode } from './ui/coach';
+import { RankTracker, type LevelInfo, type RankDef } from './core/rank';
+import { OUTFITS } from './shop/catalogue';
 import { PLANE } from './vehicles/craft';
 import { Parachute } from './player/parachute';
 import { armourScale, buy as buyItem, gunById, nextGun, outfitById, outfitLook, ownedGuns, tunedSpec, type Purchase } from './shop/catalogue';
@@ -83,6 +85,8 @@ export class Game {
   readonly pause: PauseMenu;
   readonly touch: TouchControls;
   readonly stats: StatsTracker;
+  /** Her level and rank. */
+  readonly rank: RankTracker;
   readonly post: Post;
   readonly fx = new Fx();
   feel!: Feel;
@@ -143,6 +147,10 @@ export class Game {
   ) {
     this.save = loadSave();
     this.stats = new StatsTracker(this.save, this.events);
+    this.rank = new RankTracker(this.save, this.events, {
+      popup: (n, label) => this.hud.xpPopup(n, label),
+      levelUp: (info, rank, newRank, reward) => this.levelUp(info, rank, newRank, reward),
+    });
     // dense phone screens hide jaggies themselves; MSAA there costs fill rate
     const antialias = !(DEVICE.mobile && DEVICE.dpr >= 2);
     this.renderer = new WebGLRenderer({ antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -172,6 +180,7 @@ export class Game {
       settings: () => this.save.settings,
       update: (patch) => this.updateSettings(patch),
       stats: () => this.statsLine(),
+      xp: () => this.save.xp,
       progress: () =>
         statGroups(this.save, { count: this.life?.chips.count ?? 0, total: this.life?.chips.total ?? 20 }, this.challenges?.list.length ?? 0),
       exportCode: () => exportCode(this.save),
@@ -184,6 +193,7 @@ export class Game {
       shop: {
         money: () => this.save.money,
         shop: () => this.save.shop,
+        level: () => this.rank.info.level,
         buy: (p) => this.buy(p),
         equipGun: (id) => this.equipGun(id),
         wear: (id) => this.wear(id),
@@ -474,6 +484,13 @@ export class Game {
     this.renderer.domElement.focus({ preventScroll: true });
     this.save.hintsSeen = true;
     this.stats.beginSession();
+    this.hud.setRank(this.rank.info);
+    if (!this.save.rankSeen) {
+      this.save.rankSeen = true;
+      const i = this.rank.info;
+      // a save from before levels: say where all she has done puts her
+      if (i.level > 1) setTimeout(() => this.events.emit('toast', { text: `New: levels. Everything you have done so far makes you level ${i.level}`, ms: 5200, tone: 'good' }), 3500);
+    }
     // a ring she is already standing in waits until she has left it once
     this.challenges.disarmNear(this.hero.pos.x, this.hero.pos.z);
     this.stores.disarmNear(this.hero.pos.x, this.hero.pos.z);
@@ -849,7 +866,9 @@ export class Game {
     this.touch.setCraft(this.hero.state === 'driving' && this.hero.vehicle ? (this.hero.vehicle.spec.mode ?? 'car') : 'car');
     this.hud.touch = this.touch.active;
     if (this.playing && !this.loop.paused && !this.photo) {
-      this.stats.frame(dt * this.loop.timeScale, this.moving());
+      const moving = this.moving();
+      this.stats.frame(dt * this.loop.timeScale, moving);
+      this.rank.frame(dt, moving?.mode === 'drive' ? Math.abs(moving.speed) * dt * this.loop.timeScale : 0);
       this.autosaveT += dt;
       if (this.autosaveT > 15) this.persist('auto');
     }
@@ -1358,6 +1377,7 @@ export class Game {
 
   private updateHud(dt: number): void {
     this.hud.setChallenge(this.challenges.panel());
+    this.hud.setRank(this.rank.info);
     const hero = this.hero;
     const v = hero.vehicle;
     const inp = this.input;
@@ -1399,6 +1419,18 @@ export class Game {
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));
     }
+  }
+
+  /** A level up: a fanfare, the cash, and a new rank's outfit. */
+  private levelUp(info: LevelInfo, rank: RankDef, newRank: boolean, reward: number): void {
+    this.audio.play('levelup', { volume: 0.8 });
+    const cash = `+$${reward.toLocaleString('en-GB')}`;
+    if (info.stars > 0) this.hud.showLevelUp(info, 'STAR EARNED', `${rank.name} with ${info.stars} star${info.stars > 1 ? 's' : ''} · ${cash}`);
+    else if (newRank) this.hud.showLevelUp(info, rank.name.toUpperCase(), `New rank · level ${info.level} · ${cash}`);
+    else this.hud.showLevelUp(info, `LEVEL ${info.level}`, `${rank.name} · ${cash}`);
+    const fit = OUTFITS.find((o) => o.level === info.level);
+    if (fit) setTimeout(() => this.events.emit('toast', { text: `Unlocked: the ${fit.name} outfit at Sandy Bottoms`, ms: 4200, tone: 'good' }), 2400);
+    this.persist('level');
   }
 
   /** In an aircraft: how to get it up, then for a few seconds how to fly it. */

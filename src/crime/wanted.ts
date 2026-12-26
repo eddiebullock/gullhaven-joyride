@@ -81,6 +81,7 @@ export class Wanted {
     }
     this.unseen = seen ? 0 : this.unseen + dt;
     if (this.unseen > this.loseTime) {
+      this.events.emit('wanted:lost', { level: this.level });
       this.clear();
       this.events.emit('toast', { text: 'You lost them', ms: 2400, tone: 'good' });
     }
