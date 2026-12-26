@@ -9,6 +9,9 @@ export type BannerTone = 'gold' | 'silver' | 'bronze' | 'plain' | 'fail';
 
 const MPS_TO_MPH = 2.23694;
 
+/** Which keys the bar at the bottom explains. */
+export type HintMode = 'foot' | 'car' | 'heli' | 'plane';
+
 export class Hud {
   readonly root: HTMLDivElement;
   private speedo: HTMLDivElement;
@@ -38,7 +41,7 @@ export class Hud {
   private lastSpeed = -1;
   private lastPrompt = '';
   private hintTimer = 0;
-  private hintMode: 'foot' | 'car' | '' = '';
+  private hintMode: HintMode | '' = '';
   private hintTouch = false;
   hintsEnabled = true;
   /** The touch controls are showing: name buttons, not keys. */
@@ -222,7 +225,7 @@ export class Hud {
   }
 
   /** Show context key hints for the first minute of play. */
-  updateHints(dt: number, mode: 'foot' | 'car'): void {
+  updateHints(dt: number, mode: HintMode): void {
     if (!this.hintsEnabled) return;
     this.hintTimer += dt;
     if (this.hintTimer > 60) {
@@ -242,7 +245,22 @@ export class Hud {
       this.hints.innerHTML =
         mode === 'foot'
           ? [k('<kbd>Left thumb</kbd>', 'run'), k('<kbd>Drag right</kbd>', 'look'), k('<kbd>Get in</kbd>', 'glows near a car')].join('')
-          : [k('<kbd>Gas</kbd><kbd>Brake</kbd>', 'go and stop'), k('<kbd>Left thumb</kbd>', 'steer'), k('<kbd>Drift</kbd><kbd>Boost</kbd>', 'show off')].join('');
+          : mode === 'car'
+            ? [k('<kbd>Gas</kbd><kbd>Brake</kbd>', 'go and stop'), k('<kbd>Left thumb</kbd>', 'steer'), k('<kbd>Drift</kbd><kbd>Boost</kbd>', 'show off')].join('')
+            : [k('<kbd>Up</kbd><kbd>Down</kbd>', 'climb and dive'), k('<kbd>Left thumb</kbd>', 'turn'), k(mode === 'plane' ? '<kbd>Faster</kbd>' : '<kbd>Forward</kbd>', 'go')].join('');
+      return;
+    }
+    if (mode === 'heli' || mode === 'plane') {
+      this.hints.innerHTML = [
+        k('<kbd>W</kbd><kbd>S</kbd>', mode === 'plane' ? 'faster / slower' : 'forward / back'),
+        k('<kbd>A</kbd><kbd>D</kbd>', 'turn'),
+        k('<kbd>Space</kbd>', mode === 'plane' ? 'take off, climb' : 'climb'),
+        k('<kbd>Shift</kbd>', mode === 'plane' ? 'dive' : 'come down'),
+        k('<kbd>F</kbd>', 'get out'),
+        k('<kbd>Q</kbd>', 'shoot'),
+        k('<kbd>C</kbd>', 'look back'),
+        k('<kbd>R</kbd>', 'reset'),
+      ].join('');
       return;
     }
     this.hints.innerHTML =

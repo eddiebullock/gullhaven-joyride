@@ -3,20 +3,24 @@
 // To extend the city: add nodes and roads, a landmark, or a district rule.
 //
 // Coordinates are metres; x runs east, z runs south (north is -z).
-// Sea on the west, south and east; a cliff wall closes the north.
+// Sea on the west, south and east. A ridge closes the town to the north,
+// with one road through it (the Notch) up to the Downs and the airfield,
+// and a second ridge closes the Downs.
 
 export const SEED = 0x6a11;
 
 export const MAP = {
-  /** Heightfield covers [-size/2, size/2] on both axes. */
-  size: 720,
+  /** The heightfield's rectangle: the town, the ridge and the Downs behind it. */
+  grid: { minX: -360, maxX: 360, minZ: -760, maxZ: 360 },
   cell: 4,
   /** Where the player may roam. */
-  bounds: { minX: -330, maxX: 330, minZ: -300, maxZ: 350 },
+  bounds: { minX: -330, maxX: 330, minZ: -705, maxZ: 350 },
   townLevel: 3.2,
   dockLevel: 2.6,
   headLevel: 14,
   stepsRise: 22,
+  /** The Downs, high behind the ridge, and the airfield on them. */
+  downsLevel: 31,
 } as const;
 
 export type CoastType = 'beach' | 'cliff' | 'quay' | 'none';
@@ -26,8 +30,12 @@ export type CoastType = 'beach' | 'cliff' | 'quay' | 'none';
  * starts a segment of the given type running to the next point.
  */
 export const COAST: [number, number, CoastType][] = [
-  [-286, -380, 'none'],
-  [286, -380, 'cliff'],
+  [-290, -736, 'cliff'],
+  [290, -736, 'cliff'],
+  [306, -660, 'cliff'],
+  [294, -520, 'cliff'],
+  [302, -400, 'cliff'],
+  [288, -250, 'cliff'],
   [286, -60, 'cliff'],
   [290, 20, 'quay'],
   [288, 66, 'quay'],
@@ -48,9 +56,13 @@ export const COAST: [number, number, CoastType][] = [
   [-290, 40, 'cliff'],
   [-284, -60, 'cliff'],
   [-290, -160, 'cliff'],
+  [-292, -280, 'cliff'],
+  [-304, -420, 'cliff'],
+  [-296, -560, 'cliff'],
+  [-306, -680, 'cliff'],
 ];
 
-export type DistrictId = 'front' | 'steps' | 'market' | 'docks' | 'head';
+export type DistrictId = 'front' | 'steps' | 'market' | 'docks' | 'head' | 'downs';
 
 export const DISTRICTS: Record<DistrictId, { name: string; blurb: string }> = {
   front: { name: 'The Front', blurb: 'Promenade, beach huts and the pier' },
@@ -58,9 +70,11 @@ export const DISTRICTS: Record<DistrictId, { name: string; blurb: string }> = {
   market: { name: 'Old Market', blurb: 'Tight lanes, awnings and fruit crates' },
   docks: { name: 'The Docks', blurb: 'Containers, cranes and a drift yard' },
   head: { name: 'Lighthouse Head', blurb: 'Cliff road to the lighthouse' },
+  downs: { name: 'The Downs', blurb: 'Big skies, the ring road and the airfield' },
 };
 
 export function districtAt(x: number, z: number): DistrictId {
+  if (z < -300) return 'downs';
   if (x < -150 || (x < -120 && z > 120)) return 'head';
   if (x > 135 && z > -80) return 'docks';
   if (z > 150) return 'front';
@@ -107,6 +121,12 @@ export const NODES: Record<string, [number, number]> = {
   pe: [40, 322],
   // Docks yard entrance
   dy: [205, 20],
+  // The Downs: the ring road round the airfield, and the apron
+  uj: [10, -386],
+  ue: [228, -402],
+  un: [10, -624],
+  uw: [-228, -402],
+  ua: [10, -404],
 };
 
 export type RoadKind = 'main' | 'street' | 'lane' | 'plaza' | 'pier' | 'yard';
@@ -120,6 +140,8 @@ export interface RoadDef {
   path: (string | [number, number])[];
   /** Pier roads are decks over water and do not shape the terrain. */
   deckHeight?: number;
+  /** Out of town (the Downs): its houses come from their own dice, after the town's. */
+  outskirts?: boolean;
 }
 
 export const ROADS: RoadDef[] = [
@@ -155,6 +177,19 @@ export const ROADS: RoadDef[] = [
   { name: 'Jumpers Point', kind: 'lane', width: 10, traffic: false, path: ['lf', 'rmp'] },
   { name: 'Yard Gate', kind: 'street', width: 10, traffic: false, path: ['dm', 'dy'] },
   { name: 'The Pier', kind: 'pier', width: 12, traffic: false, path: ['pier', [40, 212], [40, 260], 'pe'], deckHeight: 4.2 },
+  { name: 'The Notch', kind: 'main', width: 11, traffic: true, outskirts: true, path: ['sc', [17, -232], [15, -290], [9, -345], 'uj'] },
+  {
+    name: 'Downs Ring',
+    kind: 'main',
+    width: 11,
+    traffic: true,
+    outskirts: true,
+    path: [
+      'uj', [90, -387], [165, -391], 'ue', [250, -470], [238, -560], [160, -614], 'un', [-140, -614], [-238, -560],
+      [-250, -470], 'uw', [-165, -391], [-90, -387], 'uj',
+    ],
+  },
+  { name: 'Airfield Way', kind: 'yard', width: 12, traffic: false, outskirts: true, path: ['uj', 'ua'] },
 ];
 
 // ---- Zones -----------------------------------------------------------------
@@ -178,12 +213,32 @@ export const ZONES: FlatZone[] = [
   { name: 'Quay', x0: 176, z0: 58, x1: 196, z1: 230, height: MAP.dockLevel, surface: 'concrete', reserve: false },
   { name: 'Lighthouse Green', x0: -272, z0: 214, x1: -224, z1: 262, height: 'auto', surface: 'grass', reserve: true },
   { name: 'Jumpers Point', x0: -284, z0: 80, x1: -250, z1: 104, height: 'auto', surface: 'tarmac', reserve: true },
+  { name: 'Airfield', x0: -214, z0: -506, x1: 214, z1: -404, height: MAP.downsLevel, surface: 'tarmac', reserve: true },
 ];
+
+/** The airfield on the Downs: a runway running east and west, the apron, hangars and tower to the south of it. */
+export const AIRFIELD = {
+  runway: { x0: -196, x1: 196, z: -482, width: 26 },
+  apron: { x0: -96, x1: 96, z0: -462, z1: -408 },
+  /** Two hangars either side of the road in from the ring road. */
+  hangars: [-54, 54] as readonly number[],
+  /** The hangars' open fronts face the runway. */
+  hangarZ: -426,
+  tower: { x: 132, z: -432 },
+  windsock: { x: -120, z: -456 },
+  /** Where the plane waits: the west end of the runway, pointing east. */
+  plane: { x: -180, z: -482, yaw: Math.PI / 2 },
+  /** A second helipad, on the apron. */
+  helipad: { x: -132, z: -432, yaw: Math.PI / 2 },
+} as const;
 
 // ---- Landmarks and named places -----------------------------------------------
 
 /** The helicopter's pad: a gap in the container stacks on the quay. */
 export const HELIPAD = { x: 186, z: 188, yaw: Math.PI, clear: 9 };
+
+/** Every helicopter's home: the quay, and the airfield. */
+export const HELIPADS: readonly { x: number; z: number; yaw: number }[] = [HELIPAD, AIRFIELD.helipad];
 
 /** Where the speedboats wait: off the beach either side of the pier, and in the harbour by the quay. */
 export const MOORINGS: readonly { x: number; z: number; yaw: number }[] = [
@@ -207,6 +262,10 @@ export const LANDMARKS = {
   lighthouse: { x: -255, z: 244, yaw: 0 },
   headland: { x: -200, z: 20, yaw: 0 },
   launch: { x: -250, z: 92, yaw: -Math.PI / 2 },
+  notch: { x: 15, z: -290, yaw: Math.PI },
+  downs: { x: 0, z: -560, yaw: Math.PI / 2 },
+  airfield: { x: 10, z: -398, yaw: Math.PI },
+  runway: { x: -170, z: -470, yaw: Math.PI / 2 },
 } as const;
 
 export type LandmarkId = keyof typeof LANDMARKS;

@@ -15,6 +15,18 @@ import type { Terrain } from './terrain';
 
 const STOREY = 3.1;
 const KERB_H = 0.12;
+/** The old map's north edge: blocks are filled from here south. */
+const TOWN_NORTH = -300;
+/** Where the north ridge starts to climb. */
+const RIDGE_FOOT = -226;
+/** Taken plots, one cell a metre over the whole heightfield. */
+const OCC_W = MAP.grid.maxX - MAP.grid.minX;
+const OCC_D = MAP.grid.maxZ - MAP.grid.minZ;
+const occIndex = (x: number, z: number): number => {
+  const ix = Math.floor(x - MAP.grid.minX);
+  const iz = Math.floor(z - MAP.grid.minZ);
+  return ix >= 0 && iz >= 0 && ix < OCC_W && iz < OCC_D ? iz * OCC_W + ix : -1;
+};
 
 export interface Lot {
   x: number;
@@ -109,7 +121,7 @@ export class Buildings {
   readonly lots: Lot[] = [];
   readonly shops: ShopSpot[] = [];
   /** Rooftop billboard and sign anchors are built here too. */
-  private occ = new Uint8Array(720 * 720);
+  private occ = new Uint8Array(OCC_W * OCC_D);
   private rng = new Rng(SEED ^ 0xb111d);
   private body: RAPIER.RigidBody;
 
@@ -121,17 +133,22 @@ export class Buildings {
     private exclude: { x: number; z: number; r: number }[],
   ) {
     this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    this.layFrontages();
+    this.layFrontages(false);
     this.fillBlocks();
+    // the Downs from their own dice, so adding to them never moves a house in town
+    this.rng = new Rng(SEED ^ 0xd0a5);
+    this.layFrontages(true);
     this.build();
   }
 
   // ---- Placement -------------------------------------------------------------
 
-  private layFrontages(): void {
+  /** Lots along the street sides: the town's roads, or (`outskirts`) those out on the Downs. */
+  private layFrontages(outskirts: boolean): void {
     const rng = this.rng;
     for (const r of this.roads.roads) {
       if (r.def.kind === 'pier' || r.def.kind === 'yard') continue;
+      if (!!r.def.outskirts !== outskirts) continue;
       const step = r.pts.length > 1 ? r.pts[1]!.s : 2;
       for (const side of [-1, 1]) {
         let s = 8;
@@ -139,7 +156,7 @@ export class Buildings {
           const i = Math.min(r.pts.length - 1, Math.round(s / step));
           const p = r.pts[i]!;
           const district = districtAt(p.x, p.z);
-          if (district === 'head' && !rng.chance(0.25)) {
+          if ((district === 'head' && !rng.chance(0.25)) || (district === 'downs' && !rng.chance(0.1))) {
             s += 10;
             continue;
           }
@@ -166,12 +183,14 @@ export class Buildings {
   private fillBlocks(): void {
     const rng = this.rng;
     const b = MAP.bounds;
-    for (let z = b.minZ; z < b.maxZ; z += 9) {
+    // from the ridge south: the Downs are open country, with no blocks to fill
+    for (let z = TOWN_NORTH; z < b.maxZ; z += 9) {
       for (let x = b.minX; x < b.maxX; x += 9) {
         const px = x + rng.range(-2, 2);
         const pz = z + rng.range(-2, 2);
         const district = districtAt(px, pz);
-        if (district === 'head') continue;
+        // (and none up on the ridge either side of the Notch)
+        if (district === 'head' || district === 'downs' || pz < RIDGE_FOOT) continue;
         const clear = this.roads.lotClearance(px, pz);
         if (clear < 5 || clear > 60) continue;
         const pose = this.roads.nearestPose(px, pz);
@@ -224,9 +243,7 @@ export class Buildings {
         if (zn.reserve && px > zn.x0 - 3 && px < zn.x1 + 3 && pz > zn.z0 - 3 && pz < zn.z1 + 3) return null;
       }
       for (const e of this.exclude) if ((px - e.x) ** 2 + (pz - e.z) ** 2 < e.r * e.r) return null;
-      const ix = Math.floor(px + 360);
-      const iz = Math.floor(pz + 360);
-      if (this.occ[iz * 720 + ix]) return null;
+      if (this.occ[occIndex(px, pz)]) return null;
       const h = this.terrain.heightAt(px, pz);
       if (h < 0.8) return null;
       lo = Math.min(lo, h);
@@ -235,12 +252,11 @@ export class Buildings {
     if (hi - lo > 7) return null;
     // finer occupancy check on a 1 m grid
     for (const [px, pz] of this.points(x, z, yaw, w, d, 1, 0.3)) {
-      if (this.occ[Math.floor(pz + 360) * 720 + Math.floor(px + 360)]) return null;
+      if (this.occ[occIndex(px, pz)]) return null;
     }
     for (const [px, pz] of this.points(x, z, yaw, w, d, 0.7, 0)) {
-      const ix = Math.floor(px + 360);
-      const iz = Math.floor(pz + 360);
-      if (ix >= 0 && iz >= 0 && ix < 720 && iz < 720) this.occ[iz * 720 + ix] = 1;
+      const i = occIndex(px, pz);
+      if (i >= 0) this.occ[i] = 1;
     }
     const st = STYLE[district];
     const rng = this.rng;
@@ -578,4 +594,5 @@ const STYLE: Record<DistrictId, Style> = {
   steps: { w: [5.5, 8], d: [7, 9], floors: [2, 2], bay: 2.8, shops: 0.1, awnings: 0.3, roof: 'gable', roofColor: PALETTE.roofSlate, gap: 1.2 },
   docks: { w: [18, 30], d: [14, 22], floors: [1, 1], bay: 9, shops: 0, awnings: 0, roof: 'gable', gap: 4 },
   head: { w: [6, 8], d: [7, 8], floors: [1, 2], bay: 3, shops: 0, awnings: 0, roof: 'gable', roofColor: PALETTE.roofSlate, gap: 6 },
+  downs: { w: [7, 10], d: [7, 9], floors: [1, 2], bay: 3, shops: 0, awnings: 0, roof: 'gable', roofColor: PALETTE.roofTerracotta, gap: 12 },
 };

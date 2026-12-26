@@ -21,9 +21,12 @@ export interface MapData {
   lots: readonly { x: number; z: number; yaw: number; w: number; d: number }[];
   places: readonly { name: string; x: number; z: number; big: boolean }[];
   ramps: readonly { x: number; z: number; yaw: number }[];
-  /** The helicopter's pad and the boats' moorings (painted once, with the town). */
+  /** The helicopters' pads and the boats' moorings (painted once, with the town). */
   helipads?: readonly { x: number; z: number }[];
   moorings?: readonly { x: number; z: number }[];
+  /** The airfield's runway, and where the plane waits. */
+  runways?: readonly { x0: number; x1: number; z: number; width: number }[];
+  planes?: readonly { x: number; z: number; yaw: number }[];
 }
 
 export interface MapLive {
@@ -558,6 +561,22 @@ export function paintTown(d: MapData, w: number, h: number, v: TownView): HTMLCa
     }
   }
 
+  // the runway: dark, with its centre line
+  for (const rw of d.runways ?? []) {
+    const [x0, y0] = px(rw.x0, rw.z - rw.width / 2);
+    const [x1, y1] = px(rw.x1, rw.z + rw.width / 2);
+    c.fillStyle = '#3a3d42';
+    c.fillRect(x0, y0, x1 - x0, Math.max(2 * dpr, y1 - y0));
+    c.strokeStyle = 'rgba(243, 241, 234, 0.9)';
+    c.lineWidth = Math.max(1, 0.12 * (y1 - y0));
+    c.setLineDash([6 * dpr, 6 * dpr]);
+    c.beginPath();
+    c.moveTo(x0 + (x1 - x0) * 0.08, (y0 + y1) / 2);
+    c.lineTo(x1 - (x1 - x0) * 0.08, (y0 + y1) / 2);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
   // ramps
   for (const r of d.ramps) {
     const [x, y] = px(r.x, r.z);
@@ -593,6 +612,37 @@ export function paintTown(d: MapData, w: number, h: number, v: TownView): HTMLCa
     c.fillRect(x - s * 0.5, y - s * 0.55, s * 0.24, s * 1.1);
     c.fillRect(x + s * 0.26, y - s * 0.55, s * 0.24, s * 1.1);
     c.fillRect(x - s * 0.3, y - s * 0.12, s * 0.6, s * 0.24);
+  }
+  // the plane: a little white cross of wings and a body, pointing the way it faces
+  for (const p of d.planes ?? []) {
+    const [x, y] = px(p.x, p.z);
+    const s = 7 * dpr;
+    c.save();
+    c.translate(x, y);
+    c.rotate(-p.yaw + Math.PI);
+    c.fillStyle = '#f6f2e8';
+    c.strokeStyle = '#1c2b45';
+    c.lineWidth = 1 * dpr;
+    c.beginPath();
+    c.moveTo(0, -s);
+    c.lineTo(s * 0.18, -s * 0.55);
+    c.lineTo(s, -s * 0.15);
+    c.lineTo(s, s * 0.1);
+    c.lineTo(s * 0.18, -s * 0.05);
+    c.lineTo(s * 0.14, s * 0.55);
+    c.lineTo(s * 0.45, s * 0.8);
+    c.lineTo(s * 0.45, s);
+    c.lineTo(-s * 0.45, s);
+    c.lineTo(-s * 0.45, s * 0.8);
+    c.lineTo(-s * 0.14, s * 0.55);
+    c.lineTo(-s * 0.18, -s * 0.05);
+    c.lineTo(-s, s * 0.1);
+    c.lineTo(-s, -s * 0.15);
+    c.lineTo(-s * 0.18, -s * 0.55);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
   }
   for (const m of d.moorings ?? []) {
     const [x, y] = px(m.x, m.z);

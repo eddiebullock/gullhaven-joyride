@@ -6,7 +6,7 @@ import { VEHICLES } from '../config/tuning';
 import { zoomOf } from '../core/lod';
 import { RAPIER, type Physics } from '../core/physics';
 import { vehicleMaterial, worldMaterial, type GlowUniform } from '../world/materials';
-import { buildRotor, buildTailRotor, buildVehicleBody, buildWheel, buildWheelFar } from './models';
+import { buildPropeller, buildRotor, buildTailRotor, buildVehicleBody, buildWheel, buildWheelFar } from './models';
 import { VehiclePhysics } from './physics';
 
 export type DriverKind = 'player' | 'ai' | null;
@@ -175,8 +175,8 @@ export class Vehicle {
   readonly root = new Group();
   readonly bodyMesh: Mesh;
   private wheelSlots: WheelSlot[] = [];
-  /** A helicopter's main and tail rotors (they spin; everything else is one mesh). */
-  private rotors: { main: Mesh; tail: Mesh } | null = null;
+  /** A helicopter's rotors or a plane's propeller: they spin (everything else is one mesh). */
+  private spinners: { mesh: Mesh; axis: 'x' | 'y' | 'z'; rate: number }[] = [];
   readonly lights: GlowUniform = { value: 0 };
   /** Beacon phases (blue, red) for police light bars. */
   readonly flash = { value: new Vector2() };
@@ -244,7 +244,12 @@ export class Vehicle {
       tail.position.set(0.24, s.cabinOffset[1] + 0.5, s.cabinOffset[2] - s.cabin[2] + 0.1);
       main.castShadow = true;
       this.root.add(main, tail);
-      this.rotors = { main, tail };
+      this.spinners.push({ mesh: main, axis: 'y', rate: 1 }, { mesh: tail, axis: 'x', rate: 2.3 });
+    } else if (this.spec.mode === 'plane') {
+      const prop = new Mesh(buildPropeller(1.05), worldMaterial());
+      prop.position.set(0, 0.05, this.spec.body[2] + 0.08);
+      this.root.add(prop);
+      this.spinners.push({ mesh: prop, axis: 'z', rate: 1 });
     }
     this.snapInterpolation();
   }
@@ -282,7 +287,7 @@ export class Vehicle {
     this.phys.step(dt);
   }
 
-  /** A boat or a helicopter (no wheels, no roads). */
+  /** A boat, a helicopter or the plane (no wheels on the road code, no roads). */
   get craft(): boolean {
     return (this.spec.mode ?? 'car') !== 'car';
   }
@@ -302,10 +307,7 @@ export class Vehicle {
     this.root.quaternion.copy(this.renderQuat);
     this.root.updateMatrix();
     const s = this.spec;
-    if (this.rotors) {
-      this.rotors.main.rotation.y = this.phys.rotorAngle;
-      this.rotors.tail.rotation.x = this.phys.rotorAngle * 2.3;
-    }
+    for (const sp of this.spinners) sp.mesh.rotation[sp.axis] = this.phys.rotorAngle * sp.rate;
     for (let i = 0; i < this.wheelSlots.length; i++) {
       const w = this.phys.wheels[i]!;
       const slot = this.wheelSlots[i]!;
@@ -403,10 +405,7 @@ export class Vehicle {
     this.wheelSlots = [];
     this.bodyMesh.geometry.dispose();
     (this.bodyMesh.material as { dispose(): void }).dispose();
-    if (this.rotors) {
-      this.rotors.main.geometry.dispose();
-      this.rotors.tail.geometry.dispose();
-    }
+    for (const sp of this.spinners) sp.mesh.geometry.dispose();
     this.root.removeFromParent();
   }
 }

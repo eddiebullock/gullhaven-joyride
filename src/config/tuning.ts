@@ -12,13 +12,24 @@ export const SIM = {
   slowMoScale: 0.3,
 } as const;
 
-export type VehicleKind = 'pip' | 'brannigan' | 'swift' | 'loaf' | 'wasp' | 'drizzle' | 'warden' | 'police' | 'skipjack' | 'kestrel';
+export type VehicleKind =
+  | 'pip'
+  | 'brannigan'
+  | 'swift'
+  | 'loaf'
+  | 'wasp'
+  | 'drizzle'
+  | 'warden'
+  | 'police'
+  | 'skipjack'
+  | 'kestrel'
+  | 'puffin';
 
 export interface VehicleSpec {
   kind: VehicleKind;
   name: string;
-  /** Wheels (a car), a hull (a boat) or a rotor (a helicopter); cars when left out. */
-  mode?: 'car' | 'boat' | 'heli';
+  /** Wheels (a car), a hull (a boat), a rotor (a helicopter) or wings (a plane); cars when left out. */
+  mode?: 'car' | 'boat' | 'heli' | 'plane';
   /** kg */
   mass: number;
   /** Lower body collider half extents (x = half width, y = half height, z = half length). */
@@ -413,6 +424,27 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     horn: [523, 659],
     engineHz: 22,
     engineGrit: 0.8,
+  },
+  // A light plane: rolls on W, lifts off on Space once it is fast enough, banks to turn.
+  // The body box reaches down to its wheels; the "cabin" collider is the wings.
+  puffin: {
+    ...base,
+    kind: 'puffin',
+    name: 'Puffin',
+    mode: 'plane',
+    mass: 1100,
+    body: [0.7, 0.85, 3.4],
+    bodyY: 0,
+    cabin: [5.2, 0.1, 0.85],
+    cabinOffset: [0, -0.15, 0.6],
+    comY: -0.2,
+    accel: 0,
+    topSpeed: 62,
+    seat: [0, 0.3, 0.75],
+    color: 0xd8412f,
+    horn: [440, 554],
+    engineHz: 27,
+    engineGrit: 0.7,
   },
 };
 

@@ -8,7 +8,7 @@ import type { Pose, VehicleSpawn, WorldLike } from '../core/types';
 import type { VehicleKind } from '../config/tuning';
 import { Buildings } from './buildings';
 import { Landmarks } from './landmarks';
-import { HELIPAD, LANDMARKS, MAP, MOORINGS, SEED } from './layout';
+import { AIRFIELD, HELIPADS, LANDMARKS, MAP, MOORINGS, SEED } from './layout';
 import { Smashables } from './props';
 import { RoadNetwork } from './roads';
 import { SignAtlas } from './signs';
@@ -175,12 +175,13 @@ export class City implements WorldLike {
         count++;
       }
     }
-    // speedboats at their moorings, and the helicopter on its pad
+    // speedboats at their moorings, a helicopter on each pad, and the plane at the end of the runway
     for (const m of MOORINGS) this.vehicleSpawns.push({ kind: 'skipjack', pose: { x: m.x, y: this.seaLevel - 0.3, z: m.z, yaw: m.yaw } });
-    this.vehicleSpawns.push({
-      kind: 'kestrel',
-      pose: { x: HELIPAD.x, y: this.terrain.heightAt(HELIPAD.x, HELIPAD.z) + 0.05, z: HELIPAD.z, yaw: HELIPAD.yaw },
-    });
+    for (const h of HELIPADS) {
+      this.vehicleSpawns.push({ kind: 'kestrel', pose: { x: h.x, y: this.terrain.heightAt(h.x, h.z) + 0.05, z: h.z, yaw: h.yaw } });
+    }
+    const pl = AIRFIELD.plane;
+    this.vehicleSpawns.push({ kind: 'puffin', pose: { x: pl.x, y: this.terrain.heightAt(pl.x, pl.z) + 0.12, z: pl.z, yaw: pl.yaw } });
   }
 
   heightAt(x: number, z: number): number {

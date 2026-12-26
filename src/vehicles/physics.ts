@@ -103,8 +103,12 @@ export class VehiclePhysics {
   /** Helicopter: rotor speed, 0 to 1, and the blades' angle for drawing. */
   rotor = 0;
   rotorAngle = 0;
-  /** Helicopter: in the air under its own lift. */
+  /** Helicopter or plane: in the air under its own lift. */
   flying = false;
+  /** Aircraft turn back by themselves past this rectangle (the owner sets it). */
+  fence: { minX: number; maxX: number; minZ: number; maxZ: number } | null = null;
+  /** An aircraft past the fence, being turned back. */
+  turningBack = false;
   private wasGrounded = true;
   /** Shared ray for the suspension (and a helicopter's look at the ground). */
   readonly ray: RAPIER.Ray;
@@ -131,6 +135,8 @@ export class VehiclePhysics {
       .setCanSleep(true);
     this.body = world.createRigidBody(desc);
     this.body.enableCcd(true);
+    // the plane works out its own drag (the damping would cost it 2 m/s^2 at a cruise)
+    if (s.mode === 'plane') this.body.setLinearDamping(0);
 
     const [hx, hy, hz] = s.body;
     this.localCom = new Vector3(0, s.comY, 0);
@@ -141,8 +147,11 @@ export class VehiclePhysics {
     const main = rapier.ColliderDesc.roundCuboid(hx - 0.08, hy - 0.08, hz - 0.08, 0.08)
       .setTranslation(0, s.bodyY, 0)
       .setMassProperties(s.mass, { x: 0, y: s.comY, z: 0 }, { x: ix, y: iy, z: iz }, { x: 0, y: 0, z: 0, w: 1 })
-      // a hull or skids on the ground grind to a halt; a car's tyres do the gripping
-      .setFriction(craft ? 0.7 : 0.25)
+      // a hull or skids on the ground grind to a halt; a car's tyres and a
+      // plane's wheels do their own gripping
+      .setFriction(s.mode === 'plane' ? 0.02 : craft ? 0.7 : 0.25)
+      // (the lower of the two, or the ground's 0.9 would average it away)
+      .setFrictionCombineRule(s.mode === 'plane' ? rapier.CoefficientCombineRule.Min : rapier.CoefficientCombineRule.Average)
       .setRestitution(0.12)
       .setCollisionGroups(GROUPS.vehicle)
       .setActiveEvents(rapier.ActiveEvents.CONTACT_FORCE_EVENTS)
@@ -581,6 +590,8 @@ export class VehiclePhysics {
     this.upsideDownTime = 0;
     this.airTime = 0;
     this.submergedTime = 0;
+    this.flying = false;
+    this.turningBack = false;
     for (const w of this.wheels) {
       w.suspLen = this.spec.restLength;
       w.prevSuspLen = this.spec.restLength;

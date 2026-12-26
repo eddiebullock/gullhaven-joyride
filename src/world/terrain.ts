@@ -41,19 +41,38 @@ export function coastInfo(x: number, z: number): { d: number; type: CoastType } 
   return { d: inside ? dist : -dist, type };
 }
 
+/** Where the Notch, the gap through the north ridge, runs at this z. */
+export function notchX(z: number): number {
+  return 12 + 6 * Math.sin(z * 0.02);
+}
+
+/** The Downs: high rolling grass behind the ridge, closed by a second ridge to the north. */
+function downsHeight(x: number, z: number): number {
+  let h = MAP.downsLevel + 2.2 * Math.sin(x * 0.009 + 0.6) * Math.cos(z * 0.011 + 1.7) + 0.9 * Math.sin(x * 0.027 + z * 0.019);
+  const start = -655 + 10 * Math.sin(x * 0.015 + 2.2);
+  if (z < start) {
+    const ridge = 38 + 14 * Math.sin(x * 0.019 + 1.1) + 7 * Math.sin(x * 0.051 + 0.4);
+    const rise = (start - z) * (1.4 + 0.5 * Math.sin(x * 0.037 + 2));
+    h += Math.min(ridge, rise) + Math.max(0, rise - ridge) * 0.1 + 3 * Math.sin(x * 0.047) * Math.cos(z * 0.06) * smoothstep(0, 20, rise - ridge);
+  }
+  return h;
+}
+
 /** Height of the land ignoring the coast. */
 export function inlandHeight(x: number, z: number): number {
   let h = MAP.townLevel + 0.5 * Math.sin(x * 0.012 + 1.3) * Math.cos(z * 0.01 + 0.4);
   const hill = smoothstep(-28, -238, z);
   h += hill * MAP.stepsRise + hill * 1.2 * Math.sin(x * 0.03);
-  // North ridge: a ragged green wall with rock faces, closing the map
+  // North ridge: a ragged green wall with rock faces between the town and the Downs
   const start = -232 + 9 * Math.sin(x * 0.017 + 1.2);
   if (z < start) {
     const ridge = 34 + 15 * Math.sin(x * 0.021 + 0.7) + 8 * Math.sin(x * 0.057 + 2.1) + 4 * Math.sin(x * 0.13 + 0.3);
     const rise = (start - z) * (1.55 + 0.55 * Math.sin(x * 0.043 + 0.9));
-    h += Math.min(ridge, rise) + Math.max(0, rise - ridge) * 0.08 + 3 * Math.sin(x * 0.05) * Math.cos(z * 0.07) * smoothstep(0, 20, rise - ridge);
-    // ease down behind the crest so the map edge never shows
-    h = lerp(h, MAP.townLevel + 40, smoothstep(-320, -358, z));
+    const wall = Math.min(ridge, rise) + Math.max(0, rise - ridge) * 0.08 + 3 * Math.sin(x * 0.05) * Math.cos(z * 0.07) * smoothstep(0, 20, rise - ridge);
+    // the Notch cuts it to the floor, with rock walls either side of the road
+    h += wall * smoothstep(15, 58, Math.abs(x - notchX(z)));
+    // behind the crest it eases down onto the Downs
+    h = lerp(h, downsHeight(x, z), smoothstep(-298, -352, z));
   }
   // Lighthouse Head plateau
   const wHead = smoothstep(-112, -178, x);
@@ -66,7 +85,12 @@ export function inlandHeight(x: number, z: number): number {
 
 /** Land shaped by the coast: beaches, cliffs, quays and the sea floor. */
 export function baseHeight(x: number, z: number): number {
-  const { d, type } = coastInfo(x, z);
+  return shapedHeight(x, z, coastInfo(x, z));
+}
+
+/** baseHeight, given the coast already measured there. */
+function shapedHeight(x: number, z: number, coast: { d: number; type: CoastType }): number {
+  const { d, type } = coast;
   const inland = inlandHeight(x, z);
   if (d >= 0) {
     switch (type) {
@@ -100,31 +124,42 @@ export interface Flattener {
 }
 
 export class Terrain {
-  readonly n: number;
+  /** Cells across (x) and down (z). */
+  readonly nx: number;
+  readonly nz: number;
   readonly cell: number;
-  readonly size: number;
-  readonly half: number;
+  /** The grid's north-west corner, and its size in metres. */
+  readonly x0: number;
+  readonly z0: number;
+  readonly width: number;
+  readonly depth: number;
+  /** Per grid point, row by row from the north: (nx + 1) * (nz + 1). */
   readonly heights: Float32Array;
   readonly coastD: Float32Array;
   readonly paved: Float32Array;
   readonly root = new Group();
 
   constructor(physics: Physics, roads: Flattener) {
+    const g = MAP.grid;
     this.cell = MAP.cell;
-    this.size = MAP.size;
-    this.half = this.size / 2;
-    this.n = Math.round(this.size / this.cell);
-    const n1 = this.n + 1;
-    this.heights = new Float32Array(n1 * n1);
-    this.coastD = new Float32Array(n1 * n1);
-    this.paved = new Float32Array(n1 * n1);
+    this.x0 = g.minX;
+    this.z0 = g.minZ;
+    this.width = g.maxX - g.minX;
+    this.depth = g.maxZ - g.minZ;
+    this.nx = Math.round(this.width / this.cell);
+    this.nz = Math.round(this.depth / this.cell);
+    const vx = this.nx + 1;
+    const count = vx * (this.nz + 1);
+    this.heights = new Float32Array(count);
+    this.coastD = new Float32Array(count);
+    this.paved = new Float32Array(count);
     const tmp = { h: 0, w: 0, paved: 0 };
-    for (let iz = 0; iz <= this.n; iz++) {
-      const z = -this.half + iz * this.cell;
-      for (let ix = 0; ix <= this.n; ix++) {
-        const x = -this.half + ix * this.cell;
+    for (let iz = 0; iz <= this.nz; iz++) {
+      const z = this.z0 + iz * this.cell;
+      for (let ix = 0; ix <= this.nx; ix++) {
+        const x = this.x0 + ix * this.cell;
         const ci = coastInfo(x, z);
-        let h = baseHeight(x, z);
+        let h = shapedHeight(x, z, ci);
         // Flat zones
         for (const zn of ZONES) {
           const m = 6;
@@ -138,7 +173,7 @@ export class Terrain {
         }
         roads.flatten(x, z, tmp);
         if (tmp.w > 0) h = lerp(h, tmp.h, tmp.w);
-        const i = iz * n1 + ix;
+        const i = iz * vx + ix;
         this.heights[i] = h;
         this.coastD[i] = ci.d;
         this.paved[i] = tmp.paved;
@@ -149,46 +184,51 @@ export class Terrain {
   }
 
   private buildCollider(physics: Physics): void {
-    const n1 = this.n + 1;
-    // Rapier: rows along z, columns along x, column-major.
-    const hf = new Float32Array(n1 * n1);
-    for (let iz = 0; iz <= this.n; iz++) for (let ix = 0; ix <= this.n; ix++) hf[iz + ix * n1] = this.heights[iz * n1 + ix]!;
-    const body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const vx = this.nx + 1;
+    const vz = this.nz + 1;
+    // Rapier: rows along z, columns along x, column-major, centred on its body.
+    const hf = new Float32Array(vx * vz);
+    for (let iz = 0; iz <= this.nz; iz++) for (let ix = 0; ix <= this.nx; ix++) hf[iz + ix * vz] = this.heights[iz * vx + ix]!;
+    const cx = this.x0 + this.width / 2;
+    const cz = this.z0 + this.depth / 2;
+    const body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(cx, 0, cz));
     physics.world.createCollider(
-      RAPIER.ColliderDesc.heightfield(this.n, this.n, hf, { x: this.size, y: 1, z: this.size })
+      // the internal-edge fix stops wheels and hulls catching the seams between triangles
+      RAPIER.ColliderDesc.heightfield(this.nz, this.nx, hf, { x: this.width, y: 1, z: this.depth }, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES)
         .setFriction(0.9)
         .setCollisionGroups(GROUPS.static),
       body,
     );
-    // Invisible walls at the map edge, belt and braces.
+    // Invisible walls at the map edge, belt and braces (high enough for the aircraft).
+    const hw = this.width / 2;
+    const hd = this.depth / 2;
     for (const [x, z, hx, hz] of [
-      [0, -this.half + 30, this.half, 2],
-      [0, this.half - 2, this.half, 2],
-      [-this.half + 2, 0, 2, this.half],
-      [this.half - 2, 0, 2, this.half],
+      [0, -hd + 30, hw, 2],
+      [0, hd - 2, hw, 2],
+      [-hw + 2, 0, 2, hd],
+      [hw - 2, 0, 2, hd],
     ] as const) {
       physics.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(hx, 150, hz).setTranslation(x, 100, z).setCollisionGroups(GROUPS.static),
+        RAPIER.ColliderDesc.cuboid(hx, 200, hz).setTranslation(x, 150, z).setCollisionGroups(GROUPS.static),
         body,
       );
     }
   }
 
   h(ix: number, iz: number): number {
-    const n = this.n;
-    ix = ix < 0 ? 0 : ix > n ? n : ix;
-    iz = iz < 0 ? 0 : iz > n ? n : iz;
-    return this.heights[iz * (n + 1) + ix]!;
+    ix = ix < 0 ? 0 : ix > this.nx ? this.nx : ix;
+    iz = iz < 0 ? 0 : iz > this.nz ? this.nz : iz;
+    return this.heights[iz * (this.nx + 1) + ix]!;
   }
 
   /** Exact surface height, matching the physics triangles. */
   heightAt(x: number, z: number): number {
-    const fx = (x + this.half) / this.cell;
-    const fz = (z + this.half) / this.cell;
+    const fx = (x - this.x0) / this.cell;
+    const fz = (z - this.z0) / this.cell;
     let ix = Math.floor(fx);
     let iz = Math.floor(fz);
-    ix = Math.max(0, Math.min(this.n - 1, ix));
-    iz = Math.max(0, Math.min(this.n - 1, iz));
+    ix = Math.max(0, Math.min(this.nx - 1, ix));
+    iz = Math.max(0, Math.min(this.nz - 1, iz));
     const u = Math.max(0, Math.min(1, fx - ix));
     const v = Math.max(0, Math.min(1, fz - iz));
     const h00 = this.h(ix, iz);
@@ -200,15 +240,14 @@ export class Terrain {
   }
 
   coastDistance(x: number, z: number): number {
-    const ix = Math.round((x + this.half) / this.cell);
-    const iz = Math.round((z + this.half) / this.cell);
-    const n = this.n;
-    if (ix < 0 || iz < 0 || ix > n || iz > n) return -100;
-    return this.coastD[iz * (n + 1) + ix]!;
+    const ix = Math.round((x - this.x0) / this.cell);
+    const iz = Math.round((z - this.z0) / this.cell);
+    if (ix < 0 || iz < 0 || ix > this.nx || iz > this.nz) return -100;
+    return this.coastD[iz * (this.nx + 1) + ix]!;
   }
 
   private buildMeshes(): void {
-    const n = this.n;
+    const { nx, nz } = this;
     const chunk = 45;
     const mat = terrainMaterial();
     const c = new Color();
@@ -220,10 +259,10 @@ export class Terrain {
     const colRockDark = new Color(PALETTE.cliffDark);
     const colPave = new Color(PALETTE.pavement);
     const colConcrete = new Color(PALETTE.concrete);
-    for (let cz = 0; cz < n; cz += chunk) {
-      for (let cx = 0; cx < n; cx += chunk) {
-        const w = Math.min(chunk, n - cx);
-        const d = Math.min(chunk, n - cz);
+    for (let cz = 0; cz < nz; cz += chunk) {
+      for (let cx = 0; cx < nx; cx += chunk) {
+        const w = Math.min(chunk, nx - cx);
+        const d = Math.min(chunk, nz - cz);
         const vw = w + 1;
         const count = vw * (d + 1);
         const pos = new Float32Array(count * 3);
@@ -233,8 +272,8 @@ export class Terrain {
         let k = 0;
         for (let iz = cz; iz <= cz + d; iz++) {
           for (let ix = cx; ix <= cx + w; ix++) {
-            const x = -this.half + ix * this.cell;
-            const z = -this.half + iz * this.cell;
+            const x = this.x0 + ix * this.cell;
+            const z = this.z0 + iz * this.cell;
             const y = this.h(ix, iz);
             pos[k * 3] = x;
             pos[k * 3 + 1] = y;
@@ -247,7 +286,7 @@ export class Terrain {
             nor[k * 3 + 1] = ny;
             nor[k * 3 + 2] = -dz / len;
             // Surface weights: sand, grass, rock, paved
-            const i = iz * (n + 1) + ix;
+            const i = iz * (nx + 1) + ix;
             const cd = this.coastD[i]!;
             const district = districtAt(x, z);
             const steep = smoothstep(0.86, 0.68, ny);

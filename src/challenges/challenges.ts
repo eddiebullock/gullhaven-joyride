@@ -790,7 +790,7 @@ export class Challenges {
     const hero = this.h.hero();
     if (c.kind === 'run' && hero.state === 'driving') return 'On foot only: get out first';
     if (needsWheels(c.kind) && (hero.state !== 'driving' || !hero.vehicle || hero.vehicle.wrecked)) return 'Needs wheels: bring any vehicle';
-    if (hero.state === 'driving' && hero.vehicle?.craft) return 'Not in a boat or a helicopter';
+    if (hero.state === 'driving' && hero.vehicle?.craft) return 'Not in a boat or an aircraft';
     return '';
   }
 
@@ -908,10 +908,10 @@ export class Challenges {
   private running(dt: number, pos: Vector3, vehicle: Vehicle | null): void {
     const c = this.active!;
     this.t += dt;
-    // a boat or a helicopter counts for nothing: no checkpoints, slides, hops, flashes or beacons
+    // a boat or an aircraft counts for nothing: no checkpoints, slides, hops, flashes or beacons
     const craft = !!vehicle?.craft;
     const v = craft ? null : vehicle;
-    if (craft && c.kind === 'survive') return this.fail('No boats or helicopters: stay on dry land');
+    if (craft && c.kind === 'survive') return this.fail('No boats or aircraft: stay on dry land');
     if (c.kind === 'race' || c.kind === 'run') {
       // checkpoints count on wheels in a race, on foot in a foot race
       const foot = c.kind === 'run';

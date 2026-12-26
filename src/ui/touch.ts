@@ -200,14 +200,18 @@ export class TouchControls {
     this.root.dataset.mode = this.mode;
   }
 
-  private craft: 'car' | 'boat' | 'heli' = 'car';
+  private craft: 'car' | 'boat' | 'heli' | 'plane' = 'car';
 
-  /** In the helicopter the pedals fly it and Drift and Boost go up and down: say so on the buttons. */
-  setCraft(kind: 'car' | 'boat' | 'heli'): void {
+  /** In the aircraft Drift and Boost go up and down (and the pedals fly a helicopter): say so on the buttons. */
+  setCraft(kind: 'car' | 'boat' | 'heli' | 'plane'): void {
     if (kind === this.craft) return;
     this.craft = kind;
     const labels: Record<string, string> =
-      kind === 'heli' ? { gas: 'Forward', brake: 'Back', drift: 'Up', boost: 'Down' } : { gas: 'Gas', brake: 'Brake', drift: 'Drift', boost: 'Boost' };
+      kind === 'heli'
+        ? { gas: 'Forward', brake: 'Back', drift: 'Up', boost: 'Down' }
+        : kind === 'plane'
+          ? { gas: 'Faster', brake: 'Slower', drift: 'Up', boost: 'Down' }
+          : { gas: 'Gas', brake: 'Brake', drift: 'Drift', boost: 'Boost' };
     for (const [id, text] of Object.entries(labels)) {
       const span = this.root.querySelector(`[data-id="${id}"] span`);
       if (span) span.textContent = text;

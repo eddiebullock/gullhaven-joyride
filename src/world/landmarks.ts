@@ -1,6 +1,7 @@
 // Landmarks and set dressing: the pier and its big wheel, the lighthouse,
 // dock cranes and containers, beach huts, palms, railings, ramps, the market
-// square, and the street lamps with their pools of light.
+// square, the airfield on the Downs, and the street lamps with their pools
+// of light.
 
 import {
   AdditiveBlending,
@@ -21,7 +22,7 @@ import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { Rng } from '../core/rng';
 import { ChunkBuilder, GeoBuilder, SURFACES } from './geo';
-import { HELIPAD, LANDMARKS, LAUNCH_RAMP, SEED, ZONES } from './layout';
+import { AIRFIELD, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, ZONES } from './layout';
 import { NIGHT, worldMaterial } from './materials';
 import { InstancedLod } from './instancedLod';
 import { ShadowShape } from './shadowProxy';
@@ -88,8 +89,8 @@ export class Landmarks {
     this.promenade();
     this.marketSquare();
     this.ramps_();
-    this.helipad();
-    this.backdrop();
+    for (const h of HELIPADS) this.helipad(h.x, h.z);
+    this.airfield();
     for (const m of this.g.meshes(worldMaterial())) {
       m.castShadow = true;
       m.receiveShadow = true;
@@ -525,9 +526,8 @@ export class Landmarks {
     g.box(x, y + 1.3, z, 2.45, 2.6, len, color, { surf: SURFACES.metal, ao: 0.15 }, yaw);
   }
 
-  /** A painted pad on the quay: a dark square, a yellow ring and a big white H. */
-  private helipad(): void {
-    const { x, z } = HELIPAD;
+  /** A painted pad: a dark square, a yellow ring and a big white H. */
+  private helipad(x: number, z: number): void {
     const y = this.ground(x, z) + 0.03;
     const g = this.g.at(x, z);
     g.box(x, y, z, 15, 0.05, 15, 0x3b3f46, { surf: SURFACES.plain });
@@ -684,9 +684,178 @@ export class Landmarks {
   }
 
   /** Rock wall closing the north of the map, so the horizon never shows a seam. */
-  private backdrop(): void {
-    const g = this.g.at(0, -500);
-    g.box(0, 11.5, -529, 760, 63, 342, PALETTE.cliffDark, { surf: SURFACES.rock, topColor: PALETTE.grassDark, topSurf: SURFACES.grass, skipBottom: true });
+  // ---- the airfield ------------------------------------------------------------------
+
+  /**
+   * On the Downs: a painted runway (with its numbers, read as you line up),
+   * an apron, two open hangars you can drive into, a control tower, a
+   * windsock and lamps along the runway edges that glow at night.
+   */
+  private airfield(): void {
+    const A = AIRFIELD;
+    const rw = A.runway;
+    const y = this.ground(0, rw.z);
+    const len = rw.x1 - rw.x0;
+    const hw = rw.width / 2;
+    const white = 0xf3f1ea;
+    const paint = { surf: SURFACES.plain };
+    // the apron first, then the runway over its edge
+    const ap = A.apron;
+    const apZ0 = Math.min(ap.z0, rw.z + hw);
+    this.g.at(0, (apZ0 + ap.z1) / 2).box(0, y + 0.025, (apZ0 + ap.z1) / 2, ap.x1 - ap.x0, 0.05, ap.z1 - apZ0, 0xa9a59b, { surf: SURFACES.concrete });
+    // the runway in pieces, so each sits in its own part of the town's meshes
+    const pieces = 6;
+    for (let i = 0; i < pieces; i++) {
+      const x = rw.x0 + (len * (i + 0.5)) / pieces;
+      this.g.at(x, rw.z).box(x, y + 0.04, rw.z, len / pieces + 0.02, 0.06, rw.width, 0x3a3d42, { surf: SURFACES.asphalt });
+    }
+    const top = y + 0.075;
+    for (let x = rw.x0 + 4; x < rw.x1 - 4; x += 32) {
+      const g = this.g.at(x + 16, rw.z);
+      const l = Math.min(32, rw.x1 - 4 - x);
+      g.box(x + l / 2, top, rw.z - hw + 0.9, l, 0.02, 0.5, white, paint);
+      g.box(x + l / 2, top, rw.z + hw - 0.9, l, 0.02, 0.5, white, paint);
+    }
+    // centre line, and the thresholds and touchdown bars at each end
+    for (let x = rw.x0 + 44; x < rw.x1 - 44; x += 16) this.g.at(x, rw.z).box(x, top, rw.z, 8, 0.02, 0.6, white, paint);
+    for (const end of [-1, 1]) {
+      const xe = end < 0 ? rw.x0 : rw.x1;
+      const g = this.g.at(xe, rw.z);
+      for (const k of [-4, -3, -2, -1, 1, 2, 3, 4]) g.box(xe - end * 10, top, rw.z + k * 2.4 - Math.sign(k) * 0.6, 14, 0.02, 1.3, white, paint);
+      for (const k of [-1, 1]) g.box(xe - end * 62, top, rw.z + k * 5.5, 14, 0.02, 2.2, white, paint);
+      // the number: heading east from the west end reads 09, west from the east end reads 27
+      this.runwayNumber(end < 0 ? '09' : '27', xe - end * 34, rw.z, -end, top);
+    }
+    // runway edge lamps (white), and the ends (green going in, red at the far end)
+    for (let x = rw.x0; x <= rw.x1 + 0.1; x += 28) {
+      const g = this.g.at(x, rw.z);
+      for (const s of [-1, 1]) g.box(x, y + 0.2, rw.z + s * (hw + 1.2), 0.3, 0.3, 0.3, 0xfff2c8, { surf: SURFACES.lamp, glow: -0.25 });
+    }
+    for (const end of [-1, 1]) {
+      const xe = (end < 0 ? rw.x0 : rw.x1) + end * 2;
+      const g = this.g.at(xe, rw.z);
+      for (let k = -hw + 2; k <= hw - 2 + 0.1; k += 4) g.box(xe, y + 0.2, rw.z + k, 0.3, 0.3, 0.3, end < 0 ? 0x3ddc84 : 0xff4a3d, { surf: SURFACES.lamp, glow: -0.25 });
+    }
+    // a yellow taxi line from each hangar to the runway
+    for (const hx of A.hangars) {
+      const g = this.g.at(hx, (A.hangarZ + rw.z) / 2);
+      const z0 = A.hangarZ - 10;
+      const z1 = rw.z + hw + 0.5;
+      g.box(hx, y + 0.06, (z0 + z1) / 2, 0.45, 0.02, z0 - z1, 0xf2b84a, paint);
+    }
+    for (const hx of A.hangars) this.hangar(hx, A.hangarZ, y);
+    this.tower(A.tower.x, A.tower.z, this.ground(A.tower.x, A.tower.z));
+    this.windsock(A.windsock.x, A.windsock.z, this.ground(A.windsock.x, A.windsock.z));
+  }
+
+  /** Two seven-segment digits painted on the runway, the right way up for a plane heading `dir` (1 east, -1 west). */
+  private runwayNumber(text: string, x: number, z: number, dir: number, y: number): void {
+    const SEG: Record<string, string> = { '0': 'abcdef', '2': 'abdeg', '7': 'abc', '9': 'abcdfg' };
+    const H = 9;
+    const W = 4.6;
+    const T = 1.1;
+    const g = this.g.at(x, z);
+    // "up" on the paint points the way the plane is going (along x), "right" is its right-hand side
+    const ux = dir;
+    const rz = dir;
+    const put = (lr: number, lu: number, sr: number, su: number) => g.box(x + lu * ux, y, z + lr * rz, su, 0.02, sr, 0xf3f1ea, { surf: SURFACES.plain });
+    text.split('').forEach((ch, i) => {
+      const ox = (i - (text.length - 1) / 2) * (W + 2.4);
+      const segs = SEG[ch] ?? '';
+      const hW = W / 2;
+      const hH = H / 2;
+      if (segs.includes('a')) put(ox, hH - T / 2, W, T);
+      if (segs.includes('g')) put(ox, 0, W, T);
+      if (segs.includes('d')) put(ox, -hH + T / 2, W, T);
+      if (segs.includes('b')) put(ox + hW - T / 2, hH / 2, T, hH);
+      if (segs.includes('c')) put(ox + hW - T / 2, -hH / 2, T, hH);
+      if (segs.includes('f')) put(ox - hW + T / 2, hH / 2, T, hH);
+      if (segs.includes('e')) put(ox - hW + T / 2, -hH / 2, T, hH);
+    });
+  }
+
+  /** An open-fronted hangar with an arched roof, its mouth facing the runway (north). */
+  private hangar(x: number, z: number, y: number): void {
+    const W = 40;
+    const D = 26;
+    const H = 7;
+    const rise = 6.5;
+    const N = 10;
+    const walls = 0x9aa5ae;
+    const roof = 0x7f8c96;
+    const inner = 0x5d666e;
+    const g = this.g.at(x, z);
+    // local frame: front (the open side) at -z in the world
+    const P = (lx: number, ly: number, lz: number) => new Vector3(x + lx, y + ly, z - lz);
+    const arch: [number, number][] = [];
+    for (let k = 0; k <= N; k++) {
+      const a = (Math.PI * k) / N;
+      arch.push([(W / 2) * Math.cos(a), H + rise * Math.sin(a)]);
+    }
+    for (let k = 0; k < N; k++) {
+      const [x0, y0] = arch[k]!;
+      const [x1, y1] = arch[k + 1]!;
+      // outside, and the same panels seen from inside
+      g.quad(P(x0, y0, -D / 2), P(x0, y0, D / 2), P(x1, y1, D / 2), P(x1, y1, -D / 2), roof, 0, false, SURFACES.metal);
+      g.quad(P(x0, y0, -D / 2), P(x1, y1, -D / 2), P(x1, y1, D / 2), P(x0, y0, D / 2), inner, 0, false, SURFACES.metal);
+      // the arched ends above the walls: closed at the back, and over the door
+      for (const [lz, outward] of [[-D / 2, 1], [D / 2, -1]] as const) {
+        const c = P(0, H, lz);
+        const a = P(x0, y0, lz);
+        const b = P(x1, y1, lz);
+        if (outward > 0) {
+          g.tri(c, a, b, walls, 0, undefined, undefined, SURFACES.metal);
+          g.tri(c, b, a, inner, 0, undefined, undefined, SURFACES.metal);
+        } else {
+          g.tri(c, b, a, walls, 0, undefined, undefined, SURFACES.metal);
+          g.tri(c, a, b, inner, 0, undefined, undefined, SURFACES.metal);
+        }
+      }
+    }
+    // back and side walls (solid), dark inside so the mouth reads as open, a
+    // lintel over the door, and an oil-stained floor
+    g.box(x, y + H / 2, z + D / 2 - 0.3, W, H, 0.6, walls, { surf: SURFACES.metal });
+    for (const s of [-1, 1]) g.box(x + s * (W / 2 - 0.3), y + H / 2, z, 0.6, H, D, walls, { surf: SURFACES.metal });
+    g.box(x, y + H / 2, z + D / 2 - 0.62, W - 1.3, H - 0.1, 0.04, inner, { surf: SURFACES.metal });
+    for (const s of [-1, 1]) g.box(x + s * (W / 2 - 0.62), y + H / 2, z + 0.3, 0.04, H - 0.1, D - 0.9, inner, { surf: SURFACES.metal });
+    g.box(x, y + 0.06, z + 0.3, W - 1.3, 0.02, D - 0.9, 0x6f6c66, { surf: SURFACES.concrete });
+    g.box(x, y + H - 0.45, z - D / 2 + 0.3, W, 0.9, 0.6, PALETTE.marmalade, { surf: SURFACES.metal });
+    this.boxCollider(x, y + H / 2, z + D / 2 - 0.3, W, H, 0.6);
+    for (const s of [-1, 1]) this.boxCollider(x + s * (W / 2 - 0.3), y + H / 2, z, 0.6, H, D);
+    // the roof as one solid half-barrel above the walls
+    const pts: number[] = [];
+    for (const [ax, ay] of arch) for (const lz of [-D / 2, D / 2]) pts.push(x + ax, y + ay, z - lz);
+    const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
+    if (desc) this.physics.world.createCollider(desc.setFriction(0.7).setCollisionGroups(GROUPS.static), this.body);
+  }
+
+  /** A white tower with a glass cab and a beacon on top. */
+  private tower(x: number, z: number, y: number): void {
+    const g = this.g.at(x, z);
+    g.box(x, y + 7, z, 5, 14, 5, 0xf1ede2, { surf: SURFACES.paint, ao: 0.15 });
+    g.box(x, y + 14.25, z, 7.5, 0.5, 7.5, 0xd9d4c6, { surf: SURFACES.concrete });
+    g.box(x, y + 16.2, z, 7, 3.4, 7, 0x203a52, { surf: SURFACES.glass, taperX: 1.08, taperZ: 1.08 });
+    g.box(x, y + 18.1, z, 8.2, 0.45, 8.2, 0xf1ede2, { surf: SURFACES.paint });
+    g.cylinder(x + 2.4, y + 19.8, z + 2.4, 0.08, 3.2, 6, PALETTE.ink, 'y', PALETTE.ink, 0.08, 0, SURFACES.metal);
+    g.box(x, y + 18.65, z, 0.6, 0.6, 0.6, 0xff4a3d, { surf: SURFACES.lamp, glow: 1 });
+    // a door and a band of windows down the stair core
+    g.box(x, y + 1.2, z - 2.52, 1.2, 2.3, 0.06, PALETTE.ink, { surf: SURFACES.wood });
+    for (let k = 0; k < 3; k++) g.box(x, y + 4 + k * 3.4, z - 2.52, 0.9, 1.4, 0.06, 0x203a52, { surf: SURFACES.glass });
+    this.boxCollider(x, y + 7, z, 5, 14, 5);
+    this.boxCollider(x, y + 16.4, z, 8, 4.4, 8);
+  }
+
+  /** An orange and white sock on a pole, blowing off the sea. */
+  private windsock(x: number, z: number, y: number): void {
+    const g = this.g.at(x, z);
+    g.cylinder(x, y + 3.5, z, 0.1, 7, 8, PALETTE.ink, 'y', PALETTE.ink, 0.08, 0, SURFACES.metal);
+    g.box(x, y + 6.9, z + 0.4, 0.12, 0.12, 0.8, PALETTE.ink, { surf: SURFACES.metal });
+    const cols = [0xff6a3d, 0xf6f2e8, 0xff6a3d, 0xf6f2e8];
+    for (let i = 0; i < cols.length; i++) {
+      const r0 = 0.55 - i * 0.09;
+      g.cylinder(x + 0.06 * i, y + 6.85 - i * 0.12, z + 1.25 + i * 0.75, r0, 0.75, 10, cols[i]!, 'z', cols[i]!, r0 - 0.09, 0, SURFACES.fabric);
+    }
+    this.boxCollider(x, y + 3.5, z, 0.3, 7, 0.3);
   }
 
   // ---- vegetation -----------------------------------------------------------------
@@ -781,6 +950,21 @@ export class Landmarks {
       if (y < 1.5) continue;
       if (x > 135 && z > -80) continue;
       spots.push(new Vector3(x, y, z));
+    }
+    // hedgerow trees and copses on the Downs, from their own dice (the town's stay put)
+    const downs = new Rng(SEED ^ 0xd075);
+    const town = spots.length;
+    for (let i = 0; i < 900 && spots.length < town + 80; i++) {
+      const x = downs.range(-280, 280);
+      const z = downs.range(-650, -300);
+      const clear = this.roads.lotClearance(x, z);
+      if (clear < 3 || clear > 45) continue;
+      if (this.terrain.coastDistance(x, z) < 10) continue;
+      if (ZONES.some((zn) => zn.reserve && x > zn.x0 - 14 && x < zn.x1 + 14 && z > zn.z0 - 14 && z < zn.z1 + 14)) continue;
+      // not on the ridges' rock faces
+      const slope = Math.abs(this.ground(x + 2, z) - this.ground(x - 2, z)) + Math.abs(this.ground(x, z + 2) - this.ground(x, z - 2));
+      if (slope > 2.2) continue;
+      spots.push(new Vector3(x, this.ground(x, z), z));
     }
     const g = new GeoBuilder();
     g.cylinder(0, 1.4, 0, 0.22, 2.8, 7, 0x6a5038, 'y', 0x6a5038, 0.16, 0, SURFACES.wood);

@@ -69,7 +69,7 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const TOWN: Record<DistrictId, boolean> = { front: true, market: true, steps: true, docks: false, head: false };
+const TOWN: Record<DistrictId, boolean> = { front: true, market: true, steps: true, docks: false, head: false, downs: false };
 
 interface SegHit {
   road: Road;

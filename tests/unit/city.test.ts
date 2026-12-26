@@ -3,7 +3,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, Physics } from '../../src/core/physics';
-import { LANDMARKS, NODES } from '../../src/world/layout';
+import { AIRFIELD, LANDMARKS, MAP, NODES } from '../../src/world/layout';
 import { RoadNetwork } from '../../src/world/roads';
 import { baseHeight, Terrain } from '../../src/world/terrain';
 
@@ -51,11 +51,13 @@ describe('city layout', () => {
     }
   });
 
-  it('matches the physics heightfield to the visible terrain', () => {
+  it('matches the physics heightfield to the visible terrain, town and Downs alike', () => {
     let worst = 0;
-    for (let i = 0; i < 400; i++) {
+    let north = 0;
+    for (let i = 0; i < 800; i++) {
       const x = -300 + ((i * 37) % 600) + 0.37;
-      const z = -230 + ((i * 53) % 560) + 0.71;
+      const z = -700 + ((i * 53) % 1040) + 0.71;
+      if (z < -300) north++;
       const phys = physics.groundHeight(x, z);
       if (phys === null) continue;
       const vis = terrain.heightAt(x, z);
@@ -63,7 +65,22 @@ describe('city layout', () => {
       if (phys > vis + 0.05) continue;
       worst = Math.max(worst, Math.abs(phys - vis));
     }
+    expect(north).toBeGreaterThan(200);
     expect(worst).toBeLessThan(0.02);
+  });
+
+  it('reaches the Downs through the Notch, with a flat airfield and sea all round the island', () => {
+    const names = roads.roads.map((r) => r.def.name);
+    expect(names).toContain('The Notch');
+    expect(names).toContain('Downs Ring');
+    // the runway is level, up on the Downs
+    const rw = AIRFIELD.runway;
+    const ys: number[] = [];
+    for (let x = rw.x0; x <= rw.x1; x += 8) for (const dz of [-rw.width / 2, 0, rw.width / 2]) ys.push(terrain.heightAt(x, rw.z + dz));
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.05);
+    expect(ys[0]!).toBeGreaterThan(MAP.townLevel + 20);
+    // sea past the coast on every side, the north included
+    for (const [x, z] of [[0, 345], [345, -300], [-345, -500], [0, MAP.grid.minZ + 4]] as const) expect(terrain.heightAt(x, z), `${x},${z}`).toBeLessThan(-2);
   });
 
   it('flattens the ground under the roads', () => {

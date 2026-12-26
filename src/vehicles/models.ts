@@ -45,6 +45,8 @@ function schemeFor(kind: VehicleKind, color: number): Scheme {
       return { body: color, roof: 0xb98a5e, stripe: PALETTE.marmalade };
     case 'kestrel':
       return { body: color, roof: color, stripe: PALETTE.ink };
+    case 'puffin':
+      return { body: color, roof: PALETTE.cream, stripe: PALETTE.cream };
   }
 }
 
@@ -92,6 +94,7 @@ export function buildVehicleBody(spec: VehicleSpec, color = spec.color): BufferG
   if (spec.kind === 'wasp') return buildScooter(spec, sc);
   if (spec.mode === 'boat') return buildBoat(spec, sc);
   if (spec.mode === 'heli') return buildHeli(spec, sc);
+  if (spec.mode === 'plane') return buildPlane(spec, sc);
 
   // Lower body
   g.box(0, by, 0, hx * 2, hy * 2, hz * 2, sc.body, { bevel: 0.14 });
@@ -323,6 +326,61 @@ function buildHeli(spec: VehicleSpec, sc: Scheme): BufferGeometry {
   // nose lamp
   g.box(0, by - hy * 0.55, hz - 0.05, 0.22, 0.1, 0.1, HEAD, { glow: 1 });
   return finish(g);
+}
+
+/**
+ * A little low-wing plane: a round-nosed fuselage, a bubble canopy, a tail
+ * and three wheels at the bottom of the body box. The propeller is separate.
+ */
+function buildPlane(spec: VehicleSpec, sc: Scheme): BufferGeometry {
+  const g = new GeoBuilder().setSurface(SURFACES.carPaint);
+  const [, hy, hz] = spec.body;
+  const stripe = sc.stripe ?? PALETTE.cream;
+  // fuselage, cowling and spinner
+  g.box(0, 0.1, 0.75, 1.3, 1.15, 3.5, sc.body, { bevel: 0.36 });
+  g.box(0, 0.05, hz - 0.45, 1.1, 0.98, 0.9, sc.roof, { bevel: 0.32 });
+  g.cylinder(0, 0.05, hz - 0.02, 0.24, 0.22, 10, CHROME, 'z', CHROME, 0.08);
+  // tail boom, fin and tailplane
+  g.box(0, 0.25, -1.9, 0.82, 0.72, 2.9, sc.body, { bevel: 0.22, taperX: 0.75 });
+  g.box(0, 1.0, -hz + 0.35, 0.1, 1.25, 1.0, sc.body, { bevel: 0.03, shearZ: -0.45 });
+  g.box(0, 1.52, -hz + 0.12, 0.12, 0.22, 0.75, stripe, { bevel: 0.03, shearZ: -0.1 });
+  g.box(0, 0.38, -hz + 0.4, 3.6, 0.09, 0.9, sc.body, { bevel: 0.03 });
+  // canopy
+  g.box(0, 0.86, 0.75, 0.96, 0.55, 1.7, GLASS, { bevel: 0.26, taperX: 0.8 });
+  g.box(0, 0.62, -0.25, 0.9, 0.12, 0.4, sc.body, { bevel: 0.05 });
+  // a stripe along each side
+  g.box(0.655, 0.05, -0.1, 0.02, 0.14, 5.4, stripe);
+  g.box(-0.655, 0.05, -0.1, 0.02, 0.14, 5.4, stripe);
+  // the wings, with painted tips and lamps (red on the left, green on the right)
+  const [wx, , wz] = spec.cabin;
+  const [, wy, woz] = spec.cabinOffset;
+  g.box(0, wy, woz, wx * 2 - 0.4, 0.16, wz * 2, sc.body, { bevel: 0.06 });
+  for (const side of [1, -1]) {
+    g.box(side * (wx - 0.32), wy, woz, 0.45, 0.17, wz * 2 + 0.02, stripe, { bevel: 0.05 });
+    g.box(side * (wx - 0.08), wy, woz + 0.2, 0.1, 0.1, 0.18, side > 0 ? TAIL : 0x3ddc84, { glow: 1 });
+  }
+  // wheels: two under the wings and one under the nose, touching the bottom of the body box
+  const wheelR = 0.24;
+  const floor = -hy + wheelR;
+  for (const side of [1, -1]) {
+    g.box(side * 1.15, floor + 0.32, 0.95, 0.09, 0.62, 0.09, TRIM);
+    g.box(side * 1.15, floor + 0.05, 0.95, 0.28, 0.32, 0.6, sc.body, { bevel: 0.1 });
+    g.cylinder(side * 1.15, floor, 0.95, wheelR, 0.17, 12, 0x24262e, 'x', TRIM);
+  }
+  g.box(0, floor + 0.3, hz - 0.85, 0.08, 0.6, 0.08, TRIM);
+  g.cylinder(0, floor - 0.02, hz - 0.85, wheelR - 0.03, 0.13, 12, 0x24262e, 'x', TRIM);
+  // a landing lamp in the left wing
+  g.box(wx * 0.55, wy - 0.02, woz + wz, 0.3, 0.08, 0.04, HEAD, { glow: 1 });
+  return finish(g);
+}
+
+/** A two-bladed propeller and its hub, turning about z. */
+export function buildPropeller(radius: number): BufferGeometry {
+  const g = new GeoBuilder().setSurface(PLASTIC);
+  g.box(0, 0, 0, 0.17, radius * 2, 0.05, TRIM, { bevel: 0.02 });
+  g.box(0, radius - 0.08, 0.01, 0.18, 0.16, 0.06, PALETTE.marmalade);
+  g.box(0, -radius + 0.08, 0.01, 0.18, 0.16, 0.06, PALETTE.marmalade);
+  return g.build();
 }
 
 /** Main rotor blades and hub, centred on the mast; turn about y. */

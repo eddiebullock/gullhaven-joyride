@@ -2,7 +2,7 @@
 
 *She smashes everything.*
 
-A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little coastal town with a pier, a big wheel, a market, the docks and a lighthouse. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial: press Play and go. When she wants a goal, glowing rings round town start races, smash sprees, getaways and a stunt for medals.
+A sun-soaked seaside open-world sandbox that runs in the browser, on a laptop or a phone. Smal has the run of Gullhaven, a little island town with a pier, a big wheel, a market, the docks and a lighthouse, and the Downs and an airfield over the hill. She can take any car, knock over everything that isn't nailed down, rob the tills, and lead the police on chases until they give up. There are no missions and no tutorial: press Play and go. When she wants a goal, glowing rings round town start races, smash sprees, getaways and a stunt for medals.
 
 **Play it:** https://eddiebullock.github.io/gullhaven-joyride/
 
@@ -11,8 +11,9 @@ It runs on integrated graphics with a keyboard and a trackpad, and on phones and
 ## What is in it
 
 - **A whole town.** Streets, junctions and pavements, shops with readable signs, terraces, the promenade and beach huts, a pier with a big wheel, a covered market, a stepped street up the hill, the docks with cranes and containers, a quay, a headland and a lighthouse. Day turns into night; street lamps, neon and headlights come on.
+- **The Downs.** At the top of the Steps, a road called the Notch cuts through the ridge to the Downs: big open grassland with a ring road, farmhouses, trees and the airfield, with a second ridge and the sea beyond. The airfield has a long runway (with lights at night), two hangars you can drive into, a control tower, a windsock and a helicopter pad.
 - **Cars to take.** Pip (tiny hatchback), Brannigan (saloon), Swift Nine (quick), Loaf (van), Wasp (scooter), Mr Drizzle (ice cream van, with the jingle), Patrol Car and Police Van. Parked ones are there for the taking; to take a moving one, pull the driver out.
-- **Boats and a helicopter.** Three Skipjack speedboats wait off the beach either side of the pier and in the harbour by the quay; swim out and climb in. They float, carve, lean into turns and throw spray. The Kestrel helicopter sits on a pad on the quay: Space climbs, Shift comes down, W flies forward and A and D turn, and it holds its height by itself in between. Jump out in mid-air if you dare. Both show on the map.
+- **Boats, helicopters and a plane.** Three Skipjack speedboats wait off the beach either side of the pier and in the harbour by the quay; swim out and climb in. They float, carve, lean into turns and throw spray. A Kestrel helicopter sits on a pad on the quay and another at the airfield: Space climbs, Shift comes down, W flies forward and A and D turn, and it holds its height by itself in between. The Puffin plane waits at the end of the runway: hold W to roll, Space to take off once it is going fast enough, A and D to bank round, Shift to dive and S to slow down. Let go and it flies level by itself; slow down near the ground and it lands. Jump out in mid-air if you dare. Fly past the edge of the map and it turns itself back. A wrecked, sunk or beached one goes back home when you are away from it. They all show on the map.
 - **Traffic and people.** Cars drive on the left in lanes, slow for anything in the way, honk, and panic when there's trouble. People walk the pavements, hang about at the market, the beach and the pier, complain when shoved, run from gunfire, and occasionally fight back.
 - **Police.** Crimes add heat, shown as five beacon lights. Patrol cars come in from out of sight, chase, ram, and send officers out when she is on foot. Stay out of sight long enough and they give up. Being caught means "NICKED" and a fine. Running out of health means "KNOCKED OUT" and an infirmary bill. Either way she is straight back on the street. The menu can switch the police off.
 - **Guns, cartoon style.** Q shoots with auto-aim, on foot or out of the window. People are knocked down, lie still, get up and run. There is no blood. Bullets stop at cars, rattle the bins and boards about, and wear cars down until they catch fire and explode a few seconds later. Six guns in all, from the free Pea Shooter to grenades and a rocket launcher (see [Shops](#shops-and-upgrades)).
@@ -44,7 +45,7 @@ Everything you see and hear is made by the game's own code. There are no image, 
 | 1 to 6 | Pick a gun by its place in her Gear | The same |
 | C | | Look back |
 | G | Dance | Headlights |
-| R | Unstick | Reset the vehicle (a boat stays on the water; the helicopter goes back on its pad if it ditched in the sea) |
+| R | Unstick | Reset the vehicle (a boat stays on the water; a helicopter goes back to the nearest pad, and the plane to the runway, if it ditched in the sea) |
 | [ and ] | | Change radio station |
 | M | Town map | Town map |
 | T | Skip time | Skip time |
@@ -53,6 +54,8 @@ Everything you see and hear is made by the game's own code. There are no image, 
 | F3 | Debug overlay | Debug overlay |
 
 **In the helicopter:** Space climbs, Shift comes down, W and S fly forward and back, A and D turn. Let go of everything and it hovers. On a phone the buttons change to Forward, Back, Up and Down.
+
+**In the plane:** hold W down the runway and press Space once it is past about 60 mph to take off. In the air, W is faster and S slower, Space climbs, Shift dives, and A and D bank it round. Let go and it flies level at a cruise. To land, slow down and come down gently onto flat ground: it lands by itself when its wheels touch, then S brakes. On a phone the buttons change to Faster, Slower, Up and Down.
 
 Drag with the mouse or trackpad to look around (this can be switched off in the menu). Gamepads use the standard layout: sticks to move and look, A jump or handbrake, Y get in or out, X shove or horn, LB shoot, RB boost.
 

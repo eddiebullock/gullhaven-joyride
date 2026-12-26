@@ -230,9 +230,21 @@ Built on round two and evaluated again:
 | V1 | Asked for boats, then planes and helicopters. The sea was only scenery. | major | Three speedboats and a helicopter, sharing the car's body and controls. Decisions 93 and 94; `tests/unit/craft.test.ts` and `tests/e2e/craft.spec.ts`. Planes come with the bigger map. |
 | V2 | A helicopter or a boat would have broken challenges (a race checkpoint from the air), stunts (every flight a record jump), resets (a boat put back on a road) and resume (a boat parked on a road after a reload). | major | Each one guarded and tested. Decision 94. |
 
+### Round eight (a bigger map and a plane)
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| B1 | Asked for a bigger map. The town was the whole map, boxed in by the sea and the north ridge, and the heightfield could only be square. | major | A rectangular heightfield with the Downs over the ridge, reached through the Notch, and an island coastline all round. Decision 95; the heightfield-matches-terrain test now samples the whole rectangle. |
+| B2 | Asked for planes. | major | The Puffin and an airfield. Decisions 96 and 99; `tests/unit/craft.test.ts` and `tests/e2e/craft.spec.ts`. |
+| B3 | The plane would not move: its hull's low friction was averaged with the runway's, so it scraped along at 3 m/s at full throttle; and the body's damping held its cruise to 31 m/s instead of 42. | major | The lower friction wins for the plane, and its damping is off. Found by the new headless tests. |
+| B4 | A wrecked helicopter, a sunk plane or a beached boat stayed lost all session; an aircraft could fly into the invisible wall at the edge of the map. | minor | Lost craft go home when she is away; aircraft turn back by themselves. Decisions 97 and 98. |
+| B5 | The block filler put houses on the ridge's crest once the Notch road came near it, and the old hidden slab behind the ridge would have buried the Downs. | minor | No blocks past the foot of the ridge; the slab is gone. |
+| B6 | The key bar at the bottom of the screen showed car keys (handbrake, boost) in the helicopter and the plane. | minor | It shows climb, dive and turn in an aircraft. |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.
 2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
 3. **Watch the new medals in real play.** Drift, big air, speed trap, wrecking and hold-out medals came from test drivers or estimates; if real runs land far from them, move them.
 4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.
+5. **Zoom and pan on the town map.** The whole island now fits the screen, so the town is about 40% smaller on it than before.

@@ -185,19 +185,23 @@ export class Feel {
       const inGear = gear - Math.floor(gear);
       const heli = spec.mode === 'heli';
       const boat = spec.mode === 'boat';
+      const plane = spec.mode === 'plane';
       audio.engine({
-        // the helicopter: one steady beat that rises with the rotor and with a climb
-        active: heli ? p.rotor > 0.02 : true,
+        // the helicopter: one steady beat that rises with the rotor and with a
+        // climb; the plane: a propeller drone that rises with the throttle
+        active: heli || plane ? p.rotor > 0.02 : true,
         speed: p.speed,
         rpm01: heli
           ? Math.min(1, 0.2 + p.rotor * 0.45 + (p.input.handbrake ? 0.15 : 0) + p.input.throttle * 0.1)
-          : Math.min(1, 0.15 + (p.speed < 1 ? p.input.throttle * 0.3 : 0.25 + inGear * 0.6) + (p.groundedCount === 0 ? p.input.throttle * 0.3 : 0)),
-        throttle: heli ? p.rotor : p.input.throttle,
+          : plane
+            ? Math.min(1, p.rotor * (0.3 + p.input.throttle * 0.4 + (p.flying && p.input.brake <= 0 ? 0.15 : 0)) + Math.min(0.15, p.speed / 400))
+            : Math.min(1, 0.15 + (p.speed < 1 ? p.input.throttle * 0.3 : 0.25 + inGear * 0.6) + (p.groundedCount === 0 ? p.input.throttle * 0.3 : 0)),
+        throttle: heli || plane ? p.rotor : p.input.throttle,
         boost: p.boosting,
         baseHz: spec.engineHz,
         grit: spec.engineGrit,
-        skid: heli || boat ? 0 : Math.min(1, rear),
-        airborne: !heli && p.groundedCount === 0,
+        skid: heli || boat || plane ? 0 : Math.min(1, rear),
+        airborne: !heli && !plane && p.groundedCount === 0,
       });
       // a boat throws spray behind it
       if (boat && p.inWater && p.speed > 4 && sea !== null) {

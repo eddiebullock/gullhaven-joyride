@@ -36,7 +36,7 @@ import { Hud } from './ui/hud';
 import { CityMap, type MapData, type MapLive } from './ui/map';
 import { Minimap } from './ui/minimap';
 import { el } from './ui/dom';
-import { DISTRICTS, HELIPAD, MOORINGS } from './world/layout';
+import { AIRFIELD, DISTRICTS, HELIPADS, MOORINGS } from './world/layout';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -88,6 +88,10 @@ export class Game {
   private mmLive: MapLive = { hero: { x: 0, z: 0, facing: 0 }, chips: [], chipCount: 0, chipTotal: 0, police: this.mmPolice, markers: [], waypoint: null };
   private hurtAt = new WeakMap<Vehicle, number>();
   private wetTime = 0;
+  /** Where each boat and aircraft lives, so a lost one can go back there. */
+  private homes = new Map<Vehicle, { x: number; y: number; z: number; yaw: number }>();
+  private craftTimer = 0;
+  private turnBackToastAt = -1e9;
   /** False while the title screen is up. */
   playing = false;
   simTime = 0;
@@ -197,7 +201,7 @@ export class Game {
       { passive: true },
     );
     this.events.on('toast', (t) => this.hud.toast(t.text, t.ms, t.tone));
-    // boats and the helicopter: how to drive them, the first few times
+    // boats and aircraft: how to drive them, every time she climbs in
     this.events.on('player:enter', (e) => {
       const v = this.vehicles.find((o) => o.id === e.vehicleId);
       if (!v?.craft) return;
@@ -207,9 +211,13 @@ export class Game {
           ? touch
             ? 'Kestrel: Up climbs, Down comes down, Forward flies, steer to turn'
             : 'Kestrel: Space climbs, Shift comes down, W flies forward, A and D turn'
-          : touch
-            ? 'Skipjack: Gas to go, steer to turn, Boost for a burst'
-            : 'Skipjack: W to go, A and D to steer, Shift for a burst';
+          : v.spec.mode === 'plane'
+            ? touch
+              ? 'Puffin: hold Faster down the runway, Up to take off, steer to bank, Down to dive'
+              : 'Puffin: hold W down the runway, Space to take off, A and D bank, Shift dives, S slows'
+            : touch
+              ? 'Skipjack: Gas to go, steer to turn, Boost for a burst'
+              : 'Skipjack: W to go, A and D to steer, Shift for a burst';
       this.events.emit('toast', { text, ms: 5000 });
     });
     // phones take the GPU away from background tabs and under memory
@@ -273,7 +281,10 @@ export class Game {
     this.scene.add(this.fx.root);
     progress(0.82, 'Parking the cars');
     await nextFrame();
-    for (const s of this.world.vehicleSpawns) this.spawnVehicle(s.kind, s.pose.x, s.pose.y, s.pose.z, s.pose.yaw, s.color);
+    for (const s of this.world.vehicleSpawns) {
+      const v = this.spawnVehicle(s.kind, s.pose.x, s.pose.y, s.pose.z, s.pose.yaw, s.color);
+      if (v.craft) this.homes.set(v, { ...s.pose });
+    }
 
     progress(0.9, `Waking up ${HERO_FIRST_NAME}`);
     const sp = this.world.spawn;
@@ -409,6 +420,7 @@ export class Game {
   spawnVehicle(kind: VehicleKind, x: number, y: number, z: number, yaw: number, color?: number): Vehicle {
     const v = new Vehicle(this.physics, kind, x, y, z, yaw, color);
     v.phys.sea = this.world.seaLevel;
+    if (v.spec.mode === 'heli' || v.spec.mode === 'plane') v.phys.fence = this.world.bounds;
     this.vehicles.push(v);
     this.scene.add(v.root);
     return v;
@@ -585,6 +597,34 @@ export class Game {
       this.checkWater(dt);
       this.challenges.step(dt);
       this.stores.step(dt);
+      this.tendCraft(dt);
+    }
+  }
+
+  /**
+   * Once a second: a boat or aircraft left wrecked, sunk or aground goes back
+   * home once she is well away from both, so there is always one to find; and
+   * an aircraft at the edge of the map says why it is turning round.
+   */
+  private tendCraft(dt: number): void {
+    this.craftTimer -= dt;
+    if (this.craftTimer > 0) return;
+    this.craftTimer = 1;
+    const mine = this.hero.state === 'driving' ? this.hero.vehicle : null;
+    if (mine?.phys.turningBack && this.simTime - this.turnBackToastAt > 8) {
+      this.turnBackToastAt = this.simTime;
+      this.events.emit('toast', { text: 'Edge of the map: turning back', ms: 2200 });
+    }
+    const sea = this.world.seaLevel ?? -1e9;
+    const hp = mine ? mine.phys.pos : this.hero.pos;
+    const far = (x: number, z: number) => Math.hypot(x - hp.x, z - hp.z) > 90;
+    for (const [v, home] of this.homes) {
+      if (v === mine || v.driver || v.burning > 0) continue;
+      const p = v.phys.pos;
+      const lost = v.wrecked || (v.spec.mode === 'boat' ? this.world.heightAt(p.x, p.z) > sea - 0.6 : p.y < sea - 1);
+      if (!lost || !far(p.x, p.z) || !far(home.x, home.z)) continue;
+      v.repair();
+      v.place(home.x, home.y, home.z, home.yaw);
     }
   }
 
@@ -843,6 +883,9 @@ export class Game {
       ...place('bigWheel', 'Big Wheel', false, 22, 0),
       ...place('launch', 'Jumpers Point', false, 0, -16),
       ...place('crane', 'The Quay', false, -46, 60),
+      ...place('downs', DISTRICTS.downs.name, true),
+      ...place('notch', 'The Notch', false, 34, 0),
+      ...place('runway', 'Airfield', false, 170, 36),
     ];
     this.mapDataCache = {
       bounds: w.bounds,
@@ -854,6 +897,8 @@ export class Game {
       ramps: w.ramps ?? [],
       helipads: w.vehicleSpawns.filter((s) => s.kind === 'kestrel').map((s) => ({ x: s.pose.x, z: s.pose.z })),
       moorings: w.vehicleSpawns.filter((s) => s.kind === 'skipjack').map((s) => ({ x: s.pose.x, z: s.pose.z })),
+      runways: w.roads ? [AIRFIELD.runway] : [],
+      planes: w.vehicleSpawns.filter((s) => s.kind === 'puffin').map((s) => ({ x: s.pose.x, z: s.pose.z, yaw: s.pose.yaw })),
     };
     return this.mapDataCache;
   }
@@ -1279,7 +1324,7 @@ export class Game {
       this.hud.setVehicle(v.spec.name, this.audio.stationName);
       this.hud.setSpeed(v.phys.speed, v.phys.boostFuel / 3);
       this.hud.setPrompt(this.challenges.prompt || this.stores.prompt);
-      this.hud.updateHints(dt, 'car');
+      this.hud.updateHints(dt, v.spec.mode === 'heli' || v.spec.mode === 'plane' ? v.spec.mode : 'car');
     } else {
       this.hud.setVehicle(null);
       const c = hero.enterCandidate();
@@ -1385,8 +1430,10 @@ export class Game {
 
   /**
    * A boat goes back the right way up where it is if it is still afloat, or
-   * to the nearest mooring if it ran aground; the helicopter sits upright on
-   * the ground under it, or back on its pad if it went into the sea.
+   * to the nearest mooring if it ran aground; a helicopter sits upright on
+   * the ground under it, or back on the nearest pad if it went into the sea;
+   * the plane sits on its wheels where it is, or goes back to the end of the
+   * runway if it went into the sea.
    */
   private resetCraft(v: Vehicle): void {
     const p = v.phys;
@@ -1403,8 +1450,10 @@ export class Game {
     } else {
       const ground = this.physics.groundHeight(p.pos.x, p.pos.z, p.pos.y + 3);
       if (ground === null || ground < sea) {
-        const g = this.physics.groundHeight(HELIPAD.x, HELIPAD.z, 30) ?? this.world.heightAt(HELIPAD.x, HELIPAD.z);
-        v.place(HELIPAD.x, g + 0.05, HELIPAD.z, HELIPAD.yaw);
+        const far = (m: { x: number; z: number }) => Math.hypot(m.x - p.pos.x, m.z - p.pos.z);
+        const home = v.spec.mode === 'plane' ? AIRFIELD.plane : HELIPADS.reduce((a, h) => (far(h) < far(a) ? h : a), HELIPADS[0]!);
+        const g = this.physics.groundHeight(home.x, home.z, 60) ?? this.world.heightAt(home.x, home.z);
+        v.place(home.x, g + 0.05, home.z, home.yaw);
       } else v.place(p.pos.x, ground + 0.05, p.pos.z, heading);
     }
     this.cam.snapBehind(Math.atan2(v.phys.fwd.x, v.phys.fwd.z));

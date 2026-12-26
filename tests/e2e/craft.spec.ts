@@ -1,9 +1,10 @@
-// Boats and the helicopter, end to end: three speedboats float at their
-// moorings and one helicopter waits on its pad; she swims out to a boat,
-// drives it, resets it (it stays on the water) and swims away; she flies the
-// helicopter up, along and back down, which is never scored as a stunt, and
-// it cannot start a challenge or come back on a road after a reload. Fails on
-// any console error.
+// Boats and aircraft, end to end: three speedboats float at their moorings
+// and a helicopter waits on its pad; she swims out to a boat, drives it,
+// resets it (it stays on the water) and swims away; she flies the helicopter
+// up, along and back down, which is never scored as a stunt, and it cannot
+// start a challenge or come back on a road after a reload. Then up the Notch
+// to the Downs, where the plane rolls down the runway, takes off on Space,
+// flies itself level and resets onto its wheels. Fails on any console error.
 
 import { expect, test, type Page } from '@playwright/test';
 import { boot, play, state, watchErrors } from './helpers';
@@ -138,13 +139,13 @@ test('boats float and go, the helicopter flies, and neither breaks anything', as
   // all that time in the air was never a stunt
   expect(await page.evaluate(() => (window as any).__stunts)).toBe(0);
 
-  // a challenge ring turns it away
-  const trap = await page.evaluate(() => (window as any).__game.challenges().find((c: any) => c.id === 'speed-trap'));
-  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z), trap);
+  // a challenge ring turns it away (the drift yard's, where no traffic can land on it)
+  const ring = await page.evaluate(() => (window as any).__game.challenges().find((c: any) => c.id === 'drift'));
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z), ring);
   await simWait(page, 1.5);
   let s = await state(page);
   expect(s.challenge.phase).toBe('idle');
-  expect(s.challenge.prompt).toContain('Not in a boat or a helicopter');
+  expect(s.challenge.prompt).toContain('Not in a boat or an aircraft');
 
   // a save made in the helicopter never brings it back on a road
   await page.evaluate(() => (window as any).__game.persist('test'));
@@ -160,5 +161,92 @@ test('boats float and go, the helicopter flies, and neither breaks anything', as
   await page.waitForFunction(() => (window as any).__game.state().hero.state === 'foot', null, { timeout: 120_000 });
   await simWait(page, 0.3);
   await expect(page.getByTestId('t-jump')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('up the Notch to the Downs, and the plane takes off, flies and comes back down', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await page.evaluate(() => (window as any).__game.setQuality('low'));
+  await play(page);
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.wanted(0);
+    g.game.save.settings.wardens = false;
+  });
+
+  // the new ground holds her up: through the Notch and out on the Downs
+  for (const id of ['notch', 'airfield', 'downs']) {
+    const at = await page.evaluate((k) => (window as any).__game.game.world.landmarks[k], id);
+    await page.evaluate((p) => (window as any).__game.teleport(p.x, p.z), at);
+    await simWait(page, 0.6);
+    const s = await state(page);
+    console.log(id, 'at', Math.round(at.x), Math.round(at.z), 'feet', (s.hero.y - at.y).toFixed(2));
+    expect(s.hero.state).toBe('foot');
+    expect(Math.abs(s.hero.y - at.y)).toBeLessThan(2.5);
+  }
+
+  // a helicopter on the airfield's pad, and the plane waiting at the end of the runway
+  const fleet = await page.evaluate(() =>
+    (window as any).__game.game.vehicles
+      .filter((v: any) => v.kind === 'kestrel' || v.kind === 'puffin')
+      .map((v: any) => ({ kind: v.kind, x: v.phys.pos.x, y: v.phys.pos.y, z: v.phys.pos.z, up: v.phys.up.y })),
+  );
+  console.log('aircraft', JSON.stringify(fleet.map((v: any) => [v.kind, Math.round(v.x), v.y.toFixed(2), Math.round(v.z)])));
+  expect(fleet.filter((v: any) => v.kind === 'kestrel').length).toBe(2);
+  expect(fleet.some((v: any) => v.kind === 'kestrel' && v.z < -400)).toBe(true);
+  const plane = fleet.find((v: any) => v.kind === 'puffin');
+  expect(plane).toBeTruthy();
+  expect(plane.up).toBeGreaterThan(0.98);
+
+  // climb in and roll down the runway
+  await page.evaluate((p) => (window as any).__game.teleport(p.x - 1, p.z + 3.5), plane);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.enterNearest());
+  await page.waitForFunction(() => (window as any).__game.state().hero.state === 'driving', null, { timeout: 120_000 });
+  let r = (await ride(page))!;
+  expect(r.kind).toBe('puffin');
+  const runway = r.y;
+  await page.keyboard.down('KeyW');
+  try {
+    await page.waitForFunction(() => (window as any).__game.game.hero.vehicle.phys.forwardSpeed > 28, null, { timeout: 180_000, polling: 100 });
+    // still on the ground without Space
+    r = (await ride(page))!;
+    expect(r.flying).toBe(false);
+    expect(r.y - runway).toBeLessThan(0.3);
+    // Space: off the ground and climbing
+    await holdFor(page, 'Space', 3);
+  } finally {
+    await page.keyboard.up('KeyW');
+  }
+  r = (await ride(page))!;
+  console.log('plane after 3 s of Space', (r.y - runway).toFixed(1), 'm up at', r.speed.toFixed(1), 'm/s');
+  expect(r.flying).toBe(true);
+  expect(r.y - runway).toBeGreaterThan(15);
+  // hands off: once the climb has run out (a few metres), it flies on level, right way up
+  await simWait(page, 1.5);
+  const before = (await ride(page))!;
+  await simWait(page, 2);
+  r = (await ride(page))!;
+  console.log('plane hands off: height change', (r.y - before.y).toFixed(1), 'speed', r.speed.toFixed(1));
+  expect(Math.abs(r.y - before.y)).toBeLessThan(5);
+  expect(r.speed).toBeGreaterThan(25);
+  expect(r.up).toBeGreaterThan(0.9);
+
+  // the touch buttons say what they do in the plane
+  await page.evaluate(() => (window as any).__game.game.touch.setActive(true));
+  await simWait(page, 0.3);
+  await expect(page.getByTestId('t-gas')).toHaveText('Faster');
+  await expect(page.getByTestId('t-drift')).toHaveText('Up');
+  await page.evaluate(() => (window as any).__game.game.touch.setActive(false));
+
+  // a reset in the air puts it down on its wheels, the right way up
+  await page.keyboard.press('KeyR');
+  await simWait(page, 1.5);
+  r = (await ride(page))!;
+  console.log('plane after reset: above the ground by', (r.y - r.floor).toFixed(2), 'up', r.up.toFixed(3));
+  expect(r.flying).toBe(false);
+  expect(r.y - r.floor).toBeLessThan(2);
+  expect(r.up).toBeGreaterThan(0.9);
   expect(errors).toEqual([]);
 });

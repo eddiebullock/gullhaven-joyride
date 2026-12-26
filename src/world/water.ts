@@ -22,13 +22,14 @@ export class Water {
   private time = { value: 0 };
 
   constructor(terrain: Terrain) {
-    const n1 = terrain.n + 1;
-    const data = new Uint8Array(n1 * n1);
-    for (let i = 0; i < n1 * n1; i++) {
+    const vx = terrain.nx + 1;
+    const vz = terrain.nz + 1;
+    const data = new Uint8Array(vx * vz);
+    for (let i = 0; i < vx * vz; i++) {
       const d = Math.min(MAX_DEPTH, Math.max(0, -terrain.heights[i]!));
       data[i] = Math.round((d / MAX_DEPTH) * 255);
     }
-    const depthTex = new DataTexture(data, n1, n1, RedFormat, UnsignedByteType);
+    const depthTex = new DataTexture(data, vx, vz, RedFormat, UnsignedByteType);
     depthTex.magFilter = LinearFilter;
     depthTex.minFilter = LinearFilter;
     depthTex.needsUpdate = true;
@@ -36,8 +37,7 @@ export class Water {
     const mat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0 });
     mat.envMapIntensity = 1.1;
     const tex = surfaceTextures();
-    const half = terrain.half;
-    const cell = terrain.cell;
+    const { x0, z0, cell } = terrain;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uDepth = { value: depthTex };
       shader.uniforms.uTime = this.time;
@@ -88,7 +88,7 @@ export class Water {
           '#include <map_fragment>',
           `#include <map_fragment>
            {
-             vec2 duv = ((vWPos.xz + ${half.toFixed(1)}) / ${cell.toFixed(1)} + 0.5) / ${(terrain.n + 1).toFixed(1)};
+             vec2 duv = ((vWPos.xz - vec2(${x0.toFixed(1)}, ${z0.toFixed(1)})) / ${cell.toFixed(1)} + 0.5) / vec2(${vx.toFixed(1)}, ${vz.toFixed(1)});
              float inside = step(0.0, duv.x) * step(duv.x, 1.0) * step(0.0, duv.y) * step(duv.y, 1.0);
              wDepth = mix(${MAX_DEPTH.toFixed(1)}, texture2D(uDepth, duv).r * ${MAX_DEPTH.toFixed(1)}, inside);
              float k = 1.0 - exp(-wDepth * 0.22);
