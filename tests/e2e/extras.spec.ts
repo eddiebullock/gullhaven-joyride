@@ -58,7 +58,15 @@ test('golden chips and photo mode', async ({ page }) => {
   const cam0 = await page.evaluate(() => (window as any).__game.game.cam.camera.position.toArray());
   await page.keyboard.down('KeyW');
   await page.keyboard.down('KeyE');
-  await page.waitForTimeout(1200);
+  // hold until it has gone somewhere (a slow, loaded machine draws few frames a second)
+  await page.waitForFunction(
+    (c0) => {
+      const p = (window as any).__game.game.cam.camera.position;
+      return Math.hypot(p.x - c0[0], p.z - c0[2]) > 1.5;
+    },
+    cam0,
+    { timeout: 20_000 },
+  );
   await page.keyboard.up('KeyW');
   await page.keyboard.up('KeyE');
   await page.keyboard.down('ArrowLeft');
