@@ -249,4 +249,4 @@ Built on round two and evaluated again:
 2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
 3. **Watch the new medals in real play.** Drift, big air, speed trap, wrecking and hold-out medals came from test drivers or estimates; if real runs land far from them, move them.
 4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.
-5. **Zoom and pan on the town map.** The whole island now fits the screen, so the town is about 40% smaller on it than before.
+5. ~~Zoom and pan on the town map.~~ Done (decision 101): wheel, drag, pinch, keys and buttons.

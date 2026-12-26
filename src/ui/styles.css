@@ -720,6 +720,51 @@ button {
 .citymap canvas {
   display: block;
 }
+.citymap.zoomed canvas {
+  cursor: grab;
+}
+.citymap.dragging canvas {
+  cursor: grabbing;
+}
+.citymap .map-controls {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.citymap .map-controls button {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 10px;
+  border: 2px solid rgba(246, 231, 200, 0.85);
+  border-radius: 12px;
+  background: var(--ink-soft);
+  color: var(--cream);
+  font-family: var(--font);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.citymap .map-controls button.word {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+.citymap .map-controls button:hover {
+  border-color: var(--marmalade);
+}
+@media (max-height: 520px) {
+  .citymap .map-controls {
+    gap: 6px;
+  }
+  .citymap .map-controls button {
+    min-width: 42px;
+    height: 40px;
+  }
+}
 .citymap .legend {
   position: absolute;
   left: 50%;

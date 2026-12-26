@@ -98,6 +98,27 @@ test('golden chips and photo mode', async ({ page }) => {
   expect(mapShown).toBe(true);
   await page.waitForTimeout(300);
   await shot(page, 'map');
+  // the wheel zooms in about the pointer, a drag moves it, 0 shows the whole island again
+  const vp = page.viewportSize()!;
+  const mapView = () => page.evaluate(() => {
+    const m = (window as any).__game.game.map;
+    return { zoom: m.zoom as number, cx: m.cx as number, cz: m.cz as number };
+  });
+  await page.mouse.move(vp.width / 2, vp.height / 2);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -200);
+  await page.waitForFunction(() => (window as any).__game.game.map.zoom > 2);
+  const zoomed = await mapView();
+  await page.mouse.down();
+  await page.mouse.move(vp.width / 2 + 120, vp.height / 2 + 60, { steps: 8 });
+  await page.mouse.up();
+  const moved = await mapView();
+  console.log('map zoomed', zoomed, 'dragged', moved);
+  expect(Math.hypot(moved.cx - zoomed.cx, moved.cz - zoomed.cz)).toBeGreaterThan(5);
+  expect((await state(page)).map).toBe(true);
+  await page.waitForTimeout(400);
+  await shot(page, 'map-zoomed');
+  await page.keyboard.press('Digit0');
+  await page.waitForFunction(() => (window as any).__game.game.map.zoom === 1);
   await page.keyboard.press('KeyM');
   await page.waitForFunction(() => (window as any).__game.state().map === false);
 

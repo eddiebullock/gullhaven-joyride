@@ -169,12 +169,58 @@ test('phone: touch controls drive the whole game', async ({ page }) => {
   await page.getByTestId('resume').tap();
   await page.waitForFunction(() => (window as any).__game.state().paused === false);
 
-  // the map opens from its button and closes with a tap
+  // the map opens from its button, pinches and drags, and closes with a tap
   await page.getByTestId('t-map').tap();
   await page.waitForFunction(() => (window as any).__game.state().map === true);
   await expect(page.locator('.citymap .touch-only')).toBeVisible();
   await shot(page, 'mobile-map');
   await page.waitForTimeout(400);
+  const mapView = () => page.evaluate(() => {
+    const m = (window as any).__game.game.map;
+    return { zoom: m.zoom as number, cx: m.cx as number, cz: m.cz as number, open: m.open as boolean };
+  });
+  // two fingers spread apart: it zooms in, and stays open
+  await page.evaluate(({ w, h }) => {
+    const canvas = document.querySelector('.citymap canvas')!;
+    const fire = (type: string, id: number, x: number, y: number) =>
+      canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 21, clientX: x, clientY: y, bubbles: true }));
+    const cx = w / 2;
+    const cy = h / 2;
+    fire('pointerdown', 21, cx - 30, cy);
+    fire('pointerdown', 22, cx + 30, cy);
+    for (let i = 1; i <= 10; i++) {
+      fire('pointermove', 21, cx - 30 - i * 8, cy);
+      fire('pointermove', 22, cx + 30 + i * 8, cy);
+    }
+    fire('pointerup', 21, cx - 110, cy);
+    fire('pointerup', 22, cx + 110, cy);
+  }, { w: vp.width, h: vp.height });
+  let view = await mapView();
+  console.log('map after a pinch:', view);
+  expect(view.zoom).toBeGreaterThan(2);
+  expect(view.open).toBe(true);
+  // one finger drags it
+  await page.evaluate(({ w, h }) => {
+    const canvas = document.querySelector('.citymap canvas')!;
+    const fire = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(new PointerEvent(type, { pointerId: 23, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true }));
+    fire('pointerdown', w / 2, h / 2);
+    for (let i = 1; i <= 10; i++) fire('pointermove', w / 2 + i * 6, h / 2 + i * 4);
+    fire('pointerup', w / 2 + 60, h / 2 + 40);
+  }, { w: vp.width, h: vp.height });
+  const dragged = await mapView();
+  console.log('map after a drag:', dragged);
+  expect(Math.hypot(dragged.cx - view.cx, dragged.cz - view.cz)).toBeGreaterThan(5);
+  expect(dragged.open).toBe(true);
+  await page.waitForTimeout(300);
+  await shot(page, 'mobile-map-zoomed');
+  // its buttons do not close it
+  await page.getByTestId('map-fit').tap();
+  await page.waitForFunction(() => (window as any).__game.game.map.zoom === 1);
+  await page.getByTestId('map-me').tap();
+  view = await mapView();
+  expect(view.zoom).toBeGreaterThan(2);
+  expect(view.open).toBe(true);
   await page.locator('.citymap').tap({ position: { x: vp.width / 2, y: vp.height / 2 } });
   await page.waitForFunction(() => (window as any).__game.state().map === false);
 

@@ -268,17 +268,42 @@ const CASING = '#1c2b45';
 const PIER = '#b98a5a';
 const INK = '#1c2b45';
 
+/** How far in the town map zooms, over the whole-island view. */
+const ZOOM_MAX = 6;
+const BACKDROP = 'rgba(16, 24, 40, 0.92)';
+
 export class CityMap {
   readonly root: HTMLDivElement;
   private canvas: HTMLCanvasElement;
   private legend: HTMLDivElement;
   private base: HTMLCanvasElement | null = null;
-  private baseKey = '';
+  /** The view the base picture was painted at. */
+  private baseView = { key: '', scale: 1, ox: 0, oy: 0 };
   private scale = 1;
   /** Label scale for small screens. */
   private k = 1;
   private ox = 0;
   private oy = 0;
+  private dpr = 1;
+  private w = 0;
+  private h = 0;
+  /** The map's own area on the canvas (above the legend): its middle and height. */
+  private mx = 0;
+  private my = 0;
+  private mapH = 1;
+  private fit = 1;
+  /** Zoom over the whole-island view (1), and the world point in the middle of the map. */
+  zoom = 1;
+  cx = 0;
+  cz = 0;
+  private live: MapLive | null = null;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private gesture = { moved: false, multi: false, x: 0, y: 0 };
+  /** When the view last moved: while it is moving, the old picture is stretched, not repainted. */
+  private movedAt = 0;
+  private queued = false;
+  private crispTimer = 0;
+  private legendHtml = '';
   open = false;
 
   constructor(
@@ -288,11 +313,86 @@ export class CityMap {
     this.root = el('div', 'citymap', '', parent);
     this.canvas = el('canvas', '', undefined, this.root);
     this.legend = el('div', 'legend', '', this.root);
+    const controls = el('div', 'map-controls', '', this.root);
+    const button = (label: string, id: string, title: string, act: () => void, word = false) => {
+      const b = el('button', word ? 'word' : '', label, controls);
+      b.dataset.testid = id;
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        act();
+      });
+    };
+    button('+', 'map-zoom-in', 'Zoom in', () => this.zoomBy(1.6));
+    button('\u2212', 'map-zoom-out', 'Zoom out', () => this.zoomBy(1 / 1.6));
+    button('Me', 'map-me', 'Show where I am', () => this.centreOnHer(), true);
+    button('All', 'map-fit', 'Show the whole island', () => this.setView(1), true);
     this.root.style.display = 'none';
     this.root.classList.add('interactive');
-    this.root.addEventListener('pointerup', (e) => {
-      e.preventDefault();
-      if (this.open && performance.now() - this.shownAt > 250) this.onTap?.();
+
+    // one finger or the mouse drags the map, two fingers pinch it, a tap closes it
+    this.root.addEventListener('pointerdown', (e) => {
+      if (!this.open || (e.target as HTMLElement).closest('.map-controls')) return;
+      try {
+        this.root.setPointerCapture(e.pointerId);
+      } catch {
+        // not every pointer can be captured; the drag still works without it
+      }
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 1) this.gesture = { moved: false, multi: false, x: e.clientX, y: e.clientY };
+      else this.gesture.multi = true;
+    });
+    this.root.addEventListener('pointermove', (e) => {
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      const [ax, ay, aSpread] = this.spread();
+      p.x = e.clientX;
+      p.y = e.clientY;
+      const [bx, by, bSpread] = this.spread();
+      if (this.pointers.size === 1 && !this.gesture.moved) {
+        if (Math.hypot(e.clientX - this.gesture.x, e.clientY - this.gesture.y) < 8) return;
+        this.gesture.moved = true;
+        // the first few pixels of the drag count too
+        this.panBy(e.clientX - this.gesture.x - (bx - ax), e.clientY - this.gesture.y - (by - ay));
+      }
+      this.gesture.moved = true;
+      this.root.classList.add('dragging');
+      // move the pinch's middle with the fingers, then zoom about it
+      this.panBy(bx - ax, by - ay);
+      if (this.pointers.size >= 2 && aSpread > 4) this.zoomAt(bx, by, bSpread / aSpread);
+    });
+    const release = (e: PointerEvent) => {
+      if (!this.pointers.delete(e.pointerId)) return;
+      if (this.pointers.size) return;
+      this.root.classList.remove('dragging');
+      const tap = e.type === 'pointerup' && !this.gesture.moved && !this.gesture.multi;
+      if (tap && this.open && performance.now() - this.shownAt > 250) {
+        e.preventDefault();
+        this.onTap?.();
+      }
+    };
+    this.root.addEventListener('pointerup', release);
+    this.root.addEventListener('pointercancel', release);
+    this.root.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (!this.open) return;
+        const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+        this.zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-240, Math.min(240, step)) * 0.0018));
+      },
+      { passive: false },
+    );
+    window.addEventListener('keydown', (e) => {
+      if (!this.open || e.repeat) return;
+      if (e.key === '+' || e.key === '=') this.zoomBy(1.6);
+      else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.6);
+      else if (e.key === '0') this.setView(1);
+      else if (e.key === 'c' || e.key === 'C') this.centreOnHer();
+    });
+    window.addEventListener('resize', () => {
+      if (this.open) this.redraw();
     });
   }
 
@@ -303,28 +403,97 @@ export class CityMap {
   show(live: MapLive): void {
     this.open = true;
     this.shownAt = performance.now();
+    this.live = live;
+    this.pointers.clear();
     this.root.style.display = 'block';
-    this.draw(live);
+    // zoomed in: open on her; otherwise the whole island
+    if (this.zoom > 1) {
+      this.cx = live.hero.x;
+      this.cz = live.hero.z;
+    }
+    this.draw();
   }
 
   hide(): void {
     this.open = false;
+    this.pointers.clear();
+    this.root.classList.remove('dragging');
     this.root.style.display = 'none';
   }
 
-  /** World x, z to canvas pixels (north, -z, is up). */
-  private px(x: number, z: number): [number, number] {
-    return [this.ox + (x - this.data.bounds.minX) * this.scale, this.oy + (z - this.data.bounds.minZ) * this.scale];
+  /** Zoom (1 is the whole island) and, optionally, the world point to put in the middle. */
+  setView(zoom: number, x?: number, z?: number): void {
+    this.zoom = zoom;
+    if (x !== undefined && z !== undefined) {
+      this.cx = x;
+      this.cz = z;
+    }
+    this.redraw(true);
   }
 
-  private draw(live: MapLive): void {
+  private zoomBy(f: number): void {
+    this.zoomAt(window.innerWidth / 2, this.my / this.dpr, f);
+    this.redraw(true);
+  }
+
+  private centreOnHer(): void {
+    if (!this.live) return;
+    this.setView(Math.max(this.zoom, 2.5), this.live.hero.x, this.live.hero.z);
+  }
+
+  /** Middle of the pointers, and how far apart they are (CSS pixels). */
+  private spread(): [number, number, number] {
+    let x = 0;
+    let y = 0;
+    for (const p of this.pointers.values()) {
+      x += p.x;
+      y += p.y;
+    }
+    const n = Math.max(1, this.pointers.size);
+    x /= n;
+    y /= n;
+    let d = 0;
+    for (const p of this.pointers.values()) d += Math.hypot(p.x - x, p.y - y);
+    return [x, y, d / n];
+  }
+
+  private panBy(dx: number, dy: number): void {
+    if (!dx && !dy) return;
+    this.cx -= (dx * this.dpr) / this.scale;
+    this.cz -= (dy * this.dpr) / this.scale;
+    this.clampView();
+    this.redraw();
+  }
+
+  /** Zoom by f, keeping the world point under (sx, sy) where it is. */
+  private zoomAt(sx: number, sy: number, f: number): void {
+    const b = this.data.bounds;
+    const X = sx * this.dpr;
+    const Y = sy * this.dpr;
+    const wx = b.minX + (X - this.ox) / this.scale;
+    const wz = b.minZ + (Y - this.oy) / this.scale;
+    this.zoom = Math.max(1, Math.min(ZOOM_MAX, this.zoom * f));
+    const scale = this.fit * this.zoom;
+    this.cx = wx + (this.mx - X) / scale;
+    this.cz = wz + (this.my - Y) / scale;
+    this.clampView();
+    this.redraw();
+  }
+
+  /** Work out the canvas size, the whole-island scale and, from the zoom and middle, the view. */
+  private layout(): void {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.round(window.innerWidth * dpr);
     const h = Math.round(window.innerHeight * dpr);
-    this.canvas.width = w;
-    this.canvas.height = h;
-    this.canvas.style.width = `${window.innerWidth}px`;
-    this.canvas.style.height = `${window.innerHeight}px`;
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+      this.canvas.style.width = `${window.innerWidth}px`;
+      this.canvas.style.height = `${window.innerHeight}px`;
+    }
+    this.dpr = dpr;
+    this.w = w;
+    this.h = h;
     const b = this.data.bounds;
     // a short phone screen: smaller labels, and room under the map for the legend
     const short = window.innerHeight < 520;
@@ -332,16 +501,69 @@ export class CityMap {
     const pad = 36 * dpr;
     const padTop = (short ? 14 : 36) * dpr;
     const padBottom = (short ? 62 : 36) * dpr;
-    this.scale = Math.min((w - pad * 2) / (b.maxX - b.minX), (h - padTop - padBottom) / (b.maxZ - b.minZ));
-    this.ox = (w - (b.maxX - b.minX) * this.scale) / 2;
-    this.oy = padTop + (h - padTop - padBottom - (b.maxZ - b.minZ) * this.scale) / 2;
-    const key = `${w}x${h}`;
-    if (!this.base || this.baseKey !== key) {
-      this.base = this.drawBase(w, h, dpr);
-      this.baseKey = key;
+    this.fit = Math.min((w - pad * 2) / (b.maxX - b.minX), (h - padTop - padBottom) / (b.maxZ - b.minZ));
+    this.mapH = h - padTop - padBottom;
+    this.mx = w / 2;
+    this.my = padTop + this.mapH / 2;
+    this.clampView();
+  }
+
+  /** Zoom within limits, and the island kept on screen: at the whole-island zoom, it is centred. */
+  private clampView(): void {
+    const b = this.data.bounds;
+    this.zoom = Math.max(1, Math.min(ZOOM_MAX, this.zoom));
+    if (this.zoom < 1.02) this.zoom = 1;
+    this.scale = this.fit * this.zoom;
+    const hw = this.w / 2 / this.scale;
+    const hh = this.mapH / 2 / this.scale;
+    const midX = (b.minX + b.maxX) / 2;
+    const midZ = (b.minZ + b.maxZ) / 2;
+    this.cx = hw * 2 >= b.maxX - b.minX ? midX : Math.max(b.minX + hw, Math.min(b.maxX - hw, this.cx));
+    this.cz = hh * 2 >= b.maxZ - b.minZ ? midZ : Math.max(b.minZ + hh, Math.min(b.maxZ - hh, this.cz));
+    this.ox = this.mx - (this.cx - b.minX) * this.scale;
+    this.oy = this.my - (this.cz - b.minZ) * this.scale;
+  }
+
+  /** Draw on the next frame; while the view is moving the old picture is stretched to fit. */
+  private redraw(crisp = false): void {
+    if (!crisp) this.movedAt = performance.now();
+    else this.movedAt = 0;
+    if (this.queued) return;
+    this.queued = true;
+    requestAnimationFrame(() => {
+      this.queued = false;
+      if (this.open) this.draw();
+    });
+  }
+
+  /** World x, z to canvas pixels (north, -z, is up). */
+  private px(x: number, z: number): [number, number] {
+    return [this.ox + (x - this.data.bounds.minX) * this.scale, this.oy + (z - this.data.bounds.minZ) * this.scale];
+  }
+
+  private draw(): void {
+    const live = this.live;
+    if (!live) return;
+    this.layout();
+    const { w, h, dpr } = this;
+    const key = `${w}x${h}:${this.scale.toFixed(4)}:${Math.round(this.ox)}:${Math.round(this.oy)}`;
+    const moving = performance.now() - this.movedAt < 160;
+    if (!this.base || (this.baseView.key !== key && !moving)) {
+      this.base = paintTown(this.data, w, h, { scale: this.scale, ox: this.ox, oy: this.oy, dpr, k: this.k, labels: true, backdrop: false, zoom: this.zoom });
+      this.baseView = { key, scale: this.scale, ox: this.ox, oy: this.oy };
+    }
+    if (this.baseView.key !== key) {
+      // come back for a sharp picture once it has stopped moving
+      clearTimeout(this.crispTimer);
+      this.crispTimer = window.setTimeout(() => this.redraw(true), 180);
     }
     const c = this.canvas.getContext('2d')!;
-    c.drawImage(this.base, 0, 0);
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = BACKDROP;
+    c.fillRect(0, 0, w, h);
+    const r = this.scale / this.baseView.scale;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(this.base, this.ox - this.baseView.ox * r, this.oy - this.baseView.oy * r, w * r, h * r);
 
     // found chips
     for (const ch of live.chips) {
@@ -397,17 +619,15 @@ export class CityMap {
     c.lineWidth = 3 * dpr;
     c.stroke();
 
-    this.legend.innerHTML =
+    this.root.classList.toggle('zoomed', this.zoom > 1);
+    const legend =
       `<b>GULLHAVEN</b><span class="me">You</span><span class="chip">Golden chips ${live.chipCount}/${live.chipTotal}</span>` +
       (live.police.length ? '<span class="cop">Police</span>' : '') +
       '<span class="ramp">Ramps</span>' +
       (live.markers.length ? '<span class="challenge">Challenges</span>' : '') +
       (live.stores?.length ? '<span class="shop">Shops</span>' : '') +
-      '<span class="keys-only"><kbd>M</kbd> or <kbd>Esc</kbd> close</span><span class="touch-only">Tap anywhere to close</span>';
-  }
-
-  private drawBase(w: number, h: number, dpr: number): HTMLCanvasElement {
-    return paintTown(this.data, w, h, { scale: this.scale, ox: this.ox, oy: this.oy, dpr, k: this.k, labels: true, backdrop: true });
+      '<span class="keys-only">Scroll to zoom, drag to move, <kbd>M</kbd> or <kbd>Esc</kbd> close</span><span class="touch-only">Pinch to zoom, drag to move, tap to close</span>';
+    if (this.legendHtml !== legend) this.legend.innerHTML = this.legendHtml = legend;
   }
 }
 
@@ -471,6 +691,8 @@ export interface TownView {
   labels: boolean;
   /** Fill the whole canvas with the dark backdrop first. */
   backdrop: boolean;
+  /** How far the town map is zoomed in (shorter streets get their names). */
+  zoom?: number;
 }
 
 /** The town drawn once: terrain, buildings, roads, ramps and, optionally, labels. */
@@ -541,7 +763,7 @@ export function paintTown(d: MapData, w: number, h: number, v: TownView): HTMLCa
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     for (const r of d.roads) {
-      if (r.pts.length < 30 || r.kind === 'plaza' || r.kind === 'yard') continue;
+      if (r.pts.length < Math.max(8, 30 / (v.zoom ?? 1)) || r.kind === 'plaza' || r.kind === 'yard') continue;
       const mid = r.pts[Math.floor(r.pts.length / 2)]!;
       const nxt = r.pts[Math.min(r.pts.length - 1, Math.floor(r.pts.length / 2) + 3)]!;
       const [x, y] = px(mid.x, mid.z);
