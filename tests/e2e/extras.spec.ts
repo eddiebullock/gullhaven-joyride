@@ -3,7 +3,7 @@
 // with no HUD, saves a PNG on Enter and hands control back; M shows the map.
 
 import { expect, test, type Page } from '@playwright/test';
-import { boot, holdSim, play, state, watchErrors } from './helpers';
+import { boot, holdSim, levelCash, play, state, watchErrors } from './helpers';
 
 const dir = 'screenshots/latest';
 test.setTimeout(300_000);
@@ -30,7 +30,7 @@ test('golden chips and photo mode', async ({ page }) => {
   let s = await state(page);
   console.log('chips:', s.chips, '/', s.chipsTotal);
   expect(s.chipsTotal).toBe(20);
-  const money0 = s.money as number;
+  const money0 = (s.money as number) - (await levelCash(page));
 
   // look at the nearest one, then walk into it
   const chip = await page.evaluate(() => {
@@ -49,7 +49,7 @@ test('golden chips and photo mode', async ({ page }) => {
   s = await state(page);
   console.log('after walking in:', { chips: s.chips, money: s.money });
   expect(s.chips).toBe(1);
-  expect(s.money).toBe(money0 + 100);
+  expect((s.money as number) - (await levelCash(page))).toBe(money0 + 100);
 
   // photo mode
   await page.keyboard.press('KeyP');

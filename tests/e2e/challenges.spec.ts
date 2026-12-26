@@ -6,7 +6,7 @@
 // console error.
 
 import { expect, test, type Page } from '@playwright/test';
-import { boot, play, state, watchErrors } from './helpers';
+import { boot, levelCash, play, state, watchErrors } from './helpers';
 
 const dir = 'screenshots/latest';
 test.setTimeout(600_000);
@@ -58,7 +58,9 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
     expect(c.medals[1]).toBeLessThan(c.medals[0]);
   }
   const race = list.find((c: any) => c.id === 'harbour');
-  const money0 = (await state(page)).money as number;
+  // money apart from level rewards (a gold medal is worth a level or two)
+  const cash = async () => ((await state(page)).money as number) - (await levelCash(page));
+  const money0 = await cash();
 
   // drive up to the ring and stop: the countdown starts by itself
   await page.evaluate((c) => (window as any).__game.teleport(c.start.x + 14, c.start.z + 6), race);
@@ -82,7 +84,7 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
   let s = await state(page);
   expect(s.challenges.harbour.medal).toBe(3);
   expect(s.challenges.harbour.best).toBeLessThan(race.medals[2]);
-  expect(s.money - money0).toBe(500);
+  expect((await cash()) - money0).toBe(500);
   expect(s.stats.challengesDone).toBe(1);
   await expect(page.locator('.banner .t')).toHaveText('GOLD');
   const saved = await stored(page);
@@ -96,7 +98,7 @@ test('a race from the start ring to gold, with the minimap', async ({ page }) =>
   }
   await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
   s = await state(page);
-  expect(s.money - money0).toBe(500);
+  expect((await cash()) - money0).toBe(500);
   expect(s.stats.challengesDone).toBe(2);
 
   // the stunt ends at once if her car is put back (a sea landing never lands)

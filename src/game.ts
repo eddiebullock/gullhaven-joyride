@@ -1418,7 +1418,8 @@ export class Game {
         : hero.chute && hero.chuteTime < 6
           ? '<kbd>WASD</kbd> steer, hold <kbd>Space</kbd> to slow down'
           : '';
-      this.hud.setPrompt(chuteLine || lifePrompt || this.challenges.prompt || this.stores.prompt || carLine || tip);
+      // a tip (seven seconds, only when she is struggling) goes before a ring's name, but not before a car she can take
+      this.hud.setPrompt(chuteLine || lifePrompt || (carLine ? '' : tip) || this.challenges.prompt || this.stores.prompt || carLine);
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));

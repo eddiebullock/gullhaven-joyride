@@ -22,7 +22,7 @@ const keysUp = (page: Page) =>
 
 const prompt = (page: Page) => page.evaluate(() => (document.querySelector('.prompt') as HTMLElement | null)?.textContent ?? '');
 
-test('coach: H shows the keys, stray keys bring them back, a long swim gets a tip', async ({ page }) => {
+test('coach: H shows the keys, stray keys bring them back, F with nothing near gets a tip', async ({ page }) => {
   const errors = watchErrors(page);
   await boot(page);
   await play(page);
@@ -45,7 +45,8 @@ test('coach: H shows the keys, stray keys bring them back, a long swim gets a ti
   await simWait(page, 0.3);
   expect(await keysUp(page)).toBe(true);
 
-  // F again and again with nothing near: a tip on how to get in
+  // F again and again with nothing near: a tip on how to get in, even over
+  // the name of the Big Air ring she is standing in
   await page.evaluate(() => (window as any).__game.teleportTo('beach'));
   await simWait(page, 0.5);
   expect(await page.evaluate(() => !!(window as any).__game.game.hero.enterCandidate())).toBe(false);

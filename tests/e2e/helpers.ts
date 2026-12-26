@@ -43,3 +43,16 @@ export async function holdSim(page: Page, key: string, simSeconds: number, timeo
     await page.keyboard.up(key);
   }
 }
+
+/**
+ * Cash paid so far for the levels she has reached. Levels pay too, so a test
+ * that checks what something paid takes this off both sides.
+ */
+export function levelCash(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const { level, stars } = (window as any).__game.game.rank.info;
+    let cash = 0;
+    for (let l = 2; l <= level; l++) cash += 100 * l;
+    return cash + 5000 * stars;
+  });
+}
