@@ -112,10 +112,11 @@ test('levels: XP for what she does, a level up pays, and it all saves', async ({
   await page.reload();
   await boot(page);
   await play(page);
-  const lv = () => page.getByTestId('rank').locator('.lv').textContent();
+  // the rank row redraws on the next frame, which in software rendering can be a while
+  const lvIs = (text: string) => expect(page.getByTestId('rank').locator('.lv')).toHaveText(text, { timeout: 30_000 });
   const xp0 = (await stored(page)).xp as number;
   expect(xp0).toBe(10 * 40 + 5 * 60);
-  expect(await lv()).toBe('LV 4 Pebble');
+  await lvIs('LV 4 Pebble');
   await expect(page.locator('.toast', { hasText: 'makes you level 4' })).toBeVisible({ timeout: 30_000 });
 
   // a golden chip's worth of XP: it shows in the feed, and it is level 5, a new rank, with cash
@@ -126,7 +127,7 @@ test('levels: XP for what she does, a level up pays, and it all saves', async ({
   });
   await expect(page.locator('.xpfeed .xp', { hasText: 'Test' })).toBeVisible();
   await expect(page.locator('.banner.levelup')).toContainText('ROCKPOOL');
-  expect(await lv()).toBe('LV 5 Rockpool');
+  await lvIs('LV 5 Rockpool');
   const money1 = await page.evaluate(() => (window as any).__game.game.save.money as number);
   expect(money1 - money0).toBe(500);
 
@@ -150,7 +151,7 @@ test('levels: XP for what she does, a level up pays, and it all saves', async ({
   await page.reload();
   await expect(page.getByTestId('play')).toBeVisible({ timeout: 120_000 });
   await play(page);
-  expect(await lv()).toBe('LV 5 Rockpool');
+  await lvIs('LV 5 Rockpool');
 
   expect(errors, errors.join('\n')).toEqual([]);
 });
