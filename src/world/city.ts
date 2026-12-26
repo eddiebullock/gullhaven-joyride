@@ -6,9 +6,10 @@ import type { Physics } from '../core/physics';
 import { Rng } from '../core/rng';
 import type { Pose, VehicleSpawn, WorldLike } from '../core/types';
 import type { VehicleKind } from '../config/tuning';
-import { Buildings } from './buildings';
+import { Buildings, type Lot } from './buildings';
+import { Highwater } from './highwater';
 import { Landmarks } from './landmarks';
-import { AIRFIELD, HELIPADS, LANDMARKS, MAP, MOORINGS, SEED } from './layout';
+import { AIRFIELD, CAMP, HELIPADS, LANDMARKS, MAP, MOORINGS, SEED } from './layout';
 import { Smashables } from './props';
 import { RoadNetwork } from './roads';
 import { SignAtlas } from './signs';
@@ -36,9 +37,8 @@ export class City implements WorldLike {
     if (this.features.lampMesh) this.features.lampMesh.castShadow = on;
   }
 
-  get lots() {
-    return this.buildings.lots;
-  }
+  /** Every footprint for the maps: the town's houses, Highwater's towers and the camp's huts. */
+  readonly lots: Lot[];
 
   get ramps() {
     return this.features.ramps;
@@ -51,6 +51,7 @@ export class City implements WorldLike {
   readonly features: Landmarks;
   readonly signs: SignAtlas;
   readonly props: Smashables;
+  readonly highwater: Highwater;
 
   private constructor(parts: {
     terrain: Terrain;
@@ -60,6 +61,7 @@ export class City implements WorldLike {
     features: Landmarks;
     signs: SignAtlas;
     props: Smashables;
+    highwater: Highwater;
   }) {
     this.terrain = parts.terrain;
     this.roads = parts.roads;
@@ -68,7 +70,9 @@ export class City implements WorldLike {
     this.features = parts.features;
     this.signs = parts.signs;
     this.props = parts.props;
-    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root);
+    this.highwater = parts.highwater;
+    this.lots = [...this.buildings.lots, ...this.highwater.lots];
+    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root, this.highwater.root);
 
     for (const [id, l] of Object.entries(LANDMARKS)) {
       this.landmarks[id] = { x: l.x, y: this.heightAt(l.x, l.z), z: l.z, yaw: l.yaw };
@@ -98,13 +102,15 @@ export class City implements WorldLike {
     const buildings = new Buildings(physics, terrain, roads, signs, Landmarks.exclusions);
     await step(0.82, 'Raising the lighthouse');
     const features = new Landmarks(physics, terrain, roads);
-    await step(0.92, 'Filling the sea');
+    await step(0.88, 'Building Highwater');
+    const highwater = new Highwater(physics, terrain, roads);
+    await step(0.94, 'Filling the sea');
     const water = new Water(terrain);
     // ray casts only see colliders after a step: let the static town register
     // so props and gulls can find the ground, decks and rooftops
     physics.world.step();
     const props = new Smashables(physics, roads.walkways, buildings.shops, features);
-    const city = new City({ terrain, roads, buildings, water, features, signs, props });
+    const city = new City({ terrain, roads, buildings, water, features, signs, props, highwater });
     progress(1, 'Done');
     return city;
   }
@@ -180,6 +186,13 @@ export class City implements WorldLike {
     for (const h of HELIPADS) {
       this.vehicleSpawns.push({ kind: 'kestrel', pose: { x: h.x, y: this.terrain.heightAt(h.x, h.z) + 0.05, z: h.z, yaw: h.yaw } });
     }
+    // army trucks and a staff car in the camp's shed (world/highwater builds it), nose out
+    const shedX = CAMP.x0 + 70;
+    const shedZ = CAMP.z1 - 14;
+    (['loaf', 'brannigan', 'loaf'] as VehicleKind[]).forEach((kind, k) => {
+      const x = shedX - 14 + k * 14;
+      this.vehicleSpawns.push({ kind, pose: { x, y: this.terrain.heightAt(x, shedZ) + 0.1, z: shedZ, yaw: Math.PI }, color: 0x55613a });
+    });
     const pl = AIRFIELD.plane;
     this.vehicleSpawns.push({ kind: 'puffin', pose: { x: pl.x, y: this.terrain.heightAt(pl.x, pl.z) + 0.12, z: pl.z, yaw: pl.yaw } });
   }
@@ -196,6 +209,7 @@ export class City implements WorldLike {
     this.water.update(dt);
     this.terrain.updateLod(focusX, focusZ, zoom);
     this.features.update(dt, focusX, focusZ, zoom);
+    this.highwater.update(dt, focusX, focusZ);
     this.signs.update();
   }
 }

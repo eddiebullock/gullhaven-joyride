@@ -5,16 +5,23 @@
 // Coordinates are metres; x runs east, z runs south (north is -z).
 // Sea on the west, south and east. A ridge closes the town to the north,
 // with one road through it (the Notch) up to the Downs and the airfield,
-// and a second ridge closes the Downs.
+// and a second ridge closes the Downs. Across the strait to the east is
+// Highwater: an island with a downtown of towers on its waterfront and Camp
+// Kittiwake, the army base, on the heights behind, joined to the Downs by the
+// High Bridge.
 
 export const SEED = 0x6a11;
 
 export const MAP = {
-  /** The heightfield's rectangle: the town, the ridge and the Downs behind it. */
-  grid: { minX: -360, maxX: 360, minZ: -760, maxZ: 360 },
+  /** The heightfield's rectangle: the town, the ridge and the Downs behind it, and Highwater. */
+  grid: { minX: -360, maxX: 760, minZ: -760, maxZ: 360 },
   cell: 4,
   /** Where the player may roam. */
-  bounds: { minX: -330, maxX: 330, minZ: -705, maxZ: 350 },
+  bounds: { minX: -330, maxX: 735, minZ: -705, maxZ: 350 },
+  /** The old island's east edge: its houses are laid out as before Highwater was added. */
+  townEast: 330,
+  /** Downtown Highwater, on the island's waterfront. */
+  cityLevel: 5,
   townLevel: 3.2,
   dockLevel: 2.6,
   headLevel: 14,
@@ -62,7 +69,34 @@ export const COAST: [number, number, CoastType][] = [
   [-306, -680, 'cliff'],
 ];
 
-export type DistrictId = 'front' | 'steps' | 'market' | 'docks' | 'head' | 'downs';
+/** Highwater, the island across the strait, in the same order (land inside). */
+export const HIGHWATER_COAST: [number, number, CoastType][] = [
+  [396, -720, 'cliff'],
+  [540, -730, 'cliff'],
+  [690, -716, 'cliff'],
+  [712, -600, 'cliff'],
+  [706, -470, 'cliff'],
+  [714, -340, 'cliff'],
+  [708, -200, 'beach'],
+  [706, -30, 'quay'],
+  [560, -10, 'quay'],
+  [420, -12, 'quay'],
+  [392, -60, 'cliff'],
+  [388, -200, 'cliff'],
+  [396, -330, 'cliff'],
+  [386, -470, 'cliff'],
+  [394, -600, 'cliff'],
+];
+
+/** Every coastline: the old island, then Highwater. */
+export const COASTS: readonly (readonly [number, number, CoastType][])[] = [COAST, HIGHWATER_COAST];
+
+/** Highwater starts east of here (the strait is between). */
+export const HIGHWATER_X = 340;
+/** On Highwater, north of here is the heights (Camp Kittiwake), south of it downtown. */
+export const HEIGHTS_Z = -430;
+
+export type DistrictId = 'front' | 'steps' | 'market' | 'docks' | 'head' | 'downs' | 'city' | 'camp';
 
 export const DISTRICTS: Record<DistrictId, { name: string; blurb: string }> = {
   front: { name: 'The Front', blurb: 'Promenade, beach huts and the pier' },
@@ -71,9 +105,12 @@ export const DISTRICTS: Record<DistrictId, { name: string; blurb: string }> = {
   docks: { name: 'The Docks', blurb: 'Containers, cranes and a drift yard' },
   head: { name: 'Lighthouse Head', blurb: 'Cliff road to the lighthouse' },
   downs: { name: 'The Downs', blurb: 'Big skies, the ring road and the airfield' },
+  city: { name: 'Highwater', blurb: 'Towers, avenues and the waterfront' },
+  camp: { name: 'Camp Kittiwake', blurb: 'The army base on the Highwater heights' },
 };
 
 export function districtAt(x: number, z: number): DistrictId {
+  if (x > HIGHWATER_X) return z < HEIGHTS_Z ? 'camp' : 'city';
   if (z < -300) return 'downs';
   if (x < -150 || (x < -120 && z > 120)) return 'head';
   if (x > 135 && z > -80) return 'docks';
@@ -127,6 +164,32 @@ export const NODES: Record<string, [number, number]> = {
   un: [10, -624],
   uw: [-228, -402],
   ua: [10, -404],
+  // where the High Bridge leaves the ring road for Highwater
+  ux: [250, -470],
+  // Highwater: the waterfront, then four streets north, crossed by four avenues
+  hq1: [430, -48],
+  hq2: [510, -48],
+  hq3: [590, -48],
+  hq4: [670, -48],
+  h11: [430, -120],
+  h12: [510, -120],
+  h13: [590, -120],
+  h14: [670, -120],
+  h21: [430, -195],
+  h22: [510, -195],
+  h23: [590, -195],
+  h24: [670, -195],
+  h31: [430, -265],
+  h32: [510, -265],
+  h33: [590, -265],
+  h34: [670, -265],
+  h41: [430, -335],
+  h42: [510, -335],
+  h43: [590, -335],
+  h44: [670, -335],
+  // the top of the hill, where the High Bridge lands; and the camp gate
+  hb: [420, -505],
+  cg: [474, -560],
 };
 
 export type RoadKind = 'main' | 'street' | 'lane' | 'plaza' | 'pier' | 'yard';
@@ -142,6 +205,10 @@ export interface RoadDef {
   deckHeight?: number;
   /** Out of town (the Downs): its houses come from their own dice, after the town's. */
   outskirts?: boolean;
+  /** Where it crosses water it is a bridge: on its own deck, the land under it left alone. */
+  bridge?: boolean;
+  /** No houses along it (Highwater's towers and the camp are laid out by their own code). */
+  lots?: false;
 }
 
 export const ROADS: RoadDef[] = [
@@ -185,11 +252,41 @@ export const ROADS: RoadDef[] = [
     traffic: true,
     outskirts: true,
     path: [
-      'uj', [90, -387], [165, -391], 'ue', [250, -470], [238, -560], [160, -614], 'un', [-140, -614], [-238, -560],
+      'uj', [90, -387], [165, -391], 'ue', 'ux', [238, -560], [160, -614], 'un', [-140, -614], [-238, -560],
       [-250, -470], 'uw', [-165, -391], [-90, -387], 'uj',
     ],
   },
   { name: 'Airfield Way', kind: 'yard', width: 12, traffic: false, outskirts: true, path: ['uj', 'ua'] },
+  // ---- Highwater (laid out after everything above, so nothing above moves) ----
+  {
+    name: 'The High Bridge',
+    kind: 'main',
+    width: 12,
+    traffic: true,
+    outskirts: true,
+    bridge: true,
+    lots: false,
+    path: ['ux', [300, -482], [345, -492], [385, -500], 'hb'],
+  },
+  {
+    name: 'Highwater Hill',
+    kind: 'main',
+    width: 12,
+    traffic: true,
+    outskirts: true,
+    lots: false,
+    path: ['hb', [450, -482], [510, -455], [580, -420], [640, -372], 'h44'],
+  },
+  { name: 'Camp Road', kind: 'street', width: 10, traffic: false, outskirts: true, lots: false, path: ['hb', [448, -532], 'cg'] },
+  { name: 'The Waterfront', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq1', 'hq2', 'hq3', 'hq4'] },
+  { name: 'Tide Street', kind: 'street', width: 10, traffic: true, outskirts: true, lots: false, path: ['h11', 'h12', 'h13', 'h14'] },
+  { name: 'Kelp Street', kind: 'street', width: 10, traffic: true, outskirts: true, lots: false, path: ['h21', 'h22', 'h23', 'h24'] },
+  { name: 'Anchor Street', kind: 'street', width: 10, traffic: true, outskirts: true, lots: false, path: ['h31', 'h32', 'h33', 'h34'] },
+  { name: 'Lantern Street', kind: 'street', width: 10, traffic: true, outskirts: true, lots: false, path: ['h41', 'h42', 'h43', 'h44'] },
+  { name: 'First Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq1', 'h11', 'h21', 'h31', 'h41'] },
+  { name: 'Second Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq2', 'h12', 'h22', 'h32', 'h42'] },
+  { name: 'Third Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq3', 'h13', 'h23', 'h33', 'h43'] },
+  { name: 'Fourth Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq4', 'h14', 'h24', 'h34', 'h44'] },
 ];
 
 // ---- Zones -----------------------------------------------------------------
@@ -214,7 +311,22 @@ export const ZONES: FlatZone[] = [
   { name: 'Lighthouse Green', x0: -272, z0: 214, x1: -224, z1: 262, height: 'auto', surface: 'grass', reserve: true },
   { name: 'Jumpers Point', x0: -284, z0: 80, x1: -250, z1: 104, height: 'auto', surface: 'tarmac', reserve: true },
   { name: 'Airfield', x0: -214, z0: -506, x1: 214, z1: -404, height: MAP.downsLevel, surface: 'tarmac', reserve: true },
+  { name: 'Camp Kittiwake', x0: 474, z0: -690, x1: 690, z1: -520, height: MAP.downsLevel, surface: 'concrete', reserve: true },
 ];
+
+/** Gull Park: one downtown block left green, with a fountain in the middle. */
+export const GULL_PARK = { x0: 600, z0: -256, x1: 660, z1: -204 } as const;
+
+/** Camp Kittiwake: the fence round the flat ground, the gate on its west side. */
+export const CAMP = {
+  x0: 478,
+  z0: -686,
+  x1: 686,
+  z1: -524,
+  gate: { x: 478, z: -560 },
+  helipad: { x: 640, z: -560, yaw: Math.PI },
+  parade: { x: 560, z: -600 },
+} as const;
 
 /** The airfield on the Downs: a runway running east and west, the apron, hangars and tower to the south of it. */
 export const AIRFIELD = {
@@ -238,7 +350,7 @@ export const AIRFIELD = {
 export const HELIPAD = { x: 186, z: 188, yaw: Math.PI, clear: 9 };
 
 /** Every helicopter's home: the quay, and the airfield. */
-export const HELIPADS: readonly { x: number; z: number; yaw: number }[] = [HELIPAD, AIRFIELD.helipad];
+export const HELIPADS: readonly { x: number; z: number; yaw: number }[] = [HELIPAD, AIRFIELD.helipad, CAMP.helipad];
 
 /** Where the speedboats wait: off the beach either side of the pier, and in the harbour by the quay. */
 export const MOORINGS: readonly { x: number; z: number; yaw: number }[] = [
@@ -266,6 +378,10 @@ export const LANDMARKS = {
   downs: { x: 0, z: -560, yaw: Math.PI / 2 },
   airfield: { x: 10, z: -398, yaw: Math.PI },
   runway: { x: -170, z: -470, yaw: Math.PI / 2 },
+  highwater: { x: 550, z: -158, yaw: 0 },
+  waterfront: { x: 550, z: -36, yaw: Math.PI / 2 },
+  highBridge: { x: 240, z: -468, yaw: Math.PI / 2 },
+  camp: { x: 560, z: -580, yaw: Math.PI / 2 },
 } as const;
 
 export type LandmarkId = keyof typeof LANDMARKS;

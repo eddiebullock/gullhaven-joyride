@@ -147,7 +147,7 @@ export class Buildings {
   private layFrontages(outskirts: boolean): void {
     const rng = this.rng;
     for (const r of this.roads.roads) {
-      if (r.def.kind === 'pier' || r.def.kind === 'yard') continue;
+      if (r.def.kind === 'pier' || r.def.kind === 'yard' || r.def.lots === false) continue;
       if (!!r.def.outskirts !== outskirts) continue;
       const step = r.pts.length > 1 ? r.pts[1]!.s : 2;
       for (const side of [-1, 1]) {
@@ -184,8 +184,9 @@ export class Buildings {
     const rng = this.rng;
     const b = MAP.bounds;
     // from the ridge south: the Downs are open country, with no blocks to fill
+    // (and only the old island: Highwater's towers are laid out by world/towers)
     for (let z = TOWN_NORTH; z < b.maxZ; z += 9) {
-      for (let x = b.minX; x < b.maxX; x += 9) {
+      for (let x = b.minX; x < MAP.townEast; x += 9) {
         const px = x + rng.range(-2, 2);
         const pz = z + rng.range(-2, 2);
         const district = districtAt(px, pz);
@@ -595,4 +596,7 @@ const STYLE: Record<DistrictId, Style> = {
   docks: { w: [18, 30], d: [14, 22], floors: [1, 1], bay: 9, shops: 0, awnings: 0, roof: 'gable', gap: 4 },
   head: { w: [6, 8], d: [7, 8], floors: [1, 2], bay: 3, shops: 0, awnings: 0, roof: 'gable', roofColor: PALETTE.roofSlate, gap: 6 },
   downs: { w: [7, 10], d: [7, 9], floors: [1, 2], bay: 3, shops: 0, awnings: 0, roof: 'gable', roofColor: PALETTE.roofTerracotta, gap: 12 },
+  // never used for houses (towers.ts and camp.ts build these), but every district needs a style
+  city: { w: [10, 16], d: [10, 14], floors: [4, 6], bay: 3.2, shops: 0.8, awnings: 0.3, roof: 'flat', gap: 0 },
+  camp: { w: [8, 12], d: [6, 8], floors: [1, 1], bay: 3, shops: 0, awnings: 0, roof: 'flat', gap: 8 },
 };

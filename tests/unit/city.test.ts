@@ -2,9 +2,10 @@
 // the physics heightfield matches the visible terrain, and resets land on a road.
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DROP_TARGET, skyCourses } from '../../src/challenges/challenges';
+import { DROP_TARGET, resolveChallenges, skyCourses } from '../../src/challenges/challenges';
+import type { WorldLike } from '../../src/core/types';
 import { initPhysics, Physics } from '../../src/core/physics';
-import { AIRFIELD, LANDMARKS, MAP, NODES } from '../../src/world/layout';
+import { AIRFIELD, CAMP, GULL_PARK, LANDMARKS, MAP, NODES } from '../../src/world/layout';
 import { RoadNetwork } from '../../src/world/roads';
 import { baseHeight, Terrain } from '../../src/world/terrain';
 
@@ -156,5 +157,80 @@ describe('city layout', () => {
     expect(terrain.heightAt(20, 85)).toBeGreaterThan(1.5);
     expect(terrain.heightAt(0, 300)).toBeLessThan(-1);
     expect(terrain.heightAt(-330, 0)).toBeLessThan(-1);
+  });
+});
+
+describe('Highwater', () => {
+  /** Steepest rise or fall between samples along a road. */
+  function worstGrade(name: string): number {
+    const r = roads.roads.find((x) => x.def.name === name)!;
+    expect(r, name).toBeTruthy();
+    let worst = 0;
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1]!;
+      const b = r.pts[i]!;
+      worst = Math.max(worst, Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) || 1));
+    }
+    return worst;
+  }
+
+  it('lays downtown flat by the water, with sea in the strait between it and the old town', () => {
+    for (const [x, z] of [
+      [470, -84],
+      [550, -158],
+      [630, -84],
+      [470, -300],
+      [630, -300],
+      [(GULL_PARK.x0 + GULL_PARK.x1) / 2, (GULL_PARK.z0 + GULL_PARK.z1) / 2],
+    ] as const)
+      expect(Math.abs(terrain.heightAt(x, z) - MAP.cityLevel), `${x},${z}`).toBeLessThan(0.6);
+    for (const z of [-100, -250, -400, -600]) expect(terrain.heightAt(355, z), `strait at z ${z}`).toBeLessThan(-2);
+    // and sea past Highwater's own coast
+    expect(terrain.heightAt(MAP.bounds.maxX - 4, -300)).toBeLessThan(-2);
+  });
+
+  it('puts Camp Kittiwake on a level yard up on the heights', () => {
+    const ys: number[] = [];
+    for (let x = CAMP.x0 + 8; x <= CAMP.x1 - 8; x += 16) for (let z = CAMP.z0 + 8; z <= CAMP.z1 - 8; z += 16) ys.push(terrain.heightAt(x, z));
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.5);
+    expect(Math.min(...ys)).toBeGreaterThan(MAP.cityLevel + 20);
+  });
+
+  it('carries the High Bridge high over the strait at a gentle grade', () => {
+    const r = roads.roads.find((x) => x.def.name === 'The High Bridge')!;
+    const span = r.pts.filter((p) => p.span);
+    expect(span.length).toBeGreaterThan(30);
+    let wet = 0;
+    for (const p of span) {
+      expect(p.y, `deck at ${p.x.toFixed(0)}`).toBeGreaterThan(20);
+      if (terrain.heightAt(p.x, p.z) < 0) wet++;
+    }
+    expect(wet, 'samples over the water').toBeGreaterThan(20);
+    expect(worstGrade('The High Bridge')).toBeLessThan(0.06);
+    // the way down into downtown is steep but drivable
+    expect(worstGrade('Highwater Hill')).toBeLessThan(0.15);
+  });
+
+  it('runs two races over there, each starting in a ring of its own', () => {
+    const world = { roads, heightAt: (x: number, z: number) => terrain.heightAt(x, z), landmarks: {} } as unknown as WorldLike;
+    const warn = console.warn;
+    console.warn = () => {};
+    const list = resolveChallenges(world);
+    console.warn = warn;
+    for (const id of ['bridge-run', 'skyline']) {
+      const c = list.find((x) => x.id === id)!;
+      expect(c, id).toBeTruthy();
+      console.log(`${id}: ${c.length.toFixed(0)} m, ${c.checkpoints.length} checkpoints, medals ${c.medals.join(' / ')} s`);
+      expect(c.start.x, id).toBeGreaterThan(MAP.townEast - 100);
+      expect(c.checkpoints.length).toBeGreaterThanOrEqual(4);
+      for (const o of list) {
+        if (o.id === id) continue;
+        expect(Math.hypot(o.start.x - c.start.x, o.start.z - c.start.z), `${id} and ${o.id}`).toBeGreaterThan(40);
+      }
+    }
+    // the bridge race crosses the strait
+    const bridge = list.find((x) => x.id === 'bridge-run')!;
+    expect(bridge.path.some((p) => p.y > 25 && terrain.heightAt(p.x, p.z) < 0)).toBe(true);
+    expect(list.find((x) => x.id === 'skyline')!.night).toBe(true);
   });
 });

@@ -42,7 +42,7 @@ import { Hud } from './ui/hud';
 import { CityMap, type MapData, type MapLive } from './ui/map';
 import { Minimap } from './ui/minimap';
 import { el } from './ui/dom';
-import { AIRFIELD, DISTRICTS, HELIPADS, MOORINGS } from './world/layout';
+import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS } from './world/layout';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -423,8 +423,10 @@ export class Game {
       this.minimap.setVisible(false);
     }
     const b = this.world.bounds;
-    this.cam.titlePath.center.set((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
-    this.cam.titlePath.radius = Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.33;
+    // the title camera circles the old town (Highwater would pull it out over the strait)
+    const east = this.world.roads ? Math.min(b.maxX, MAP.townEast) : b.maxX;
+    this.cam.titlePath.center.set((b.minX + east) / 2, 0, (b.minZ + b.maxZ) / 2);
+    this.cam.titlePath.radius = Math.min(east - b.minX, b.maxZ - b.minZ) * 0.33;
     this.physics.step();
     for (const v of this.vehicles) v.afterStep();
     progress(0.95, 'Warming up');
@@ -948,6 +950,11 @@ export class Game {
       ...place('downs', DISTRICTS.downs.name, true),
       ...place('notch', 'The Notch', false, 34, 0),
       ...place('runway', 'Airfield', false, 170, 36),
+      ...place('highwater', DISTRICTS.city.name, true, 0, -10),
+      ...place('camp', DISTRICTS.camp.name, true, 0, 0),
+      ...place('highBridge', 'The High Bridge', false, 92, -30),
+      ...place('waterfront', 'The Waterfront', false, 0, 6),
+      ...place('highwater', 'Gull Park', false, 80, -72),
     ];
     this.mapDataCache = {
       bounds: w.bounds,

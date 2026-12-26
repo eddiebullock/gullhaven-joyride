@@ -26,6 +26,8 @@ export interface RoadSample {
   district: DistrictId;
   /** Inside a junction disc (no ribbon, no markings). */
   inJunction: boolean;
+  /** On a bridge, clear of the land under it (world/bridges builds its deck). */
+  span?: boolean;
 }
 
 export interface Road {
@@ -69,7 +71,7 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const TOWN: Record<DistrictId, boolean> = { front: true, market: true, steps: true, docks: false, head: false, downs: false };
+const TOWN: Record<DistrictId, boolean> = { front: true, market: true, steps: true, docks: false, head: false, downs: false, city: true, camp: false };
 
 interface SegHit {
   road: Road;
@@ -228,6 +230,16 @@ export class RoadNetwork implements Flattener {
     for (const r of this.roads) {
       const m = r.pts.length;
       let y = r.pts.map((p) => this.base(p.x, p.z));
+      if (r.def.bridge) {
+        // one even line from end to end with a gentle rise in the middle; the
+        // land at either end is brought to it, the water and cliffs are spanned
+        const y0 = y[0]!;
+        const y1 = y[m - 1]!;
+        y = r.pts.map((p) => {
+          const t = p.s / r.length;
+          return y0 + (y1 - y0) * t + 2.2 * Math.sin(Math.PI * t);
+        });
+      }
       for (let pass = 0; pass < 3; pass++) {
         const next = new Array<number>(m);
         for (let i = 0; i < m; i++) {
@@ -310,6 +322,7 @@ export class RoadNetwork implements Flattener {
         const deck = Math.max(r.def.deckHeight, y0);
         for (const p of r.pts) p.y = y0 + (deck - y0) * smoothstep(12, 32, p.s);
       }
+      if (r.def.bridge) for (const p of r.pts) p.span = p.y - this.base(p.x, p.z) > 1.2;
     }
     // 4. Junctions: the outline joins each road's edges where it leaves the
     // others' carriageways; samples inside are paved by the junction itself.
@@ -403,7 +416,7 @@ export class RoadNetwork implements Flattener {
     this.eachNear(x, z, (hit) => {
       const r = hit.road;
       const s = r.pts[hit.i]!;
-      if (r.def.deckHeight !== undefined && s.s > 10) return;
+      if ((r.def.deckHeight !== undefined && s.s > 10) || s.span) return;
       const hp = this.heightOn(r, hit.i, hit.t);
       const core = r.half + Math.max(r.pavement, 1.5);
       if (hit.d > core + this.reach) return;
@@ -583,7 +596,8 @@ export class RoadNetwork implements Flattener {
           // right of travel is (tz, -tx) negated: left = (tz, -tx)
           const x = s.x - s.tz * u;
           const z = s.z + s.tx * u;
-          return new Vector3(x, ground(x, z) + lift, z);
+          // a bridge lies on its own deck (the land at its ends is flattened to it)
+          return new Vector3(x, (r.def.bridge ? s.y : ground(x, z)) + lift, z);
         };
         const a0 = P(a, u0);
         const a1 = P(a, u1);

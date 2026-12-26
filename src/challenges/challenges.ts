@@ -182,6 +182,30 @@ const DEFS: Def[] = [
     pace: 1.3,
   },
   {
+    id: 'bridge-run',
+    kind: 'race',
+    name: 'Bridge Run',
+    blurb: 'From the Downs over the High Bridge, down Highwater Hill, along Fourth Avenue under the towers and onto the Waterfront.',
+    route: ['ux', 'hb', 'h44', 'hq4', 'hq2'],
+    lead: 20,
+    trimEnd: 12,
+    // calibrated with the race bot in the Swift Nine (35.4 s): gold just under it
+    pace: 1.05,
+    rewards: [150, 350, 750],
+  },
+  {
+    id: 'skyline',
+    kind: 'race',
+    name: 'Skyline Sprint',
+    blurb: 'The clock jumps to midnight. Zigzag up through downtown under the lit towers, from the Waterfront to Lantern Street. Every corner is square.',
+    route: ['hq1', 'h11', 'h12', 'h22', 'h23', 'h33', 'h34', 'h44'],
+    lead: 14,
+    trimEnd: 10,
+    night: true,
+    // six square corners in half a kilometre: the race bot took 40.3 s, so gold sits just under that
+    pace: 2.05,
+  },
+  {
     id: 'pier-sprint',
     kind: 'run',
     name: 'Pier Sprint',
