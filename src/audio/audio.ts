@@ -17,6 +17,7 @@ export type Sfx =
   | 'chip'
   | 'gull'
   | 'whoosh'
+  | 'bark'
   | 'ticket'
   | 'shove'
   | 'door'
@@ -220,6 +221,13 @@ export class AudioSystem {
         break;
       case 'jump':
         this.tone(out, t, 0.14, 'triangle', 280 * p, 520 * p, 0.2 * v);
+        break;
+      case 'bark':
+        // a terrier's double yap: a quick rough rise and fall, twice
+        for (let i = 0; i < 2; i++) {
+          this.tone(out, t + i * 0.17, 0.09, 'sawtooth', 520 * p, 330 * p, 0.16 * v, 0.004);
+          this.noiseBurst(out, t + i * 0.17, 0.08, 'bandpass', 1400 * p, 700 * p, 0.12 * v, 2);
+        }
         break;
       case 'whoosh':
         this.noiseBurst(out, t, 0.4, 'bandpass', 400, 2400, 0.35 * v, 1.5);

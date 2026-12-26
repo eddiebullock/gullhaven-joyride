@@ -29,6 +29,8 @@ import { Life } from './crime/life';
 import { Feel } from './fx/feel';
 import { Fx } from './fx/fx';
 import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
+import { Dog } from './player/dog';
+import { PLANE } from './vehicles/craft';
 import { Parachute } from './player/parachute';
 import { armourScale, buy as buyItem, gunById, nextGun, outfitById, outfitLook, ownedGuns, tunedSpec, type Purchase } from './shop/catalogue';
 import { Stores, type Store } from './shop/stores';
@@ -66,6 +68,10 @@ export class Game {
   hero!: Hero;
   heroModel!: HeroModel;
   readonly chute = new Parachute();
+  /** When her aircraft last left the ground (-1 while it is down), for the flying tips. */
+  private airborneAt = -1;
+  /** Biscuit, her dog: always with her. */
+  dog!: Dog;
   /** Cars further than this from the camera are not drawn (from the quality preset). */
   private vehicleDraw = 230;
   readonly cam: CameraRig;
@@ -311,6 +317,17 @@ export class Game {
     this.hero.root.add(this.heroModel.root);
     this.hero.root.add(this.chute.root);
     this.scene.add(this.hero.root);
+    this.dog = new Dog({
+      hero: this.hero,
+      groundAt: (x, z, from) => this.physics.groundHeight(x, z, from),
+      heightAt: (x, z) => this.world.heightAt(x, z),
+      seaLevel: this.world.seaLevel,
+      bark: (volume) => this.audio.play('bark', { volume, pitch: 0.95 + Math.random() * 0.12 }),
+    });
+    this.scene.add(this.dog.root);
+    this.events.on('wanted:level', (e) => {
+      if (e.level > 0) this.dog.bark(0.8);
+    });
     this.cam.snapBehind(sp.yaw);
     this.feel = new Feel({
       fx: this.fx,
@@ -761,6 +778,7 @@ export class Game {
     hero.render(alpha);
     this.heroModel.update(dt, hero.anim(), hero.vehicle);
     this.chute.update(dt, hero.chute, hero.facing, hero.flaring);
+    if (this.playing) this.dog.update(dt);
 
     if (this.photo) this.updatePhoto(dt);
 
@@ -1341,7 +1359,7 @@ export class Game {
     if (v && hero.state === 'driving') {
       this.hud.setVehicle(v.spec.name, this.audio.stationName);
       this.hud.setSpeed(v.phys.speed, v.phys.boostFuel / 3);
-      this.hud.setPrompt(this.challenges.prompt || this.stores.prompt);
+      this.hud.setPrompt(this.challenges.prompt || this.stores.prompt || this.flyHelp(v));
       this.hud.updateHints(dt, v.spec.mode === 'heli' || v.spec.mode === 'plane' ? v.spec.mode : 'car');
     } else {
       this.hud.setVehicle(null);
@@ -1360,6 +1378,25 @@ export class Game {
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));
     }
+  }
+
+  /** In an aircraft: how to get it up, then for a few seconds how to fly it. */
+  private flyHelp(v: Vehicle): string {
+    const mode = v.spec.mode;
+    if (mode !== 'plane' && mode !== 'heli') return '';
+    const both = (keys: string, touch: string) => `<span class="keys-only">${keys}</span><span class="touch-only">${touch}</span>`;
+    const p = v.phys;
+    if (!p.flying) {
+      this.airborneAt = -1;
+      if (mode === 'heli') return both('Hold <kbd>Space</kbd> to lift off', 'Hold <kbd>Up</kbd> to lift off');
+      if (p.forwardSpeed >= PLANE.rotate) return both('<kbd>Space</kbd> Take off!', '<kbd>Up</kbd> Take off!');
+      return both('Hold <kbd>W</kbd> down the runway, then <kbd>Space</kbd> at 60 mph to take off', 'Hold <kbd>Faster</kbd>, then <kbd>Up</kbd> at 60 mph to take off');
+    }
+    if (this.airborneAt < 0) this.airborneAt = this.simTime;
+    if (this.simTime - this.airborneAt > 9) return '';
+    return mode === 'plane'
+      ? both('<kbd>A</kbd> <kbd>D</kbd> bank, <kbd>Space</kbd> climb, <kbd>Shift</kbd> dive, <kbd>F</kbd> jump out', 'Steer with the stick, <kbd>Up</kbd> and <kbd>Down</kbd> to climb and dive')
+      : both('<kbd>W</kbd> forward, <kbd>A</kbd> <kbd>D</kbd> turn, <kbd>Shift</kbd> down, <kbd>F</kbd> jump out', 'Steer with the stick, <kbd>Up</kbd> and <kbd>Down</kbd>');
   }
 
   private updateDebug(dt: number): void {
