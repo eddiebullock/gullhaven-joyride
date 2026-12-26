@@ -1,12 +1,14 @@
-// Pause menu: resume, challenges, progress and stats, save codes, volume,
-// graphics, police, the minimap, controls, skip time, fullscreen and reset
-// position.
+// Pause menu: resume, challenges, gear, progress and stats, save codes,
+// volume, graphics, police, the minimap, controls, skip time, fullscreen and
+// reset position. The shops draw into the same panel.
 
 import type { ChallengeRow } from '../challenges/challenges';
 import { MEDAL_NAMES } from '../challenges/rules';
 import type { QualityLevel, SaveData } from '../core/save';
 import type { StatGroup } from '../core/stats';
+import type { Store } from '../shop/stores';
 import { el, escapeHtml } from './dom';
+import { renderGear, renderStore, type ShopActions } from './shopScreen';
 
 export interface PauseActions {
   resume(): void;
@@ -24,6 +26,7 @@ export interface PauseActions {
   challengeActive(): string | null;
   showWay(id: string): void;
   giveUp(): void;
+  shop: ShopActions;
 }
 
 const KIND_NAMES = { race: 'Race', run: 'Foot race', smash: 'Smash', getaway: 'Getaway', jump: 'Stunt', drift: 'Drift', air: 'Big air', hunt: 'Hunt' } as const;
@@ -34,7 +37,8 @@ const CONTROLS: [string, string, string][] = [
   ['<kbd>Space</kbd>', 'Jump', 'Handbrake'],
   ['<kbd>F</kbd>', 'Get in', 'Get out (rolls if moving)'],
   ['<kbd>E</kbd>', 'Shove, punch, rob a shop', 'Horn (siren in a police car)'],
-  ['<kbd>Q</kbd>', 'Shoot', 'Shoot from the window'],
+  ['<kbd>Q</kbd>', 'Shoot (hold for an automatic)', 'Shoot from the window'],
+  ['<kbd>V</kbd> or <kbd>1</kbd> to <kbd>6</kbd>', 'Swap gun (the ones she owns)', 'Swap gun'],
   ['<kbd>C</kbd>', '', 'Look back'],
   ['<kbd>G</kbd>', 'Dance', 'Headlights'],
   ['<kbd>R</kbd>', 'Unstick', 'Reset vehicle'],
@@ -55,7 +59,8 @@ const TOUCH_CONTROLS: [string, string, string][] = [
   ['Get in, Get out', 'Take any vehicle (it glows when one is close)', 'Get out'],
   ['Punch', 'Shove, punch, rob a shop', ''],
   ['Horn', '', 'Horn (siren in a police car)'],
-  ['Shoot', 'Shoot', 'Shoot from the window'],
+  ['Shoot', 'Shoot (hold for an automatic)', 'Shoot from the window'],
+  ['Swap gun', 'The next gun she owns', ''],
   ['Radio, Reset', '', 'Change station, put the car back on the road'],
   ['Menu, Map, Photo', 'Pause, the town map, photo mode', 'The same'],
 ];
@@ -96,6 +101,14 @@ export class PauseMenu {
     this.renderMain();
   }
 
+  /** A shop she has stopped at, in place of the menu. */
+  showStore(store: Store): void {
+    this.open = true;
+    this.root.style.display = 'grid';
+    this.body.scrollTop = 0;
+    renderStore(this.body, store, this.actions.shop);
+  }
+
   hide(): void {
     this.open = false;
     this.root.style.display = 'none';
@@ -107,6 +120,7 @@ export class PauseMenu {
 
   private renderMain(): void {
     const s = this.actions.settings();
+    this.body.removeAttribute('data-store');
     this.body.innerHTML = '';
     this.body.scrollTop = 0;
     el('h2', '', 'Paused', this.body);
@@ -126,6 +140,12 @@ export class PauseMenu {
     const chal = el('button', '', 'Challenges', btns);
     chal.setAttribute('data-testid', 'challenges');
     chal.onclick = () => this.renderChallenges();
+    const gear = el('button', '', 'Gear', btns);
+    gear.setAttribute('data-testid', 'gear-button');
+    gear.onclick = () => {
+      this.body.scrollTop = 0;
+      renderGear(this.body, this.actions.shop, () => this.renderMain());
+    };
     const progress = el('button', '', 'Progress', btns);
     progress.setAttribute('data-testid', 'progress');
     progress.onclick = () => this.renderProgress();

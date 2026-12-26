@@ -31,6 +31,7 @@ const FOOT: Btn[] = [
   { label: 'Shoot', code: 'KeyQ', cls: 'c', id: 'shoot' },
   { label: 'Get in', code: 'KeyF', cls: 'd', id: 'get-in' },
   { label: 'Dance', code: 'KeyG', cls: 'e small', id: 'dance' },
+  { label: 'Swap gun', code: 'KeyV', cls: 'f small', id: 'swap' },
 ];
 
 const CAR: Btn[] = [

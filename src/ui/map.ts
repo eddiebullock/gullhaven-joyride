@@ -33,6 +33,24 @@ export interface MapLive {
   markers: readonly MapMarker[];
   /** Where she asked to be shown the way to, if anywhere. */
   waypoint: { x: number; z: number } | null;
+  /** The shops (green $ signs). */
+  stores?: readonly { x: number; z: number }[];
+}
+
+/** A shop on the maps: a green disc with a dollar sign. */
+export function drawStore(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = '#1c7a4a';
+  c.fill();
+  c.lineWidth = Math.max(1.5, r * 0.2);
+  c.strokeStyle = '#7cf0a4';
+  c.stroke();
+  c.fillStyle = '#f6e7c8';
+  c.font = `700 ${Math.round(r * 1.35)}px 'Oswald Variable', sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('$', x, y + r * 0.06);
 }
 
 export type MarkerKind = ChallengeKind;
@@ -293,7 +311,11 @@ export class CityMap {
       c.lineWidth = 1.5 * dpr;
       c.stroke();
     }
-    // challenges
+    // shops, then challenges
+    for (const s of live.stores ?? []) {
+      const [x, y] = this.px(s.x, s.z);
+      drawStore(c, x, y, 9 * dpr);
+    }
     for (const m of live.markers) {
       const [x, y] = this.px(m.x, m.z);
       drawMarker(c, m.kind, x, y, 9 * dpr, m.medal);
@@ -326,6 +348,7 @@ export class CityMap {
       (live.police.length ? '<span class="cop">Police</span>' : '') +
       '<span class="ramp">Ramps</span>' +
       (live.markers.length ? '<span class="challenge">Challenges</span>' : '') +
+      (live.stores?.length ? '<span class="shop">Shops</span>' : '') +
       '<span class="keys-only"><kbd>M</kbd> or <kbd>Esc</kbd> close</span><span class="touch-only">Tap anywhere to close</span>';
   }
 

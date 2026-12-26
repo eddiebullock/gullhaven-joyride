@@ -59,8 +59,13 @@ export const GROUPS = {
   cameraRay: groups(G.SENSOR, G.STATIC),
   /** Ground probe used for spawning. */
   groundRay: groups(G.SENSOR, G.STATIC),
-  /** Foam and shove queries. */
-  hitQuery: groups(G.SENSOR, G.STATIC | G.VEHICLE | G.PROP | G.PED),
+  /**
+   * Bullets, rockets and grenades: the world, cars and loose props. A query
+   * only hits a collider whose filter takes the query's membership too, and
+   * cars and props filter out SENSOR, so the membership here is VEHICLE.
+   * People are left out: they have their own hit test (Peds.raycast).
+   */
+  hitQuery: groups(G.VEHICLE, G.STATIC | G.VEHICLE | G.PROP),
 } as const;
 
 export class Physics {

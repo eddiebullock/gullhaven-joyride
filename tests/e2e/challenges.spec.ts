@@ -341,6 +341,34 @@ test('the foot race, the midnight run, drifting, big air and the beacon hunt', a
   s = await state(page);
   expect(s.challenges.beacons.medal).toBe(3);
 
+  // the golden chip hunt: eight chip spots, one in mid-air, grabbed within a sphere
+  const chipHunt = list.find((c: any) => c.id === 'chip-hunt');
+  expect(chipHunt.checkpoints.length).toBe(8);
+  expect(chipHunt.medals[2]).toBeLessThan(chipHunt.medals[1]);
+  console.log('chip hunt', Math.round(chipHunt.length), 'm', chipHunt.medals);
+  const high = chipHunt.checkpoints.filter((p: any) => p.y > 5.5 && p.x > 100 && p.z > 200 && p.z < 230);
+  expect(high.length).toBeGreaterThanOrEqual(1);
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), chipHunt);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.startChallenge('chip-hunt'));
+  // driving right under the airborne chip does not count
+  const airChip = high.reduce((a: any, b: any) => (b.y > a.y ? b : a));
+  await page.evaluate((p) => (window as any).__game.moveTo(p.x, p.z), airChip);
+  await simWait(page, 0.4);
+  expect((await state(page)).challenge.cp).toBe(0);
+  for (let i = 0; i < chipHunt.checkpoints.length; i++) {
+    const p = chipHunt.checkpoints[i];
+    // put the car right on the chip, in the air if that is where it hangs
+    await page.evaluate((p) => {
+      const v = (window as any).__game.game.hero.vehicle;
+      v.place(p.x, p.y - 0.4, p.z, Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+    }, p);
+    if (i < chipHunt.checkpoints.length - 1) await page.waitForFunction((n) => (window as any).__game.state().challenge.cp >= n, i + 1, { timeout: 120_000 });
+  }
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges['chip-hunt'].medal).toBe(3);
+
   // the Challenges screen names the new kinds
   await page.keyboard.press('Escape');
   await page.getByTestId('challenges').click();

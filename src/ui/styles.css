@@ -770,6 +770,10 @@ button {
   background: var(--ink);
   box-shadow: 0 0 0 2px #ffcf3a;
 }
+.citymap .legend .shop::before {
+  background: #1c7a4a;
+  box-shadow: 0 0 0 2px #7cf0a4;
+}
 .citymap .legend span:last-child::before,
 .citymap .legend .keys-only::before,
 .citymap .legend .touch-only::before {
@@ -898,6 +902,7 @@ body.touch .keys-only {
 .t-foot .c { --x: 32px; --y: 132px; }
 .t-foot .d { --x: 128px; --y: 108px; }
 .t-foot .e { --x: 222px; --y: 20px; }
+.t-foot .f { --x: 46px; --y: 222px; }
 .t-car .gas { --x: 18px; --y: 18px; }
 .t-car .brake { --x: 114px; --y: 18px; }
 .t-car .b { --x: 118px; --y: 130px; }
@@ -1476,6 +1481,64 @@ body.touch .hud.chal-on .hints {
 }
 .crow.hunt {
   border-left-color: #f4f8ff;
+}
+.crow.shop {
+  border-left-color: #3ddc84;
+}
+
+/* ---- the shops ---- */
+.shoptop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shoptop .note {
+  margin: 0 0 8px;
+}
+.cash-pill {
+  flex: none;
+  padding: 4px 14px 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #7cf0a4;
+  font-size: 20px;
+  font-weight: 700;
+}
+.shoph {
+  margin: 10px 0 0;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(28, 43, 69, 0.35);
+}
+.panel .swatches.pick button.swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(28, 43, 69, 0.35);
+}
+.panel .swatches.pick button.swatch.on {
+  border: 3px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--cream), 0 0 0 4px var(--marmalade);
+}
+.panel button.poor {
+  background: rgba(28, 43, 69, 0.18);
+  color: rgba(28, 43, 69, 0.7);
 }
 .crow .cinfo {
   flex: 1;

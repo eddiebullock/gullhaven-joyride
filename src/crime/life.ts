@@ -26,6 +26,7 @@ import { Shops } from './shops';
 import { Wanted } from './wanted';
 import { Gulls, type FlockSpot } from '../world/gulls';
 import { chipSpots, GoldenChips, type ChipSpot } from './chips';
+import { gunById, INCOGNITO_LOSE, outfitById, VEST } from '../shop/catalogue';
 import { SEED } from '../world/layout';
 
 export interface LifeHost {
@@ -47,6 +48,8 @@ export interface LifeHost {
   policeEnabled(): boolean;
   playing(): boolean;
   writeSave(): void;
+  /** Places no shop can be robbed: the doors of the stores she buys from. */
+  noRob?: readonly { x: number; z: number }[];
 }
 
 const _feet = new Vector3();
@@ -86,9 +89,12 @@ export class Life {
       peds: () => this.peds,
       traffic: () => this.traffic,
       vehicles: h.vehicles,
+      gun: () => gunById(h.save.shop.gun),
+      seaLevel: () => h.world.seaLevel,
       hurtHero: (n) => this.hurtHero(n),
     });
-    this.shops = new Shops(h.world.shops ?? []);
+    const keep = h.noRob ?? [];
+    this.shops = new Shops((h.world.shops ?? []).filter((s) => !keep.some((k) => Math.hypot(k.x - s.x, k.z - s.z) < 6)));
     const roads = h.world.roads;
     if (roads) {
       const lanes = new LaneGraph(roads);
@@ -133,7 +139,7 @@ export class Life {
       h.scene.add(this.peds.root);
     }
     this.chips = new GoldenChips(chipSpots(h.world, h.physics), h.save.chips);
-    h.scene.add(this.pickups.mesh, this.combat.tracers.lines, this.chips.mesh);
+    h.scene.add(this.pickups.mesh, this.combat.tracers.lines, this.chips.mesh, this.combat.projectileMesh);
 
     const props = h.world.props;
     if (props) {
@@ -327,6 +333,8 @@ export class Life {
   hurtHero(amount: number): void {
     const hero = this.h.hero();
     if (this.grace > 0 || hero.health <= 0) return;
+    // body armour takes the edge off everything
+    if (this.h.save.shop.vest) amount *= VEST.scale;
     this.h.cam.shake(Math.min(0.4, amount * 0.02));
     if (hero.hurt(amount)) this.knockedOut();
   }
@@ -383,7 +391,9 @@ export class Life {
     }
     this.traffic?.step(dt, vehicles, obs);
     this.police?.step(dt, vehicles, obs);
-    this.combat.fixed(dt, this.h.playing() && this.h.input.pressed('fire'));
+    const playing = this.h.playing();
+    this.combat.fixed(dt, playing && this.h.input.pressed('fire'), playing && this.h.input.held('fire'));
+    this.combat.fixedProjectiles(dt);
   }
 
   /** After physics: people move and get hit, Smal gets hit. */
@@ -463,6 +473,7 @@ export class Life {
     this.combat.update(dt);
     this.combat.updateVehicles(dt);
     const seen = this.police ? this.police.seesHero(dt) : false;
+    this.wanted.loseScale = outfitById(h.save.shop.outfit).perk === 'incognito' ? INCOGNITO_LOSE : 1;
     if (playing) this.wanted.update(dt, seen);
 
     // arrests need officers on her continuously

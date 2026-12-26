@@ -1,6 +1,6 @@
 // Challenges: races through checkpoints (one at midnight, one on foot), timed
 // smash sprees, getaways from a sudden burst of heat, the big jump, a drift
-// session, a minute of big air and a beacon hunt. Each has a glowing start ring somewhere in town;
+// session, a minute of big air, a beacon hunt and a golden chip hunt. Each has a glowing start ring somewhere in town;
 // she stops inside it, a countdown runs, and the clock starts. Results earn
 // bronze, silver or gold, are saved per challenge, and each medal pays once.
 //
@@ -64,6 +64,8 @@ interface Def {
   night?: boolean;
   /** Hunts: the junctions where the beacons stand (any order). */
   beacons?: string[];
+  /** A chip hunt: golden chip spots (their ids), some of them in mid-air. */
+  chips?: number[];
   /** Smash and getaway medal thresholds (races work theirs out). */
   medals?: Medals;
   rewards?: [number, number, number];
@@ -207,6 +209,15 @@ const DEFS: Def[] = [
     pace: 1.35,
   },
   {
+    id: 'chip-hunt',
+    kind: 'hunt',
+    name: 'Golden Chip Hunt',
+    blurb: 'Eight golden chips glow along the seafront: the pier, the beach, the far end of the quay, and one hanging in the air off the Sand Launcher, so bring wheels. Any order.',
+    at: { x: 108, z: 191, yaw: -Math.PI / 2 },
+    chips: [0, 2, 3, 1, 4, 5, 15, 12],
+    pace: 1.5,
+  },
+  {
     id: 'leg-it',
     kind: 'getaway',
     name: 'Leg It',
@@ -250,6 +261,10 @@ const AIR_MAX = 6;
 const NIGHT_TIME = 0.96;
 /** A beacon is reached within this many metres. */
 const BEACON_R = 4.5;
+/** A hunt's golden chip is grabbed within this many metres across, and this many up or down (an airborne one needs a jump). */
+const CHIP_R = 3.5;
+const CHIP_UP = 2.5;
+const CHIP_COLOUR = 0xffc23a;
 /** Streets are longer than a straight line between two points by about this much (the old town is a grid). */
 const ROAD_FACTOR = 1.3;
 const START_R = 6;
@@ -292,7 +307,15 @@ export interface Challenge {
   heat: number;
   /** A midnight race. */
   night: boolean;
+  /** A chip hunt: its checkpoints are golden chips, grabbed within a sphere (some are in the air). */
+  chips: boolean;
   rewards: readonly [number, number, number];
+}
+
+/** Where a golden chip is, for a chip hunt. */
+export interface ChipPoint {
+  id: number;
+  pos: { x: number; y: number; z: number };
 }
 
 interface RoadLike {
@@ -303,13 +326,13 @@ interface RoadLike {
 }
 
 /** Work out every challenge for this world (none without a road network). */
-export function resolveChallenges(world: WorldLike): Challenge[] {
+export function resolveChallenges(world: WorldLike, chips: readonly ChipPoint[] = []): Challenge[] {
   const roads = world.roads?.roads as readonly RoadLike[] | undefined;
   if (!roads) return [];
   const out: Challenge[] = [];
   for (const d of DEFS) {
     try {
-      const c = d.route ? resolveRoute(d, roads) : resolveSpot(d, roads, world);
+      const c = d.route ? resolveRoute(d, roads) : resolveSpot(d, roads, world, chips);
       if (c) out.push(c);
     } catch (err) {
       console.warn(`[challenges] ${d.id} skipped`, err);
@@ -402,13 +425,14 @@ function resolveRoute(d: Def, roads: readonly RoadLike[]): Challenge | null {
     limit: d.duration ?? Math.round(medals[0] * 1.6 + 20),
     heat: 0,
     night: !!d.night,
+    chips: false,
     rewards: d.rewards ?? [100, 250, 500],
   };
 }
 
-function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Challenge | null {
+function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips: readonly ChipPoint[] = []): Challenge | null {
   const at = d.at;
-  if (!at || (!d.medals && !d.beacons)) return null;
+  if (!at || (!d.medals && !d.beacons && !d.chips)) return null;
   let start: Challenge['start'];
   if ('road' in at) {
     const road = roads.find((r) => r.def.name === at.road);
@@ -434,6 +458,16 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Chal
       if (!p) throw new Error(`no junction ${id}`);
       checkpoints.push({ x: p.x, y: p.y, z: p.z, s: 0 });
     }
+  }
+  if (d.chips) {
+    for (const id of d.chips) {
+      const c = chips.find((x) => x.id === id);
+      if (c) checkpoints.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, s: 0 });
+    }
+    // the world may not have every spot (a test ground has none): not worth a hunt
+    if (checkpoints.length < 4) return null;
+  }
+  if (d.beacons || d.chips) {
     length = tourLength(start, checkpoints) * ROAD_FACTOR;
     medals = RACE_SPEEDS.map((v) => Math.round((length / v) * (d.pace ?? 1))) as unknown as Medals;
   }
@@ -451,6 +485,7 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike): Chal
     limit: d.kind === 'getaway' ? 240 : d.kind === 'hunt' ? Math.round(medals[0] * 1.6 + 20) : (d.duration ?? 45),
     heat: d.heat ?? 0,
     night: false,
+    chips: !!d.chips,
     rewards: d.rewards ?? [100, 250, 500],
   };
 }
@@ -501,6 +536,8 @@ export interface ChallengeHost {
   banner(title: string, sub: string, tone: 'gold' | 'silver' | 'bronze' | 'plain' | 'fail', ms?: number): void;
   countdown(text: string): void;
   toast(text: string, tone?: 'info' | 'good' | 'warn'): void;
+  /** Where the golden chips are (a chip hunt uses their spots). */
+  chipSpots?(): readonly ChipPoint[];
 }
 
 export type Phase = 'idle' | 'countdown' | 'running';
@@ -590,7 +627,7 @@ export class Challenges {
   private icons: MapIcon[] | null = null;
 
   constructor(private h: ChallengeHost) {
-    this.list = resolveChallenges(h.world);
+    this.list = resolveChallenges(h.world, h.chipSpots?.() ?? []);
     // every start, then two checkpoint slots: a ring and a beam each
     // start rings and beams, two checkpoints (four pieces), and a hunt's beacons
     this.markers = makeMarkers(this.list.length * 2 + 4 + 16);
@@ -793,7 +830,11 @@ export class Challenges {
     } else if (c.kind === 'hunt') {
       // any beacon, any order, however she gets there
       c.checkpoints.forEach((b, k) => {
-        if (this.got[k] || Math.hypot(pos.x - b.x, pos.z - b.z) > BEACON_R || Math.abs(pos.y - b.y) > 5) return;
+        if (this.got[k]) return;
+        const far = c.chips
+          ? Math.hypot(pos.x - b.x, pos.z - b.z) > CHIP_R || Math.abs(pos.y - b.y) > CHIP_UP
+          : Math.hypot(pos.x - b.x, pos.z - b.z) > BEACON_R || Math.abs(pos.y - b.y) > 5;
+        if (far) return;
         this.got[k] = true;
         this.cp++;
         this.dirty = true;
@@ -963,7 +1004,7 @@ export class Challenges {
         c.kind === 'race' || c.kind === 'run'
           ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m`
           : c.kind === 'hunt'
-            ? `${c.checkpoints.length} beacons, any order`
+            ? `${c.checkpoints.length} ${c.chips ? 'chips' : 'beacons'}, any order`
           : c.kind === 'getaway'
             ? `Heat ${c.heat} incoming`
             : c.kind === 'jump'
@@ -977,7 +1018,7 @@ export class Challenges {
       sub += needsWheels(c.kind) ? ' · get out to cancel' : ' · run off to cancel';
     } else if (c.kind === 'hunt') {
       main = formatTime(this.t);
-      sub = `${this.cp} of ${c.checkpoints.length} beacons`;
+      sub = `${this.cp} of ${c.checkpoints.length} ${c.chips ? 'chips' : 'beacons'}`;
     } else if (c.kind === 'drift') {
       main = `${Math.round(this.points)} m`;
       sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s left`;
@@ -1044,8 +1085,14 @@ export class Challenges {
     if (c?.kind === 'hunt' && this.phase !== 'idle') {
       c.checkpoints.forEach((b, k) => {
         if (this.got[k]) return;
-        put(b.x, b.y, b.z, BEACON_R, 2.4, KIND_COLOUR.hunt);
-        put(b.x, b.y, b.z, 1.2, 60, KIND_COLOUR.hunt, 0.9);
+        // chips glow gold and their rings sit at the chip, even in mid-air
+        if (c.chips) {
+          put(b.x, b.y - 0.8, b.z, 1.6, 1.6, CHIP_COLOUR);
+          put(b.x, b.y - 0.8, b.z, 0.6, 60, CHIP_COLOUR, 0.9);
+        } else {
+          put(b.x, b.y, b.z, BEACON_R, 2.4, KIND_COLOUR.hunt);
+          put(b.x, b.y, b.z, 1.2, 60, KIND_COLOUR.hunt, 0.9);
+        }
       });
     }
     mesh.count = i;
@@ -1124,7 +1171,7 @@ export class Challenges {
 }
 
 /** One draw call for every ring and beam: open cylinders that fade upwards. */
-function makeMarkers(count: number): InstancedMesh {
+export function makeMarkers(count: number): InstancedMesh {
   const geo = new CylinderGeometry(1, 1, 1, 24, 1, true);
   geo.translate(0, 0.5, 0);
   const pos = geo.getAttribute('position');

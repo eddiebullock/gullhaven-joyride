@@ -14,13 +14,14 @@ It runs on integrated graphics with a keyboard and a trackpad, and on phones and
 - **Cars to take.** Pip (tiny hatchback), Brannigan (saloon), Swift Nine (quick), Loaf (van), Wasp (scooter), Mr Drizzle (ice cream van, with the jingle), Patrol Car and Police Van. Parked ones are there for the taking; to take a moving one, pull the driver out.
 - **Traffic and people.** Cars drive on the left in lanes, slow for anything in the way, honk, and panic when there's trouble. People walk the pavements, hang about at the market, the beach and the pier, complain when shoved, run from gunfire, and occasionally fight back.
 - **Police.** Crimes add heat, shown as five beacon lights. Patrol cars come in from out of sight, chase, ram, and send officers out when she is on foot. Stay out of sight long enough and they give up. Being caught means "NICKED" and a fine. Running out of health means "KNOCKED OUT" and an infirmary bill. Either way she is straight back on the street. The menu can switch the police off.
-- **Guns, cartoon style.** Q shoots with auto-aim, on foot or out of the window. People are knocked down, lie still, get up and run. There is no blood. Wrecked cars catch fire and explode a few seconds later.
+- **Guns, cartoon style.** Q shoots with auto-aim, on foot or out of the window. People are knocked down, lie still, get up and run. There is no blood. Bullets stop at cars, rattle the bins and boards about, and wear cars down until they catch fire and explode a few seconds later. Six guns in all, from the free Pea Shooter to grenades and a rocket launcher (see [Shops](#shops-and-upgrades)).
+- **Shops.** Three of them, each with a bright green ring outside: Bang Bang Bargains for guns and body armour, Sandy Bottoms for outfits, and Gullhaven Motors for cars of her own, paint and upgrades. Everything bought is kept for good.
 - **Smashing.** Bins, sandwich boards, benches, cones, crates and barrels fly about. Street lamps snap and topple. Everything she knocks over is counted, and a quick run of smashes pays out.
 - **Stunts.** Nine ramps, from the little Market Kicker to the giant launch at Jumpers Point. Big air drops into slow motion, and the landing shows distance, airtime and a cash bonus. The best jump is saved.
 - **Golden chips.** Twenty to find. Seven of them hang in the air past a ramp lip and can only be grabbed mid-jump.
 - **Gulls.** Flocks on the front, the beach, the pier, the docks and the rooftops scatter when she runs or drives at them. Clip a dozy one and you get a burst of feathers. No gull is ever hurt.
 - **Radio.** Three stations, all generated live: Breakwater 98.2, Neon Tide and Low Cloud.
-- **Challenges.** Fifteen glowing rings round town: five races through checkpoints (Round the Loop, Hill Climb, Lighthouse Dash, Harbour Run, and Midnight Run, which turns the clock to midnight), a foot race (Pier Sprint), three 45-second smash sprees (Market Mayhem, Cone Carnage, Seafront Smash), two getaways that start with a sudden burst of heat (Leg It, Most Wanted), one stunt (Jumpers Point: one run at the big launch, scored in metres), a drift session in the drift yard (Sideways, scored in metres slid) a minute of big air on the beach ramps (Big Air, scored in seconds off the ground) and a beacon hunt round the Old Market (Beacon Hunt: eight beacons in any order, on foot or on wheels). Stop inside a ring for the countdown. Every one has bronze, silver and gold, each medal pays once, and the best result is saved.
+- **Challenges.** Sixteen glowing rings round town: five races through checkpoints (Round the Loop, Hill Climb, Lighthouse Dash, Harbour Run, and Midnight Run, which turns the clock to midnight), a foot race (Pier Sprint), three 45-second smash sprees (Market Mayhem, Cone Carnage, Seafront Smash), two getaways that start with a sudden burst of heat (Leg It, Most Wanted), one stunt (Jumpers Point: one run at the big launch, scored in metres), a drift session in the drift yard (Sideways, scored in metres slid) a minute of big air on the beach ramps (Big Air, scored in seconds off the ground) a beacon hunt round the Old Market (Beacon Hunt: eight beacons in any order, on foot or on wheels) and a golden chip hunt along the seafront (Golden Chip Hunt: eight gold rings, one of them in mid-air off the Sand Launcher). Stop inside a ring for the countdown. Every one has bronze, silver and gold, each medal pays once, and the best result is saved.
 - **A minimap.** A round map in the corner that turns with the camera: the streets round her, police on her tail, challenge rings (pinned to the rim when they are off the edge) and an arrow to wherever she asked to be shown.
 - **A town map.** Every street by name, the buildings, the ramps, the challenges, the chips found so far, and the police when they are after her.
 - **Photo mode.** Freeze the world, fly the camera round, hide the HUD and save a PNG (on a phone, straight to the share sheet).
@@ -37,7 +38,9 @@ Everything you see and hear is made by the game's own code. There are no image, 
 | Space | Jump | Handbrake |
 | F | Get in (or pull the driver out) | Get out |
 | E | Shove, punch, rob a shop at its door | Horn (siren in a police car) |
-| Q | Shoot | Shoot from the window |
+| Q | Shoot (hold it with an automatic) | Shoot from the window |
+| V | Next gun she owns | Next gun she owns |
+| 1 to 6 | Pick a gun by its place in her Gear | The same |
 | C | | Look back |
 | G | Dance | Headlights |
 | R | Unstick | Reset the vehicle |
@@ -63,9 +66,22 @@ Fifteen rings of light stand round town with a tall beam you can see from street
 - **The stunt** needs a vehicle and gives her one jump at the Jumpers Point launch within 40 seconds; the first proper landing is the score, and landing in the sea ends it. A straight, flat-out run-up goes further than taking the corner.
 - **Sideways** is 45 seconds in the drift yard. Every metre the car slides more than 7 degrees off the way it points, above 6 m/s, scores; the panel says "Sideways!" while it counts. Flick the handbrake into a turn, then hold the steering and the throttle.
 - **Big Air** is a minute on the beach between the Beach Hop and the Sand Launcher. Every hop with all four wheels off the ground for more than a third of a second counts when the wheels come back down (a car stuck on its roof does not).
+- **Golden Chip Hunt** lights eight gold rings along the seafront: on the pier, on the beach, at the far end of the quay, and one hanging in the air past the Sand Launcher's lip, which only counts when she flies through it. Any order; the minimap points at the nearest one left. Standing underneath the air chip does nothing, so bring a car.
 - **Beacon Hunt** lights eight white beacons on the corners of the Old Market. Reach them all, in any order, on foot or in anything with wheels; the minimap points at the nearest one left. Working out the route is half of it. Bronze is in reach on foot, sprinting the whole way.
 
 The menu's **Challenges** screen lists every one with its medal times, her best and her medal, and **Show the way** puts an arrow on the minimap and a ring on the town map. **Give up challenge** appears in the menu while one is running. Medals pay $100, $250 and $500 ($150, $350 and $750 for the lap and Most Wanted), topped up when she improves. Medals for the races, the foot race and the hunt come from the length of the route (for the hunt, the nearest-first tour of its beacons); the stunt, drift and big air medals were set with a test driver (decisions 70 and 83). Results go in the save and the save code, and the Progress screen counts them.
+
+### What the colours mean
+
+The start rings are coloured by kind: yellow races, pink the foot race, orange smash sprees, blue getaways, teal the stunt, purple drifting, lime big air and white hunts. In a race the next checkpoint glows yellow and the finish white; in the chip hunt the chips are gold rings. A bright green ring with a short beam is a shop, and a green $ on the map. The small floating gold cones are the twenty golden chips to collect.
+
+## Shops and upgrades
+
+Stop in a shop's green ring (on foot, stand still a moment) and it opens; leave the ring before it will open again. Money comes from the usual places: quick runs of smashes, stunt landings, robbing shops, golden chips and challenge medals. The menu's **Gear** screen lists what she owns, swaps guns and outfits, and brings any car of hers round to wherever she is.
+
+- **Bang Bang Bargains**: The Rattler, an automatic that keeps going while Shoot is held ($2,500); Thunderclap, a blast of seven pellets at short range ($4,000); Grenades, lobbed in an arc, bouncing once or twice before they go off ($5,000); Long Tom, slow and long range ($6,000); and the Rocket Launcher, which sets off any car it hits ($12,000). Body armour ($2,000) takes a third off every hit. Her own explosions hurt her too, at half strength, so keep some distance.
+- **Sandy Bottoms**: six outfits on top of her marmalade jacket, from Beach Day ($300) to Solid Gold ($8,000). Incognito ($2,500) also makes the police give up looking for her sooner.
+- **Gullhaven Motors**: a car of her own in any of nine colours (the Pip from $1,500 up to the Swift Nine at $9,000), up to eight in the garage. Upgrades fit every car she owns: engine tune (three levels), sticky tyres (two), armour plating (two) and nitro. Her own car waits where she left it, comes back after a reload, and reads "Get in your..." when she is next to it.
 
 ## The printed cover
 
@@ -85,6 +101,7 @@ Open the link and turn the phone sideways. The controls appear by themselves on 
 | Get in / Get out | Take any vehicle (the button glows when one is close) | Get out |
 | Punch | Shove, punch, rob a shop at its door | |
 | Horn, Shoot, Radio, Reset | Shoot | Horn, shoot from the window, change station, back on the road |
+| Swap gun | Next gun she owns | |
 | Menu, Map, Photo | Pause, the town map (tap it to close), photo mode | The same |
 
 In photo mode the left thumb flies the camera, dragging looks, and there are buttons for up, down, zoom, hide and save.
@@ -97,7 +114,7 @@ Phones start on the Low graphics tier and Auto will not climb past Medium by its
 
 ## Saving and progress
 
-Everything saves on the device by itself: cash, golden chips, best jump, challenge medals and bests, every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
+Everything saves on the device by itself: cash, golden chips, best jump, challenge medals and bests, every gun, outfit, car and upgrade she has bought (and which ones she is using), every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
 
 If a phone takes the graphics away from the page (it happens under memory pressure), the game pauses and carries on when they come back, or offers a reload with everything already saved.
 

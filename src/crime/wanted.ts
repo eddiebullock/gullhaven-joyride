@@ -28,6 +28,8 @@ export class Wanted {
   enabled = true;
   /** Short pulse for the HUD when heat rises. */
   flash = 0;
+  /** Times the usual time to lose them (the Incognito outfit shortens it). */
+  loseScale = 1;
 
   constructor(private events: EventBus) {}
 
@@ -37,7 +39,7 @@ export class Wanted {
 
   /** Seconds out of sight before the police give up at the current level. */
   get loseTime(): number {
-    return 14 + this.level * 5;
+    return (14 + this.level * 5) * this.loseScale;
   }
 
   commit(kind: CrimeKind): void {

@@ -2,6 +2,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleKind } from '../../src/config/tuning';
+import { CARS, tunedSpec } from '../../src/shop/catalogue';
 import { init, makeRig, MPH } from './drivingHarness';
 
 beforeAll(async () => {
@@ -176,6 +177,34 @@ describe('driving feel', () => {
       expect(airborne, `${kind} airborne frames`).toBeGreaterThan(20);
       expect(c.up.y, `${kind} final`).toBeGreaterThan(0.95);
       expect(minUp, `${kind} min up`).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('a fully upgraded car of hers is quicker and still stays on its wheels', () => {
+    const max = { engine: 3, grip: 2, armour: 2, nitro: 1 };
+    for (const { kind } of CARS) {
+      const spec = tunedSpec(kind, max);
+      // flat out with boost, then full lock at speed
+      const rig = makeRig(kind, 0, 0, 0, spec);
+      const c = rig.car;
+      c.input.throttle = 1;
+      c.input.boost = true;
+      rig.step(60 * 6);
+      const fast = c.forwardSpeed;
+      c.input.boost = false;
+      c.input.steer = 1;
+      let minUp = 1;
+      for (let i = 0; i < 60 * 4; i++) {
+        rig.step();
+        minUp = Math.min(minUp, c.up.y);
+      }
+      const stock = makeRig(kind);
+      stock.car.input.throttle = 1;
+      stock.car.input.boost = true;
+      stock.step(60 * 6);
+      console.log(`${kind}: ${(fast / MPH).toFixed(0)} mph after 6 s upgraded, ${(stock.car.forwardSpeed / MPH).toFixed(0)} stock; min up ${minUp.toFixed(2)}`);
+      expect(fast, kind).toBeGreaterThan(stock.car.forwardSpeed);
+      expect(minUp, `${kind} min up in a full-lock turn`).toBeGreaterThan(0.6);
     }
   });
 

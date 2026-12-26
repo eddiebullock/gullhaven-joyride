@@ -5,7 +5,7 @@
 // It redraws about thirty times a second, and not at all while hidden.
 
 import { el } from './dom';
-import { drawHeroArrow, drawMarker, paintTown, type MapData, type MapLive } from './map';
+import { drawHeroArrow, drawMarker, drawStore, paintTown, type MapData, type MapLive } from './map';
 
 /**
  * Base picture resolution: pixels per metre. It follows the window's real
@@ -153,6 +153,17 @@ export class Minimap {
       c.translate(x, y);
       c.rotate(-turn); // icons stay upright
       drawMarker(c, m.kind, 0, 0, 6.5 * dpr, m.medal);
+      c.restore();
+    }
+    // shops: only when they are on the minimap itself, never pinned to the rim
+    for (const s of live.stores ?? []) {
+      const x = (s.x - ox) * k;
+      const y = (s.z - oz) * k;
+      if (Math.hypot(x, y) > R - 8 * dpr) continue;
+      c.save();
+      c.translate(x, y);
+      c.rotate(-turn);
+      drawStore(c, 0, 0, 6 * dpr);
       c.restore();
     }
     if (live.waypoint) {

@@ -6,6 +6,7 @@
 // left untouched, so an old cached copy of the page can never overwrite a new
 // save with defaults.
 
+import { defaultShop, sanitizeShop, type ShopData } from '../shop/catalogue';
 import { hashString } from './rng';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'auto';
@@ -36,6 +37,8 @@ export interface Stats {
   lampsSnapped: number;
   cashEarned: number;
   cashLost: number;
+  /** Spent in the shops. */
+  cashSpent: number;
   photos: number;
   /** Challenges finished (any result but a failure). */
   challengesDone: number;
@@ -57,6 +60,8 @@ export interface Resume {
   time: number;
   /** The vehicle she was driving, if any. */
   vehicle: string | null;
+  /** It was one of her own cars (bought at Gullhaven Motors). */
+  own?: boolean;
 }
 
 export interface SaveData {
@@ -82,6 +87,8 @@ export interface SaveData {
   resume: Resume | null;
   /** Best result per challenge id. */
   challenges: Record<string, ChallengeRecord>;
+  /** Guns, outfits, cars and upgrades she has bought, and what she has on. */
+  shop: ShopData;
   /** Epoch milliseconds of the last write. */
   savedAt: number;
 }
@@ -115,6 +122,7 @@ export function defaultStats(): Stats {
     lampsSnapped: 0,
     cashEarned: 0,
     cashLost: 0,
+    cashSpent: 0,
     photos: 0,
     challengesDone: 0,
   };
@@ -141,6 +149,7 @@ export function defaultSave(): SaveData {
     stats: defaultStats(),
     resume: null,
     challenges: {},
+    shop: defaultShop(),
     savedAt: 0,
   };
 }
@@ -182,6 +191,7 @@ const INT_STATS: (keyof Stats)[] = [
   'lampsSnapped',
   'cashEarned',
   'cashLost',
+  'cashSpent',
   'photos',
   'challengesDone',
 ];
@@ -231,6 +241,7 @@ export function sanitize(input: unknown): SaveData {
       facing: num(r.facing, 0, -100, 100),
       time: num(r.time, 10, 0, 24),
       vehicle: typeof r.vehicle === 'string' && /^[a-z]{1,16}$/.test(r.vehicle) ? r.vehicle : null,
+      ...(r.own === true ? { own: true } : {}),
     };
   }
 
@@ -255,6 +266,7 @@ export function sanitize(input: unknown): SaveData {
     stats,
     resume,
     challenges,
+    shop: sanitizeShop(p.shop),
     savedAt: num(p.savedAt, 0),
   };
 }

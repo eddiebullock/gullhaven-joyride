@@ -25,6 +25,13 @@ export type Action =
   | 'radioPrev'
   | 'radioNext'
   | 'lookBack'
+  | 'swap'
+  | 'gun1'
+  | 'gun2'
+  | 'gun3'
+  | 'gun4'
+  | 'gun5'
+  | 'gun6'
   | 'debug';
 
 const BINDINGS: Record<Action, string[]> = {
@@ -46,6 +53,13 @@ const BINDINGS: Record<Action, string[]> = {
   radioPrev: ['BracketLeft'],
   radioNext: ['BracketRight'],
   lookBack: ['KeyC'],
+  swap: ['KeyV'],
+  gun1: ['Digit1'],
+  gun2: ['Digit2'],
+  gun3: ['Digit3'],
+  gun4: ['Digit4'],
+  gun5: ['Digit5'],
+  gun6: ['Digit6'],
   debug: ['F3'],
 };
 

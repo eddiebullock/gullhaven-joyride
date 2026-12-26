@@ -191,6 +191,10 @@ export class Vehicle {
   burning = 0;
   /** Burnt out: cannot be driven. */
   wrecked = false;
+  /** Her own car, bought at Gullhaven Motors. */
+  owned = false;
+  /** What is left of every knock (armour plating on her own cars). */
+  armour = 1;
   /** False while parked in a pool, out of the world. */
   active = true;
   private envBase = 1;
@@ -214,8 +218,10 @@ export class Vehicle {
     z: number,
     yaw: number,
     color?: number,
+    /** Her own car's tuned handling (a copy, so upgrades can change it in place). */
+    spec?: VehicleSpec,
   ) {
-    this.spec = VEHICLES[kind];
+    this.spec = spec ?? VEHICLES[kind];
     this.color = color ?? this.spec.color;
     this.phys = new VehiclePhysics(RAPIER, physics.world, this.spec, x, y, z, yaw);
     this.phys.place(x, y + this.phys.rideHeight(), z, yaw);
@@ -341,6 +347,7 @@ export class Vehicle {
   /** Apply damage; returns true if this hit set it on fire. */
   hurt(amount: number): boolean {
     if (this.wrecked || this.burning > 0 || amount <= 0) return false;
+    amount *= this.armour;
     this.health -= amount;
     this.damage = Math.min(1, this.damage + amount / 150);
     if (this.health <= 0) {

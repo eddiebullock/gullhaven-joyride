@@ -1,7 +1,7 @@
 // Headless physics rig for driving-feel tests.
 
 import RAPIER from '@dimforge/rapier3d-compat';
-import { SIM, VEHICLES, type VehicleKind } from '../../src/config/tuning';
+import { SIM, VEHICLES, type VehicleKind, type VehicleSpec } from '../../src/config/tuning';
 import { GROUPS } from '../../src/core/physics';
 import { VehiclePhysics } from '../../src/vehicles/physics';
 
@@ -24,7 +24,7 @@ export interface Rig {
   ramp(x: number, z: number, width: number, length: number, height: number): void;
 }
 
-export function makeRig(kind: VehicleKind, x = 0, z = 0, yaw = 0): Rig {
+export function makeRig(kind: VehicleKind, x = 0, z = 0, yaw = 0, tuned?: VehicleSpec): Rig {
   const world = new RAPIER.World({ x: 0, y: -SIM.gravity, z: 0 });
   world.timestep = 1 / SIM.hz;
   world.numSolverIterations = 4;
@@ -33,7 +33,7 @@ export function makeRig(kind: VehicleKind, x = 0, z = 0, yaw = 0): Rig {
     RAPIER.ColliderDesc.cuboid(2000, 1, 2000).setTranslation(0, -1, 0).setCollisionGroups(GROUPS.static).setFriction(0.9),
     ground,
   );
-  const spec = VEHICLES[kind];
+  const spec = tuned ?? VEHICLES[kind];
   const car = new VehiclePhysics(RAPIER, world, spec, x, 0, z, yaw);
   car.place(x, car.rideHeight() + 0.05, z, yaw);
   const rig: Rig = {

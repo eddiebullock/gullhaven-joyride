@@ -41,6 +41,10 @@ export interface DebugApi {
   challengeTime(t: number): void;
   /** Drive races along the line by themselves (calibration). */
   raceBot(on: boolean): void;
+  /** Cash in her pocket, set outright (tests). */
+  setMoney(n: number): void;
+  /** The shops: id, name and where their rings are. */
+  stores(): { id: string; name: string; x: number; y: number; z: number }[];
   game: Game;
 }
 
@@ -117,6 +121,12 @@ export function installDebug(game: Game): void {
         police: game.life?.police?.responding ?? 0,
         heat: game.life?.wanted.level ?? 0,
         money: game.save.money,
+        shop: JSON.parse(JSON.stringify(game.save.shop)) as unknown,
+        myCar: game.myCar
+          ? { kind: game.myCar.kind, owned: game.myCar.owned, active: game.myCar.active, accel: game.myCar.spec.accel, armour: game.myCar.armour, color: game.myCar.color }
+          : null,
+        jacket: game.heroModel.look.jacket,
+        storePrompt: game.stores?.prompt ?? '',
         smashed: game.save.smashed,
         chips: game.life?.chips.count ?? 0,
         chipsTotal: game.life?.chips.total ?? 0,
@@ -207,6 +217,12 @@ export function installDebug(game: Game): void {
     },
     raceBot(on) {
       game.challenges.bot = on;
+    },
+    setMoney(n) {
+      game.save.money = Math.max(0, Math.round(n));
+    },
+    stores() {
+      return game.stores.list.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z }));
     },
   };
   (window as unknown as { __game: DebugApi }).__game = api;

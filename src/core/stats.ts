@@ -185,6 +185,7 @@ export function statGroups(save: SaveData, chips: { count: number; total: number
         ['Times knocked out', count(s.timesKnockedOut)],
         ['Cash earned', formatCash(s.cashEarned)],
         ['Cash lost to fines and bills', formatCash(s.cashLost)],
+        ['Cash spent in the shops', formatCash(s.cashSpent)],
         ['Photos saved', count(s.photos)],
       ],
     },

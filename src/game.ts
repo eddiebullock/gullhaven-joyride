@@ -28,7 +28,9 @@ import type { WorldLike } from './core/types';
 import { Life } from './crime/life';
 import { Feel } from './fx/feel';
 import { Fx } from './fx/fx';
-import { createHeroModel, type HeroModel } from './player/model';
+import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
+import { armourScale, buy as buyItem, gunById, nextGun, outfitById, outfitLook, ownedGuns, tunedSpec, type Purchase } from './shop/catalogue';
+import { Stores, type Store } from './shop/stores';
 import { Hero } from './player/hero';
 import { Hud } from './ui/hud';
 import { CityMap, type MapData, type MapLive } from './ui/map';
@@ -73,6 +75,9 @@ export class Game {
   feel!: Feel;
   life!: Life;
   challenges!: Challenges;
+  stores!: Stores;
+  /** The car of hers brought round last (one at a time). */
+  myCar: Vehicle | null = null;
   /** The round map in the corner (the city only). */
   minimap: Minimap | null = null;
   /** Somewhere she asked to be shown the way to. */
@@ -159,6 +164,15 @@ export class Game {
       challengeActive: () => this.challenges?.active?.name ?? null,
       showWay: (id) => this.showWay(id),
       giveUp: () => this.challenges?.giveUp(),
+      shop: {
+        money: () => this.save.money,
+        shop: () => this.save.shop,
+        buy: (p) => this.buy(p),
+        equipGun: (id) => this.equipGun(id),
+        wear: (id) => this.wear(id),
+        callCar: (i) => this.callCar(i, true),
+        close: () => this.setPaused(false),
+      },
     });
     this.quality.onChange = () => this.applyQuality();
     this.applyQuality();
@@ -262,7 +276,8 @@ export class Game {
       sp.z,
       sp.yaw,
     );
-    this.heroModel = createHeroModel();
+    this.heroModel = createHeroModel(outfitLook(SMAL_LOOK, this.save.shop.outfit));
+    this.heroModel.setGun(gunById(this.save.shop.gun));
     this.hero.root.add(this.heroModel.root);
     this.scene.add(this.hero.root);
     this.cam.snapBehind(sp.yaw);
@@ -277,6 +292,14 @@ export class Game {
       vehicles: () => this.vehicles,
       night: () => this.sky.night,
     });
+    this.stores = new Stores({
+      groundAt: (x, z, from) => this.physics.groundHeight(x, z, from),
+      heightAt: (x, z) => this.world.heightAt(x, z),
+      hero: () => this.hero,
+      busy: () => this.challenges.phase !== 'idle',
+      open: (s) => this.openStore(s),
+    });
+    this.scene.add(this.stores.markers);
     this.life = new Life({
       physics: this.physics,
       scene: this.scene,
@@ -295,6 +318,7 @@ export class Game {
       policeEnabled: () => this.save.settings.wardens,
       playing: () => this.playing,
       writeSave: () => this.write(),
+      noRob: this.stores.list,
     });
     this.challenges = new Challenges({
       events: this.events,
@@ -325,6 +349,7 @@ export class Game {
       banner: (title, sub, tone, ms) => this.hud.showBanner(title, sub, ms, tone),
       countdown: (text) => this.hud.countdown(text),
       toast: (text, tone) => this.events.emit('toast', { text, ms: 2400, tone }),
+      chipSpots: () => this.life.chips.spots,
     });
     this.scene.add(this.challenges.markers);
     if (this.world.roads) {
@@ -396,6 +421,7 @@ export class Game {
     this.stats.beginSession();
     // a ring she is already standing in waits until she has left it once
     this.challenges.disarmNear(this.hero.pos.x, this.hero.pos.z);
+    this.stores.disarmNear(this.hero.pos.x, this.hero.pos.z);
     this.persist('play');
     requestPersistence();
     if (back) this.events.emit('toast', { text: back, ms: 3200, tone: 'good' });
@@ -436,7 +462,9 @@ export class Game {
       }
     }
     if (kind && spot) {
-      const v = this.spawnVehicle(kind, spot.x, ground(spot.x, spot.z) + 0.6, spot.z, yaw);
+      // her own car comes back as hers, upgrades and all
+      const own = r.own ? this.save.shop.cars.find((c) => c.kind === kind) : undefined;
+      const v = own ? this.spawnMine(own.kind, own.color, spot.x, ground(spot.x, spot.z) + 0.6, spot.z, yaw) : this.spawnVehicle(kind, spot.x, ground(spot.x, spot.z) + 0.6, spot.z, yaw);
       v.phys.readState();
       line = `Welcome back. Your ${v.spec.name} is right here`;
       // stand on the driver's side (right-hand drive), clear of the body
@@ -470,6 +498,7 @@ export class Game {
       facing: v ? Math.atan2(v.phys.fwd.x, v.phys.fwd.z) : h.facing,
       time: this.sky.time,
       vehicle: v && !v.wrecked ? v.kind : null,
+      ...(v?.owned ? { own: true } : {}),
     };
   }
 
@@ -537,6 +566,7 @@ export class Game {
     if (this.playing) {
       this.checkWater(dt);
       this.challenges.step(dt);
+      this.stores.step(dt);
     }
   }
 
@@ -715,6 +745,8 @@ export class Game {
       this.updateHud(dt);
     }
     this.challenges.animate(dt);
+    this.stores.setShown(this.challenges.phase === 'idle');
+    this.stores.animate(dt);
     this.updateMinimap();
     this.touch.setMode(this.touchMode());
     this.hud.touch = this.touch.active;
@@ -842,6 +874,7 @@ export class Game {
     }
     police.length = n;
     live.markers = this.challenges.mapMarkers();
+    live.stores = this.challenges.active ? undefined : this.stores.list;
     live.waypoint = this.challenges.target ?? this.waypoint;
     return live;
   }
@@ -871,6 +904,7 @@ export class Game {
           ? this.vehicles.filter((o) => o.active && o.driver === 'ai' && (o.kind === 'police' || o.kind === 'warden')).map((o) => ({ x: o.phys.pos.x, z: o.phys.pos.z }))
           : [],
       markers: this.challenges.mapMarkers(),
+      stores: this.stores.list,
       waypoint: this.challenges.target ?? this.waypoint,
     };
   }
@@ -1069,6 +1103,150 @@ export class Game {
       return;
     }
     if (inp.consumeTap('time')) this.skipTime();
+    // guns: V swaps to the next one she owns, 1 to 6 pick one
+    if (inp.consumeTap('swap')) this.equipGun(nextGun(this.save.shop), true);
+    const keys = ['gun1', 'gun2', 'gun3', 'gun4', 'gun5', 'gun6'] as const;
+    keys.forEach((k, i) => {
+      if (!inp.consumeTap(k)) return;
+      const g = ownedGuns(this.save.shop)[i];
+      if (g) this.equipGun(g.id, true);
+    });
+  }
+
+  // ---- the shops ----------------------------------------------------------------
+
+  /** She has stopped at a shop: it opens in place of the pause menu. */
+  private openStore(s: Store): void {
+    this.loop.paused = true;
+    this.pause.showStore(s);
+    this.input.clear();
+    this.audio.play('chip', { volume: 0.6, pitch: 0.9 });
+  }
+
+  /** Buy something in a shop. Returns null when done, or why not. */
+  private buy(p: Purchase): string | null {
+    const r = buyItem(this.save, p);
+    if (!r.ok) return r.reason;
+    this.save.stats.cashSpent += r.price;
+    this.audio.play('cash', { volume: 0.9 });
+    let name = '';
+    if (p.kind === 'gun') {
+      this.heroModel.setGun(gunById(p.id));
+      name = gunById(p.id).name;
+    } else if (p.kind === 'outfit') {
+      this.applyOutfit();
+      name = outfitById(p.id).name;
+    } else if (p.kind === 'vest') name = 'Body armour';
+    else if (p.kind === 'car') {
+      // it is waiting outside
+      this.callCar(this.save.shop.cars.length - 1, false);
+      name = `${VEHICLES[p.car].name}: it is parked outside`;
+    } else {
+      this.retuneMyCar();
+      name = 'Upgrade fitted to all her cars';
+    }
+    this.events.emit('toast', { text: `Bought: ${name}`, ms: 2600, tone: 'good' });
+    this.write();
+    return null;
+  }
+
+  /** Carry a gun she owns. */
+  equipGun(id: string, announce = false): void {
+    const s = this.save.shop;
+    if (!s.guns.includes(id)) return;
+    const changed = s.gun !== id;
+    s.gun = id;
+    this.heroModel.setGun(gunById(id));
+    if (announce && changed) this.events.emit('toast', { text: gunById(id).name, ms: 1200 });
+    if (changed) this.write();
+  }
+
+  /** Change into an outfit she owns. */
+  wear(id: string): void {
+    const s = this.save.shop;
+    if (!s.outfits.includes(id) || s.outfit === id) return;
+    s.outfit = id;
+    this.applyOutfit();
+    this.write();
+  }
+
+  /** Rebuild her in the outfit she has on. */
+  private applyOutfit(): void {
+    const old = this.heroModel;
+    const next = createHeroModel(outfitLook(SMAL_LOOK, this.save.shop.outfit));
+    next.setGun(gunById(this.save.shop.gun));
+    next.root.position.copy(old.root.position);
+    next.root.rotation.copy(old.root.rotation);
+    old.root.removeFromParent();
+    old.dispose();
+    this.hero.root.add(next.root);
+    this.heroModel = next;
+  }
+
+  /** One of her cars, tuned with whatever upgrades she has fitted. */
+  private spawnMine(kind: VehicleKind, color: number, x: number, y: number, z: number, yaw: number): Vehicle {
+    const v = new Vehicle(this.physics, kind, x, y, z, yaw, color, tunedSpec(kind, this.save.shop.upgrades));
+    v.owned = true;
+    v.armour = armourScale(this.save.shop.upgrades);
+    this.vehicles.push(v);
+    this.scene.add(v.root);
+    this.myCar = v;
+    return v;
+  }
+
+  /** Upgrades bought: the car of hers that is out gets them at once. */
+  private retuneMyCar(): void {
+    const v = this.myCar;
+    if (!v || !v.active) return;
+    Object.assign(v.spec, tunedSpec(v.kind, this.save.shop.upgrades));
+    v.armour = armourScale(this.save.shop.upgrades);
+  }
+
+  /** Take a vehicle out of the world for good. */
+  private removeVehicle(v: Vehicle): void {
+    const i = this.vehicles.indexOf(v);
+    if (i >= 0) this.vehicles.splice(i, 1);
+    v.root.removeFromParent();
+    v.dispose(this.physics);
+  }
+
+  /**
+   * Bring one of her cars round: parked on the nearest road beside her,
+   * repaired and upgraded. The car of hers that was out before goes back to
+   * the garage (unless she is sitting in it).
+   */
+  callCar(index: number, close: boolean): void {
+    const c = this.save.shop.cars[index];
+    if (!c || !this.playing) return;
+    const old = this.myCar;
+    if (old && this.hero.vehicle !== old) this.removeVehicle(old);
+    this.myCar = null;
+    const h = this.hero;
+    const at = h.state === 'driving' && h.vehicle ? h.vehicle.phys.pos : h.pos;
+    const road = this.world.nearestRoad(at.x, at.z);
+    let yaw = road.yaw;
+    const sx = Math.sin(yaw);
+    const cz = Math.cos(yaw);
+    // the first clear spot along the road, either way
+    const clear = (x: number, z: number) =>
+      this.vehicles.every((o) => !o.active || Math.hypot(o.phys.pos.x - x, o.phys.pos.z - z) > 6.5) && Math.hypot(at.x - x, at.z - z) > 3;
+    let spot = { x: road.x + sx * 6, z: road.z + cz * 6 };
+    for (const off of [6, -6, 12, -12, 18, -18, 26, -26]) {
+      const p = this.world.nearestRoad(road.x + sx * off, road.z + cz * off);
+      if (Number.isFinite(p.x) && clear(p.x, p.z)) {
+        spot = { x: p.x, z: p.z };
+        yaw = p.yaw;
+        break;
+      }
+    }
+    const y = this.physics.groundHeight(spot.x, spot.z, road.y + 6) ?? road.y;
+    const v = this.spawnMine(c.kind, c.color, spot.x, y + 0.6, spot.z, yaw);
+    v.phys.readState();
+    if (close) {
+      this.setPaused(false);
+      this.waypoint = { x: spot.x, z: spot.z };
+      this.events.emit('toast', { text: `Your ${v.spec.name} is parked just here`, ms: 2600, tone: 'good' });
+    }
   }
 
   private updateHud(dt: number): void {
@@ -1078,7 +1256,7 @@ export class Game {
     if (v && hero.state === 'driving') {
       this.hud.setVehicle(v.spec.name, this.audio.stationName);
       this.hud.setSpeed(v.phys.speed, v.phys.boostFuel / 3);
-      this.hud.setPrompt(this.challenges.prompt);
+      this.hud.setPrompt(this.challenges.prompt || this.stores.prompt);
       this.hud.updateHints(dt, 'car');
     } else {
       this.hud.setVehicle(null);
@@ -1086,7 +1264,8 @@ export class Game {
       const lifePrompt = this.life.promptHtml;
       const verb = c && c.driver === 'ai' ? 'Pull out the driver of the' : c?.wrecked ? '' : 'Take the';
       // a start ring she is standing in says so before any nearby car does
-      this.hud.setPrompt(lifePrompt || this.challenges.prompt || (c && verb ? `<kbd>F</kbd> ${verb} ${c.spec.name}` : ''));
+      const carLine = c && verb ? (c.owned && c.driver !== 'ai' ? `<kbd>F</kbd> Get in your ${c.spec.name}` : `<kbd>F</kbd> ${verb} ${c.spec.name}`) : '';
+      this.hud.setPrompt(lifePrompt || this.challenges.prompt || this.stores.prompt || carLine);
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));

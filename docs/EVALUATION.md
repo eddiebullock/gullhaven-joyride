@@ -213,9 +213,18 @@ Built on round two and evaluated again:
 | M1 | On a phone, tapping a button twice quickly zoomed the page in (reported from real play). iPhone Safari ignores the viewport's no-zoom settings and still double-tap zooms in scrolling panels. | major | The second tap's touchend is cancelled (always on the touch pad) and its click sent by hand; buttons get `touch-action: manipulation`; text boxes are 16 px. Decision 85; `tests/e2e/mobile.spec.ts`. |
 | X1 | A printable cover was asked for. | - | `docs/cover`: an A4 front and a DVD insert, every panel staged in the game. Decision 82. |
 
+### Round six (shops, explosives, the chip hunt)
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| S1 | Money had nothing to buy: cash piled up from medals and robberies with no use. | major | Three shops with guns, explosives, armour, outfits, cars and upgrades. Decisions 86 to 88; `tests/unit/shop.test.ts` and `tests/e2e/shop.spec.ts`. |
+| S2 | Bullets passed straight through cars and props: the hit ray's collision groups did not match theirs, so shooting a car never damaged it. Found when the first rocket flew through its target. | major | Fixed; decision 89; `tests/unit/physicsGroups.test.ts`. |
+| S3 | A rocket fired from a moving car started at 46 m/s from standing, so a fast car could catch it up. | minor | Rockets keep the car's speed. |
+| C4 | The chip hunt from round five's open list. | minor | Golden Chip Hunt; decision 90; covered in `tests/e2e/challenges.spec.ts`. |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.
 2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
 3. **Watch the new medals in real play.** Drift and big air medals came from test drivers; if real runs land far from them, move them.
-4. Another hunt, with the golden chips as its beacons, would fit too (the chips and their map markers exist). Wait to see whether she likes Beacon Hunt first.
+4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.
