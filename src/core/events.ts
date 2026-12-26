@@ -32,6 +32,8 @@ export interface GameEvents {
   /** A gun went off (scares people, traffic). */
   shot: { x: number; y: number; z: number; byPlayer: boolean };
   explosion: { x: number; y: number; z: number };
+  /** A car caught fire (it goes up a few seconds later); byPlayer when she did it. */
+  'car:alight': { vehicleId: number; byPlayer: boolean };
   'wanted:level': { level: number; previous: number };
   'player:nicked': Record<string, never>;
   'player:knockedOut': Record<string, never>;

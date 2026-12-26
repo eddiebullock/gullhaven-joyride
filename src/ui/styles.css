@@ -1482,6 +1482,15 @@ body.touch .hud.chal-on .hints {
 .crow.hunt {
   border-left-color: #f4f8ff;
 }
+.crow.speed {
+  border-left-color: #2fd4ff;
+}
+.crow.wreck {
+  border-left-color: #e23c3c;
+}
+.crow.survive {
+  border-left-color: #4f8cff;
+}
 .crow.shop {
   border-left-color: #3ddc84;
 }

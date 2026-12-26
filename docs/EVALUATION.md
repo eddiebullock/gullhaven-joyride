@@ -221,10 +221,11 @@ Built on round two and evaluated again:
 | S2 | Bullets passed straight through cars and props: the hit ray's collision groups did not match theirs, so shooting a car never damaged it. Found when the first rocket flew through its target. | major | Fixed; decision 89; `tests/unit/physicsGroups.test.ts`. |
 | S3 | A rocket fired from a moving car started at 46 m/s from standing, so a fast car could catch it up. | minor | Rockets keep the car's speed. |
 | C4 | The chip hunt from round five's open list. | minor | Golden Chip Hunt; decision 90; covered in `tests/e2e/challenges.spec.ts`. |
+| C5 | Asked for more challenges. Every kind so far was about driving well or getting away; nothing used the new guns, top speed or the police as a test of nerve. | minor | Speed Trap, Wrecking Crew, Hold Out and Headland Charge (20 in all). Decision 92; `tests/e2e/challenges.spec.ts` and `tests/unit/challenges.test.ts`. |
 
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.
 2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
-3. **Watch the new medals in real play.** Drift and big air medals came from test drivers; if real runs land far from them, move them.
+3. **Watch the new medals in real play.** Drift, big air, speed trap, wrecking and hold-out medals came from test drivers or estimates; if real runs land far from them, move them.
 4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.

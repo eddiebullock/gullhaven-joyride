@@ -1,12 +1,13 @@
 // Challenge rules that need no world: medals, rewards and how results read.
 // Kept free of three.js so the unit tests can run them directly.
 
-export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt';
+export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt' | 'speed' | 'wreck' | 'survive';
 
 /**
  * Medal thresholds, bronze to gold. Races, foot races, hunts and getaways:
  * seconds (less is better). Smash: points. Jump and drift: metres. Air: seconds off
- * the ground.
+ * the ground. Speed trap: miles an hour. Wrecking: cars set alight. Holding
+ * out: seconds stayed free.
  */
 export type Medals = readonly [bronze: number, silver: number, gold: number];
 
@@ -19,15 +20,23 @@ export function smashPoints(kind: string): number {
   return 1;
 }
 
-/** Higher is better for scores, distances and airtime; lower is better for times. */
+/** Higher is better for scores, distances, airtime, speed and time held out; lower is better for times. */
 export function higherIsBetter(kind: ChallengeKind): boolean {
-  return kind === 'smash' || kind === 'jump' || kind === 'drift' || kind === 'air';
+  return kind === 'smash' || kind === 'jump' || kind === 'drift' || kind === 'air' || kind === 'speed' || kind === 'wreck' || kind === 'survive';
 }
 
-/** Races, the stunt, drifting and big air need a vehicle. */
+/** Races, the stunt, drifting, big air and the speed trap need a vehicle. */
 export function needsWheels(kind: ChallengeKind): boolean {
-  return kind === 'race' || kind === 'jump' || kind === 'drift' || kind === 'air';
+  return kind === 'race' || kind === 'jump' || kind === 'drift' || kind === 'air' || kind === 'speed';
 }
+
+/** Getaways and holding out need the police switched on. */
+export function needsPolice(kind: ChallengeKind): boolean {
+  return kind === 'getaway' || kind === 'survive';
+}
+
+/** Metres a second to miles an hour, as the speedometer shows it. */
+export const MPS_TO_MPH = 2.23694;
 
 /** Kinds run along a line on the roads: checkpoints (races) or a launch (the stunt). */
 export function followsLine(kind: ChallengeKind): boolean {
@@ -36,7 +45,8 @@ export function followsLine(kind: ChallengeKind): boolean {
 
 /** A medal threshold as the targets line shows it: "1:04.2", "30", "58 m", "12 s". */
 export function formatTarget(kind: ChallengeKind, value: number): string {
-  if (kind === 'smash') return String(value);
+  if (kind === 'smash' || kind === 'wreck') return String(value);
+  if (kind === 'speed') return `${value} mph`;
   if (kind === 'jump' || kind === 'drift') return `${value} m`;
   if (kind === 'air') return `${value} s`;
   return formatTime(value);
@@ -84,5 +94,8 @@ export function formatResult(kind: ChallengeKind, value: number): string {
   if (kind === 'jump') return `${value.toFixed(1)} m`;
   if (kind === 'drift') return `${Math.round(value)} m sideways`;
   if (kind === 'air') return `${value.toFixed(1)} s of air`;
+  if (kind === 'speed') return `${Math.round(value)} mph`;
+  if (kind === 'wreck') return `${Math.round(value)} car${Math.round(value) === 1 ? '' : 's'} wrecked`;
+  if (kind === 'survive') return `${formatTime(value)} on the run`;
   return formatTime(value);
 }

@@ -29,7 +29,19 @@ export interface PauseActions {
   shop: ShopActions;
 }
 
-const KIND_NAMES = { race: 'Race', run: 'Foot race', smash: 'Smash', getaway: 'Getaway', jump: 'Stunt', drift: 'Drift', air: 'Big air', hunt: 'Hunt' } as const;
+const KIND_NAMES = {
+  race: 'Race',
+  run: 'Foot race',
+  smash: 'Smash',
+  getaway: 'Getaway',
+  jump: 'Stunt',
+  drift: 'Drift',
+  air: 'Big air',
+  hunt: 'Hunt',
+  speed: 'Speed trap',
+  wreck: 'Wrecking',
+  survive: 'Hold out',
+} as const;
 
 const CONTROLS: [string, string, string][] = [
   ['<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows', 'Move', 'Steer, accelerate, brake'],

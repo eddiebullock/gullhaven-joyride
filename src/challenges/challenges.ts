@@ -1,6 +1,8 @@
 // Challenges: races through checkpoints (one at midnight, one on foot), timed
 // smash sprees, getaways from a sudden burst of heat, the big jump, a drift
-// session, a minute of big air, a beacon hunt and a golden chip hunt. Each has a glowing start ring somewhere in town;
+// session, a minute of big air, a beacon hunt, a golden chip hunt, a speed
+// trap, a minute of wrecking cars and holding out against rising heat. Each
+// has a glowing start ring somewhere in town;
 // she stops inside it, a countdown runs, and the clock starts. Results earn
 // bronze, silver or gold, are saved per challenge, and each medal pays once.
 //
@@ -32,6 +34,8 @@ import {
   isBetter,
   MEDAL_NAMES,
   medalFor,
+  MPS_TO_MPH,
+  needsPolice,
   needsWheels,
   rewardFor,
   smashPoints,
@@ -66,6 +70,8 @@ interface Def {
   beacons?: string[];
   /** A chip hunt: golden chip spots (their ids), some of them in mid-air. */
   chips?: number[];
+  /** A speed trap: where the camera stands (snapped to the nearest road). */
+  gate?: { x: number; z: number };
   /** Smash and getaway medal thresholds (races work theirs out). */
   medals?: Medals;
   rewards?: [number, number, number];
@@ -82,6 +88,17 @@ const DRIFT_MEDALS: Medals = [80, 170, 260];
  * between the two beach ramps flat out scores about 10 s (DECISIONS 83).
  */
 const AIR_MEDALS: Medals = [5, 9, 14];
+/**
+ * Speed Trap, in mph through the camera. Flat out on a 150 m run-up with one
+ * burst of boost, a headless test driver reaches: Pip 77, Brannigan 85,
+ * patrol car 101, Swift Nine 102, and 15 to 20 more fully tuned. Gold needs a
+ * quick car, a long run-up and the boost saved for the end (DECISIONS 92).
+ */
+const SPEED_MEDALS: Medals = [70, 85, 98];
+/** Wrecking Crew: cars set alight in a minute. A pea shooter takes about three seconds a car; a rocket, one shot. */
+const WRECK_MEDALS: Medals = [3, 6, 10];
+/** Hold Out: seconds free while the heat climbs from 2 to 5; two minutes is the end and the gold. */
+const SURVIVE_MEDALS: Medals = [40, 75, 120];
 
 const DEFS: Def[] = [
   {
@@ -132,6 +149,18 @@ const DEFS: Def[] = [
     trimEnd: 8,
     pace: 1.35,
     night: true,
+  },
+  {
+    id: 'headland',
+    kind: 'race',
+    name: 'Headland Charge',
+    blurb: 'From the top of the town, down the west side of the Loop: Gull Hill corner, round the headland, down to the Front and along it.',
+    route: ['sw', 'hn', 'hc', 'hs', 'fw', 'fm1'],
+    // well clear of Hill Climb's finish at the same junction, and the finish
+    // short of the Pier Sprint ring
+    lead: 30,
+    trimEnd: 20,
+    pace: 1.3,
   },
   {
     id: 'pier-sprint',
@@ -218,6 +247,37 @@ const DEFS: Def[] = [
     pace: 1.5,
   },
   {
+    id: 'speed-trap',
+    kind: 'speed',
+    name: 'Speed Trap',
+    blurb: 'A speed camera on the Front. A minute and three passes to flash it as fast as you can: pick a long run-up and save the boost for the end.',
+    at: { x: 140, z: 186, yaw: -Math.PI / 2 },
+    gate: { x: 5, z: 192 },
+    duration: 60,
+    medals: SPEED_MEDALS,
+  },
+  {
+    id: 'wrecking',
+    kind: 'wreck',
+    name: 'Wrecking Crew',
+    blurb: 'One minute. Set as many cars alight as you can: shoot them, ram them, blow them up. Bang Bang Bargains is just down the road.',
+    at: { x: 128, z: 46, yaw: Math.PI / 2 },
+    duration: 60,
+    medals: WRECK_MEDALS,
+    rewards: [150, 350, 750],
+  },
+  {
+    id: 'hold-out',
+    kind: 'survive',
+    name: 'Hold Out',
+    blurb: 'Heat 2, and it climbs every 25 seconds up to 5. There is no losing them this time: stay free for two minutes.',
+    at: { x: 40, z: -25, yaw: Math.PI / 2 },
+    heat: 2,
+    duration: 120,
+    medals: SURVIVE_MEDALS,
+    rewards: [150, 350, 750],
+  },
+  {
     id: 'leg-it',
     kind: 'getaway',
     name: 'Leg It',
@@ -265,6 +325,10 @@ const BEACON_R = 4.5;
 const CHIP_R = 3.5;
 const CHIP_UP = 2.5;
 const CHIP_COLOUR = 0xffc23a;
+/** A speed trap ends after this many passes through the camera (or its minute). */
+const SPEED_PASSES = 3;
+/** Holding out: the heat goes up one level this often, to five. */
+const HEAT_EVERY = 25;
 /** Streets are longer than a straight line between two points by about this much (the old town is a grid). */
 const ROAD_FACTOR = 1.3;
 const START_R = 6;
@@ -467,6 +531,21 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips
     // the world may not have every spot (a test ground has none): not worth a hunt
     if (checkpoints.length < 4) return null;
   }
+  // a speed trap's camera stands on the road nearest its spot
+  if (d.gate) {
+    let best: { x: number; y: number; z: number } | null = null;
+    let bd = Infinity;
+    for (const r of roads)
+      for (const p of r.pts) {
+        const dd = (p.x - d.gate.x) ** 2 + (p.z - d.gate.z) ** 2;
+        if (dd < bd) {
+          bd = dd;
+          best = p;
+        }
+      }
+    if (!best || bd > 30 * 30) throw new Error('no road at the speed camera');
+    checkpoints.push({ x: best.x, y: best.y, z: best.z, s: 0 });
+  }
   if (d.beacons || d.chips) {
     length = tourLength(start, checkpoints) * ROAD_FACTOR;
     medals = RACE_SPEEDS.map((v) => Math.round((length / v) * (d.pace ?? 1))) as unknown as Medals;
@@ -587,6 +666,10 @@ export const KIND_COLOUR: Record<ChallengeKind, number> = {
   drift: 0xb07cff,
   air: 0xc6f25a,
   hunt: 0xf4f8ff,
+  speed: 0x2fd4ff,
+  wreck: 0xe23c3c,
+  // police challenges share the getaway blue
+  survive: 0x4f8cff,
 };
 const CHECK_COLOUR = 0xffe27a;
 const FINISH_COLOUR = 0xffffff;
@@ -610,6 +693,12 @@ export class Challenges {
   private got: boolean[] = [];
   /** Drift: seconds since the car last slid (the HUD lights up while it does). */
   private slideT = 9;
+  /** Speed trap: passes made, whether she is in the camera's ring now, and the top speed in it (m/s). */
+  private passes = 0;
+  private inGate = false;
+  private passTop = 0;
+  /** Speed trap: seconds since the camera last flashed (the panel shows the speed). */
+  private flashT = 9;
   private outT = 0;
   /** Seconds stood still in a start ring. */
   private stillT = 0;
@@ -645,8 +734,14 @@ export class Challenges {
       // put back on its wheels mid-hop: that hop does not count
       this.hop = 0;
     });
-    h.events.on('player:nicked', () => this.fail('Nicked', true));
-    h.events.on('player:knockedOut', () => this.fail('Knocked out', true));
+    h.events.on('car:alight', (e) => {
+      if (this.phase === 'running' && this.active?.kind === 'wreck' && e.byPlayer) {
+        this.points++;
+        this.h.sound('check');
+      }
+    });
+    h.events.on('player:nicked', () => this.caught('Nicked'));
+    h.events.on('player:knockedOut', () => this.caught('Knocked out'));
     this.layout();
   }
 
@@ -662,6 +757,7 @@ export class Challenges {
   get target(): { x: number; z: number } | null {
     if (this.phase !== 'running' || !this.active) return null;
     if (this.active.kind === 'hunt') return this.nearestBeacon();
+    if (this.active.kind === 'speed') return this.active.checkpoints[0] ?? null;
     if (!followsLine(this.active.kind)) return null;
     return this.active.checkpoints[this.cp] ?? null;
   }
@@ -671,7 +767,8 @@ export class Challenges {
       const rec = this.h.save.challenges[c.id];
       const m = c.medals;
       const f = (v: number) => formatTarget(c.kind, v);
-      const targets = `Gold ${f(m[2])} · Silver ${f(m[1])} · Bronze ${f(m[0])}${c.kind === 'smash' ? ' points' : c.kind === 'air' ? ' of air' : ''}`;
+      const unit = c.kind === 'smash' ? ' points' : c.kind === 'air' ? ' of air' : c.kind === 'wreck' ? ' cars' : '';
+      const targets = `Gold ${f(m[2])} · Silver ${f(m[1])} · Bronze ${f(m[0])}${unit}`;
       return {
         id: c.id,
         kind: c.kind,
@@ -687,7 +784,7 @@ export class Challenges {
 
   /** Why she cannot start this one right now, or ''. */
   private blocker(c: Challenge, here: boolean): string {
-    if (c.kind === 'getaway' && !this.h.policeOn()) return 'Needs the police switched on (Paused, Police)';
+    if (needsPolice(c.kind) && !this.h.policeOn()) return 'Needs the police switched on (Paused, Police)';
     if (!here) return '';
     if (this.h.heat() > 0) return 'Lose the police first';
     const hero = this.h.hero();
@@ -752,6 +849,10 @@ export class Challenges {
     this.points = 0;
     this.hop = 0;
     this.slideT = 9;
+    this.passes = 0;
+    this.inGate = false;
+    this.passTop = 0;
+    this.flashT = 9;
     this.got = c.checkpoints.map(() => false);
     this.outT = 0;
     this.stillT = 0;
@@ -798,7 +899,7 @@ export class Challenges {
     this.t = 0;
     this.h.countdown('GO');
     this.h.sound('go');
-    if (c.kind === 'getaway') this.h.raiseHeat(c.heat);
+    if (c.kind === 'getaway' || c.kind === 'survive') this.h.raiseHeat(c.heat);
     this.dirty = true;
     this.h.events.emit('challenge:start', { id: c.id });
   }
@@ -842,6 +943,32 @@ export class Challenges {
       });
       if (this.cp >= c.checkpoints.length) return this.finish(this.t);
       if (this.t > c.limit) return this.fail('Out of time');
+    } else if (c.kind === 'speed') {
+      this.outT = v && !v.wrecked ? 0 : this.outT + dt;
+      if (this.outT > OUT_LIMIT) return this.fail('You left your ride');
+      this.flashT += dt;
+      // a pass is the time spent inside the camera's ring, in a vehicle; its top speed counts
+      const g = c.checkpoints[0]!;
+      const inside = !!v && !v.wrecked && Math.hypot(pos.x - g.x, pos.z - g.z) < CHECK_R && Math.abs(pos.y - g.y) < 7;
+      if (inside) {
+        this.inGate = true;
+        this.passTop = Math.max(this.passTop, v!.phys.speed);
+      } else if (this.inGate) this.flash();
+      if (this.passes >= SPEED_PASSES) return this.finish(this.points);
+      if (this.t >= c.limit) {
+        if (this.inGate) this.flash();
+        return this.finish(this.points);
+      }
+    } else if (c.kind === 'wreck') {
+      // cars set alight count as they catch (car:alight)
+      if (this.t >= c.limit) return this.finish(this.points);
+    } else if (c.kind === 'survive') {
+      if (!this.h.policeOn()) return this.fail('The police were switched off');
+      // the heat climbs on a timer, and comes straight back if she shakes them
+      const want = Math.min(5, c.heat + Math.floor(this.t / HEAT_EVERY));
+      if (this.h.heat() < want) this.h.raiseHeat(want);
+      this.points = this.t;
+      if (this.t >= c.limit) return this.finish(c.limit);
     } else if (c.kind === 'drift' || c.kind === 'air') {
       this.outT = v && !v.wrecked ? 0 : this.outT + dt;
       if (this.outT > OUT_LIMIT) return this.fail('You left your ride');
@@ -855,6 +982,33 @@ export class Challenges {
       if (this.h.heat() === 0) return this.finish(this.t);
       if (this.t > c.limit) return this.fail('Out of time');
     }
+  }
+
+  /** Speed trap: she came out of the camera's ring, so that pass is done. */
+  private flash(): void {
+    const mph = Math.round(this.passTop * MPS_TO_MPH);
+    this.inGate = false;
+    this.passTop = 0;
+    this.passes++;
+    this.flashT = 0;
+    const best = mph > this.points;
+    this.points = Math.max(this.points, mph);
+    this.dirty = true;
+    this.h.sound('check');
+    this.h.toast(`Flash! ${mph} mph${best && this.passes > 1 ? ', a new best' : ''}`, best ? 'good' : 'info');
+  }
+
+  /**
+   * Nicked or knocked out. Holding out and wrecking end with what she got;
+   * anything else fails (quietly: the game has its own banner for both).
+   */
+  private caught(reason: string): void {
+    const c = this.active;
+    if (this.phase === 'running' && c && (c.kind === 'survive' || c.kind === 'wreck')) {
+      this.finish(c.kind === 'survive' ? this.t : this.points, true);
+      return;
+    }
+    this.fail(reason, true);
   }
 
   /** The closest beacon she still needs. */
@@ -905,7 +1059,8 @@ export class Challenges {
     this.hop = 0;
   }
 
-  private finish(value: number): void {
+  /** `quiet`: a toast instead of the banner (the game is already showing NICKED or KNOCKED OUT). */
+  private finish(value: number, quiet = false): void {
     const c = this.active!;
     const save = this.h.save;
     const rec = save.challenges[c.id];
@@ -921,7 +1076,8 @@ export class Challenges {
     if (pay > 0) bits.push(`+$${pay}`);
     if (!medal) bits.push(this.nextTarget(c, value));
     const tone = medal === 3 ? 'gold' : medal === 2 ? 'silver' : medal === 1 ? 'bronze' : 'plain';
-    this.h.banner(medal ? MEDAL_NAMES[medal]!.toUpperCase() : 'FINISHED', bits.join(' · '), tone, 4200);
+    if (quiet) this.h.toast(`${c.name}: ${medal ? MEDAL_NAMES[medal] : 'no medal'} · ${bits.join(' · ')}`, medal ? 'good' : 'info');
+    else this.h.banner(medal ? MEDAL_NAMES[medal]!.toUpperCase() : 'FINISHED', bits.join(' · '), tone, 4200);
     this.h.sound(medal ? 'win' : 'check');
     if (pay > 0) this.h.addMoney(pay);
     this.h.events.emit('challenge:end', { id: c.id, finished: true, medal, value, best });
@@ -934,6 +1090,7 @@ export class Challenges {
     const need = c.medals[0];
     if (c.kind === 'smash') return `Bronze needs ${need - Math.round(value)} more`;
     if (c.kind === 'air') return `Bronze needs ${need} s of air`;
+    if (c.kind === 'wreck') return `Bronze needs ${need} cars`;
     return `Bronze needs ${formatTarget(c.kind, need)}`;
   }
 
@@ -965,6 +1122,9 @@ export class Challenges {
     this.outT = 0;
     this.stillT = 0;
     this.hop = 0;
+    this.passes = 0;
+    this.inGate = false;
+    this.passTop = 0;
     this.dirty = true;
   }
 
@@ -998,7 +1158,7 @@ export class Challenges {
     let sub = '';
     let warn = '';
     if (this.phase === 'countdown') {
-      const timed = c.kind === 'smash' || c.kind === 'drift' || c.kind === 'air';
+      const timed = c.kind === 'smash' || c.kind === 'drift' || c.kind === 'air' || c.kind === 'speed' || c.kind === 'wreck' || c.kind === 'survive';
       main = timed ? `${c.limit} s` : c.kind === 'jump' ? 'One jump' : formatTime(0);
       sub =
         c.kind === 'race' || c.kind === 'run'
@@ -1013,7 +1173,13 @@ export class Challenges {
                 ? 'Slide it'
                 : c.kind === 'air'
                   ? 'Find the ramps'
-                  : 'Get ready';
+                  : c.kind === 'speed'
+                    ? 'Flash the camera flat out'
+                    : c.kind === 'wreck'
+                      ? 'Set cars alight'
+                      : c.kind === 'survive'
+                        ? `Heat ${c.heat}, and rising`
+                        : 'Get ready';
       // how to back out, while there is still time
       sub += needsWheels(c.kind) ? ' · get out to cancel' : ' · run off to cancel';
     } else if (c.kind === 'hunt') {
@@ -1041,6 +1207,19 @@ export class Challenges {
     } else if (c.kind === 'smash') {
       main = `${this.points} pts`;
       sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s left`;
+    } else if (c.kind === 'speed') {
+      main = this.points > 0 ? `${this.points} mph` : '- mph';
+      sub = `Pass ${Math.min(this.passes + 1, SPEED_PASSES)} of ${SPEED_PASSES} · ${Math.max(0, Math.ceil(c.limit - this.t))} s left`;
+      if (this.flashT < 1.5) sub = `Flash! · ${sub}`;
+      if (this.outT > 0) warn = `Get back in a vehicle: ${Math.ceil(OUT_LIMIT - this.outT)}`;
+    } else if (c.kind === 'wreck') {
+      main = `${this.points} car${this.points === 1 ? '' : 's'}`;
+      sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s left`;
+    } else if (c.kind === 'survive') {
+      main = formatTime(this.t);
+      const next = HEAT_EVERY - (this.t % HEAT_EVERY);
+      const level = Math.min(5, c.heat + Math.floor(this.t / HEAT_EVERY));
+      sub = level < 5 ? `Heat ${level} · up in ${Math.ceil(next)} s` : `Heat 5 · ${Math.max(0, Math.ceil(c.limit - this.t))} s to go`;
     } else {
       main = formatTime(this.t);
       sub = this.h.heat() > 0 ? 'Lose the police' : 'Clear';
@@ -1068,7 +1247,7 @@ export class Challenges {
     // only the rings in use are drawn: they go first and the count stops there
     const police = this.h.policeOn();
     for (const c of this.list) {
-      if (this.active || (c.kind === 'getaway' && !police)) continue;
+      if (this.active || (needsPolice(c.kind) && !police)) continue;
       put(c.start.x, c.start.y, c.start.z, START_R, 2.2, KIND_COLOUR[c.kind]);
       put(c.start.x, c.start.y, c.start.z, 1.1, 70, KIND_COLOUR[c.kind], 0.8);
     }
@@ -1080,6 +1259,12 @@ export class Challenges {
       const colour = finish ? FINISH_COLOUR : CHECK_COLOUR;
       put(cp.x, cp.y, cp.z, CHECK_R, k === 0 ? 3 : 1.6, colour, k === 0 ? 1 : 0.45);
       if (k === 0) put(cp.x, cp.y, cp.z, 1.3, 60, colour, 0.9);
+    }
+    // a speed trap: the camera
+    if (c?.kind === 'speed' && this.phase !== 'idle') {
+      const g = c.checkpoints[0]!;
+      put(g.x, g.y, g.z, CHECK_R, 3, KIND_COLOUR.speed);
+      put(g.x, g.y, g.z, 1.3, 60, KIND_COLOUR.speed, 0.9);
     }
     // a hunt: every beacon still to reach, ring and beam
     if (c?.kind === 'hunt' && this.phase !== 'idle') {

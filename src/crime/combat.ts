@@ -437,8 +437,10 @@ export class Combat {
   private ignite(v: Vehicle, byPlayer: boolean, delay: number): void {
     if (v.wrecked) return;
     if (byPlayer) this.blame.add(v);
+    const was = v.burning > 0;
     v.health = 0;
     v.burning = Math.max(v.burning, 5 - delay);
+    if (!was) this.h.events.emit('car:alight', { vehicleId: v.id, byPlayer });
   }
 
   // ---- police -----------------------------------------------------------
@@ -476,6 +478,7 @@ export class Combat {
   damageVehicle(v: Vehicle, amount: number, byPlayer: boolean): void {
     if (byPlayer) this.blame.add(v);
     if (v.hurt(amount)) {
+      this.h.events.emit('car:alight', { vehicleId: v.id, byPlayer });
       this.h.audio.play('whoosh', { volume: 0.5 * this.loud(v.phys.pos), pitch: 0.6 });
       if (v.driver === 'player') this.h.events.emit('toast', { text: 'On fire! Get out!', ms: 2600, tone: 'warn' });
     }

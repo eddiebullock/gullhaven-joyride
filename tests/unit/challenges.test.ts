@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followsLine, formatResult, formatTarget, formatTime, isBetter, medalFor, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
+import { followsLine, formatResult, formatTarget, formatTime, isBetter, medalFor, needsPolice, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
 import { tourLength } from '../../src/challenges/challenges';
 import { defaultSave, exportCode, importCode, sanitize } from '../../src/core/save';
 import { statGroups } from '../../src/core/stats';
@@ -66,6 +66,29 @@ describe('challenge rules', () => {
     // nearest first: (0,0) to (10,0) to (10,10), then back across to (-5,10)
     expect(tourLength({ x: 0, z: 0 }, [{ x: -5, z: 10 }, { x: 10, z: 10 }, { x: 10, z: 0 }])).toBeCloseTo(35);
     expect(tourLength({ x: 3, z: 4 }, [])).toBe(0);
+  });
+
+  it('scores the speed trap in mph, wrecking in cars and holding out in time, all upwards', () => {
+    expect(medalFor('speed', 86, [70, 85, 98])).toBe(2);
+    expect(medalFor('speed', 69.9, [70, 85, 98])).toBe(0);
+    expect(medalFor('wreck', 10, [3, 6, 10])).toBe(3);
+    expect(medalFor('survive', 41, [40, 75, 120])).toBe(1);
+    expect(isBetter('speed', 90, 88)).toBe(true);
+    expect(isBetter('survive', 30, 40)).toBe(false);
+    expect(needsWheels('speed')).toBe(true);
+    expect(needsWheels('wreck')).toBe(false);
+    expect(needsWheels('survive')).toBe(false);
+    expect(needsPolice('survive')).toBe(true);
+    expect(needsPolice('getaway')).toBe(true);
+    expect(needsPolice('wreck')).toBe(false);
+    expect(followsLine('speed')).toBe(false);
+    expect(formatTarget('speed', 98)).toBe('98 mph');
+    expect(formatTarget('wreck', 6)).toBe('6');
+    expect(formatTarget('survive', 75)).toBe('1:15.0');
+    expect(formatResult('speed', 97.6)).toBe('98 mph');
+    expect(formatResult('wreck', 1)).toBe('1 car wrecked');
+    expect(formatResult('wreck', 4)).toBe('4 cars wrecked');
+    expect(formatResult('survive', 120)).toBe('2:00.0 on the run');
   });
 
   it('knows which way is better', () => {

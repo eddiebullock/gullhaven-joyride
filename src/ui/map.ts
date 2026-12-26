@@ -68,8 +68,9 @@ export const MEDAL_COLOURS = ['#f6e7c8', '#cd7f45', '#cfd6de', '#ffcf3a'];
 /**
  * A challenge icon, ringed in its medal colour: a chequered tile (race), a
  * running shoe (foot race), a starburst (smash), a beacon (getaway), a ramp
- * and a hop (the stunt), tyre swirls (drift), a car's arc (big air) or a
- * diamond with three sparks (beacon hunt).
+ * and a hop (the stunt), tyre swirls (drift), a car's arc (big air), a
+ * diamond with three sparks (beacon hunt), a speedometer (speed trap), a
+ * flame (wrecking) or a stopwatch (holding out).
  */
 export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: number, y: number, r: number, medal: number): void {
   c.save();
@@ -165,6 +166,53 @@ export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: num
     c.arc(0, -s * 0.28, s * 0.24, 0, Math.PI * 2);
     c.fillStyle = '#c6f25a';
     c.fill();
+  } else if (kind === 'speed') {
+    // a speedometer with its needle well over
+    c.beginPath();
+    c.arc(0, s * 0.3, s * 0.95, Math.PI, Math.PI * 2);
+    c.lineWidth = Math.max(1.5, s * 0.28);
+    c.strokeStyle = '#2fd4ff';
+    c.stroke();
+    c.beginPath();
+    c.moveTo(0, s * 0.3);
+    c.lineTo(s * 0.7, -s * 0.35);
+    c.lineWidth = Math.max(1, s * 0.18);
+    c.lineCap = 'round';
+    c.strokeStyle = '#f6e7c8';
+    c.stroke();
+  } else if (kind === 'wreck') {
+    // a flame
+    c.beginPath();
+    c.moveTo(0, -s * 1.05);
+    c.quadraticCurveTo(s * 0.95, -s * 0.1, s * 0.6, s * 0.55);
+    c.quadraticCurveTo(0, s * 1.05, -s * 0.6, s * 0.55);
+    c.quadraticCurveTo(-s * 0.95, -s * 0.1, 0, -s * 1.05);
+    c.fillStyle = '#e23c3c';
+    c.fill();
+    c.beginPath();
+    c.moveTo(0, -s * 0.25);
+    c.quadraticCurveTo(s * 0.45, s * 0.2, s * 0.25, s * 0.55);
+    c.quadraticCurveTo(0, s * 0.75, -s * 0.25, s * 0.55);
+    c.quadraticCurveTo(-s * 0.45, s * 0.2, 0, -s * 0.25);
+    c.fillStyle = '#ffcf3a';
+    c.fill();
+  } else if (kind === 'survive') {
+    // a stopwatch
+    c.beginPath();
+    c.arc(0, s * 0.15, s * 0.8, 0, Math.PI * 2);
+    c.fillStyle = '#4f8cff';
+    c.fill();
+    c.fillStyle = '#4f8cff';
+    c.fillRect(-s * 0.18, -s * 1.0, s * 0.36, s * 0.3);
+    c.beginPath();
+    c.moveTo(0, s * 0.15);
+    c.lineTo(0, -s * 0.4);
+    c.moveTo(0, s * 0.15);
+    c.lineTo(s * 0.4, s * 0.3);
+    c.lineWidth = Math.max(1, s * 0.16);
+    c.lineCap = 'round';
+    c.strokeStyle = '#f6e7c8';
+    c.stroke();
   } else if (kind === 'smash') {
     c.beginPath();
     for (let i = 0; i < 16; i++) {

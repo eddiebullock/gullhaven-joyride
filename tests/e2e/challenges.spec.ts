@@ -380,3 +380,111 @@ test('the foot race, the midnight run, drifting, big air and the beacon hunt', a
   console.log('errors:', errors);
   expect(errors).toEqual([]);
 });
+
+test('the speed trap, wrecking crew, holding out and the headland charge', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await page.evaluate(() => (window as any).__game.setQuality('low'));
+  await play(page);
+  const list = await page.evaluate(() => (window as any).__game.challenges());
+  for (const id of ['speed-trap', 'wrecking', 'hold-out', 'headland']) expect(list.some((c: any) => c.id === id), id).toBe(true);
+
+  // the headland charge is a race along the real roads
+  const head = list.find((c: any) => c.id === 'headland');
+  console.log('headland', Math.round(head.length), 'm', head.medals, head.checkpoints.length, 'checkpoints');
+  expect(head.checkpoints.length).toBeGreaterThan(2);
+  expect(head.medals[2]).toBeLessThan(head.medals[1]);
+
+  // the speed trap: three passes through the camera, the best one counts
+  const trap = list.find((c: any) => c.id === 'speed-trap');
+  const gate = trap.checkpoints[0];
+  await page.evaluate((c) => (window as any).__game.teleport(c.start.x, c.start.z + 12), trap);
+  await simWait(page, 0.3);
+  await takeCar(page);
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), trap);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.startChallenge('speed-trap'));
+  await expect(page.getByTestId('challenge-panel')).toContainText('Speed Trap');
+  /** Fling her car through the camera from 20 m out at `speed` m/s (along the Front, which runs east to west). */
+  const fling = (from: number, speed: number) =>
+    page.evaluate(
+      ({ g, from, speed }) => {
+        const v = (window as any).__game.game.hero.vehicle;
+        v.place(g.x + from * 20, g.y + 1, g.z, from > 0 ? -Math.PI / 2 : Math.PI / 2);
+        v.phys.body.setLinvel({ x: -Math.sign(from) * speed, y: 0, z: 0 }, true);
+      },
+      { g: gate, from, speed },
+    );
+  await fling(1, 30);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.points > 0, null, { timeout: 120_000 });
+  const first = (await state(page)).challenge.points as number;
+  await fling(-1, 45);
+  await page.waitForFunction((n) => (window as any).__game.state().challenge.points > n, first, { timeout: 120_000 });
+  const second = (await state(page)).challenge.points as number;
+  await fling(1, 25);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  let s = await state(page);
+  console.log('speed trap passes', first, second);
+  expect(first).toBeGreaterThan(55);
+  expect(first).toBeLessThan(70);
+  expect(second).toBeGreaterThan(90);
+  expect(s.challenges['speed-trap'].best).toBe(second);
+  expect(s.challenges['speed-trap'].medal).toBe(second >= trap.medals[2] ? 3 : 2);
+
+  // wrecking: every car she sets alight counts; one she did not, does not
+  await page.evaluate(() => (window as any).__game.wanted(0));
+  await page.evaluate(() => (window as any).__game.startChallenge('wrecking'));
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    const h = g.game.hero;
+    const ids = [0, 1, 2, 3].map((k) => g.game.spawnVehicle('pip', h.pos.x + 8 + k * 6, h.pos.y + 1, h.pos.z + 10, 0).id);
+    for (const [k, id] of ids.entries()) {
+      const v = g.game.vehicles.find((o: any) => o.id === id);
+      g.game.life.combat.damageVehicle(v, 500, k < 3);
+    }
+  });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.points >= 3, null, { timeout: 120_000 });
+  await simWait(page, 0.3);
+  expect((await state(page)).challenge.points).toBe(3);
+  await expect(page.getByTestId('challenge-panel')).toContainText('3 cars');
+  await page.evaluate(() => (window as any).__game.challengeTime(59.95));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges.wrecking).toEqual({ best: 3, medal: 1 });
+
+  // holding out: the heat climbs on a timer and comes back if she loses it;
+  // being nicked ends it with the time she lasted
+  await page.evaluate(() => (window as any).__game.wanted(0));
+  await page.evaluate(() => (window as any).__game.startChallenge('hold-out'));
+  await page.waitForFunction(() => (window as any).__game.state().heat >= 2, null, { timeout: 120_000 });
+  await page.evaluate(() => (window as any).__game.challengeTime(26));
+  await page.waitForFunction(() => (window as any).__game.state().heat >= 3, null, { timeout: 120_000 });
+  await page.evaluate(() => (window as any).__game.wanted(0));
+  await page.waitForFunction(() => (window as any).__game.state().heat >= 3, null, { timeout: 120_000 });
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.challengeTime(50);
+    g.game.events.emit('player:nicked', {});
+  });
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges['hold-out'].medal).toBe(1);
+  expect(s.challenges['hold-out'].best).toBeGreaterThanOrEqual(50);
+  expect(s.challenges['hold-out'].best).toBeLessThan(55);
+  // two minutes free is the gold
+  await page.evaluate(() => (window as any).__game.wanted(0));
+  await page.evaluate(() => (window as any).__game.startChallenge('hold-out'));
+  await page.evaluate(() => (window as any).__game.challengeTime(119.95));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  s = await state(page);
+  expect(s.challenges['hold-out']).toEqual({ best: 120, medal: 3 });
+
+  // the challenge list names the new kinds
+  await page.evaluate(() => (window as any).__game.wanted(0));
+  await page.keyboard.press('Escape');
+  await page.getByTestId('challenges').click();
+  await expect(page.locator('.crow.speed')).toContainText('Speed trap');
+  await expect(page.locator('.crow.wreck')).toContainText('Wrecking');
+  await expect(page.locator('.crow.survive')).toContainText('Hold out');
+  expect(errors).toEqual([]);
+});
