@@ -13,6 +13,10 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Chunks further than this from the camera (to their nearest edge) draw every other vertex. */
+const TERRAIN_NEAR = 170;
+/** How far a far chunk's skirt hangs below its edges. */
+const SKIRT_DROP = 4;
 
 /** Signed distance to the coastline (positive inland) and the nearest segment's type. */
 export function coastInfo(x: number, z: number): { d: number; type: CoastType } {
@@ -246,6 +250,30 @@ export class Terrain {
     return this.coastD[iz * (this.nx + 1) + ix]!;
   }
 
+  /** Each chunk's full mesh, its cheap far shape, and its ground rectangle (for the swap). */
+  private chunks: { near: Mesh; far: Mesh; x0: number; z0: number; x1: number; z1: number }[] = [];
+  private lodAt = { x: 1e9, z: 1e9, zoom: 0 };
+
+  /**
+   * `x`, `z`, `zoom`: the camera. Chunks more than TERRAIN_NEAR metres away
+   * (further when the camera zooms in) draw their far shape: every other
+   * vertex, a quarter of the triangles.
+   */
+  updateLod(x: number, z: number, zoom = 1): void {
+    if (Math.hypot(x - this.lodAt.x, z - this.lodAt.z) < 6 && Math.abs(zoom - this.lodAt.zoom) < 0.1) return;
+    this.lodAt = { x, z, zoom };
+    const near = TERRAIN_NEAR * zoom;
+    for (const c of this.chunks) {
+      const dx = Math.max(c.x0 - x, 0, x - c.x1);
+      const dz = Math.max(c.z0 - z, 0, z - c.z1);
+      const d = Math.hypot(dx, dz);
+      // a few metres either way before it swaps back, so it never flickers on the line
+      const isNear = c.near.visible ? d < near + 12 : d < near;
+      c.near.visible = isNear;
+      c.far.visible = !isNear;
+    }
+  }
+
   private buildMeshes(): void {
     const { nx, nz } = this;
     const chunk = 45;
@@ -259,89 +287,132 @@ export class Terrain {
     const colRockDark = new Color(PALETTE.cliffDark);
     const colPave = new Color(PALETTE.pavement);
     const colConcrete = new Color(PALETTE.concrete);
+    /** One vertex of the grid at (ix, iz), written at slot k; `drop` lowers it (a skirt). */
+    const vertex = (ix: number, iz: number, k: number, pos: Float32Array, nor: Float32Array, col: Float32Array, tw: Float32Array, drop = 0) => {
+      const x = this.x0 + ix * this.cell;
+      const z = this.z0 + iz * this.cell;
+      const y = this.h(ix, iz);
+      pos[k * 3] = x;
+      pos[k * 3 + 1] = y - drop;
+      pos[k * 3 + 2] = z;
+      const dx = (this.h(ix + 1, iz) - this.h(ix - 1, iz)) / (2 * this.cell);
+      const dz = (this.h(ix, iz + 1) - this.h(ix, iz - 1)) / (2 * this.cell);
+      const len = Math.hypot(dx, 1, dz);
+      const ny = 1 / len;
+      nor[k * 3] = -dx / len;
+      nor[k * 3 + 1] = ny;
+      nor[k * 3 + 2] = -dz / len;
+      // Surface weights: sand, grass, rock, paved
+      const i = iz * (nx + 1) + ix;
+      const cd = this.coastD[i]!;
+      const district = districtAt(x, z);
+      const steep = smoothstep(0.86, 0.68, ny);
+      const paved = this.paved[i]!;
+      let sand = cd < 40 && y < 3.0 && (district === 'front' || cd < 0) ? 1 : 0;
+      if (cd < 0) sand = 1;
+      const dense = district === 'market' || district === 'docks' || (district === 'front' && z < 200);
+      const pave = Math.max(dense && z > -40 ? 0.85 : 0, paved) * (1 - sand);
+      const grass = (1 - pave) * (1 - sand);
+      const rock = steep;
+      const sum = sand + grass + pave + 1e-3;
+      const f = 1 - rock;
+      tw[k * 4] = (sand / sum) * f;
+      tw[k * 4 + 1] = (grass / sum) * f;
+      tw[k * 4 + 2] = rock;
+      tw[k * 4 + 3] = (pave / sum) * f;
+      // Tint
+      c.setRGB(0, 0, 0);
+      c.add(_tmp.copy(y < 0.9 ? colWet : colSand).multiplyScalar(tw[k * 4]!));
+      c.add(_tmp.copy(colGrass).lerp(colGrassDark, 0.5 + 0.5 * Math.sin(x * 0.05) * Math.cos(z * 0.04)).multiplyScalar(tw[k * 4 + 1]!));
+      c.add(_tmp.copy(colRock).lerp(colRockDark, 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.05)).multiplyScalar(rock));
+      c.add(_tmp.copy(district === 'docks' ? colConcrete : colPave).multiplyScalar(tw[k * 4 + 3]!));
+      col[k * 3] = c.r;
+      col[k * 3 + 1] = c.g;
+      col[k * 3 + 2] = c.b;
+    };
+    /**
+     * A chunk's mesh through the grid lines in xs and zs. A far shape also
+     * gets a skirt hanging from its edges, so the gaps where it meets a
+     * finer neighbour never show the sky through the ground.
+     */
+    const build = (xs: number[], zs: number[], skirt: boolean): Mesh => {
+      const vw = xs.length;
+      const vd = zs.length;
+      const edge: number[] = [];
+      if (skirt) {
+        for (let j = 0; j < vw; j++) edge.push(j);
+        for (let r = 1; r < vd; r++) edge.push(r * vw + vw - 1);
+        for (let j = vw - 2; j >= 0; j--) edge.push((vd - 1) * vw + j);
+        for (let r = vd - 2; r >= 1; r--) edge.push(r * vw);
+      }
+      const count = vw * vd + edge.length;
+      const pos = new Float32Array(count * 3);
+      const nor = new Float32Array(count * 3);
+      const col = new Float32Array(count * 3);
+      const tw = new Float32Array(count * 4);
+      let k = 0;
+      for (const iz of zs) for (const ix of xs) vertex(ix, iz, k++, pos, nor, col, tw);
+      for (const e of edge) vertex(xs[e % vw]!, zs[Math.floor(e / vw)]!, k++, pos, nor, col, tw, SKIRT_DROP);
+      // Indices with the physics diagonal: (a, c, b) and (b, c, d)
+      const idx = new Uint32Array((vw - 1) * (vd - 1) * 6 + edge.length * 12);
+      let t = 0;
+      for (let r = 0; r < vd - 1; r++) {
+        for (let j = 0; j < vw - 1; j++) {
+          const a = r * vw + j;
+          const b = a + 1;
+          const cc = a + vw;
+          const dd = cc + 1;
+          idx[t++] = a;
+          idx[t++] = cc;
+          idx[t++] = b;
+          idx[t++] = b;
+          idx[t++] = cc;
+          idx[t++] = dd;
+        }
+      }
+      // the skirt: a strip down from each edge, both faces, so either side hides a gap
+      const base = vw * vd;
+      for (let e = 0; e < edge.length; e++) {
+        const a = edge[e]!;
+        const b = edge[(e + 1) % edge.length]!;
+        const a2 = base + e;
+        const b2 = base + ((e + 1) % edge.length);
+        idx.set([a, b, a2, b, b2, a2, a, a2, b, b, a2, b2], t);
+        t += 12;
+      }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(pos, 3));
+      g.setAttribute('normal', new BufferAttribute(nor, 3));
+      g.setAttribute('color', new BufferAttribute(col, 3));
+      g.setAttribute('tw', new BufferAttribute(tw, 4));
+      g.setIndex(new BufferAttribute(idx.subarray(0, t), 1));
+      g.computeBoundingSphere();
+      const m = new Mesh(g, mat);
+      m.receiveShadow = true;
+      return m;
+    };
+    const line = (from: number, n: number, step: number) => {
+      const out: number[] = [];
+      for (let i = 0; i < n; i += step) out.push(from + i);
+      out.push(from + n);
+      return out;
+    };
     for (let cz = 0; cz < nz; cz += chunk) {
       for (let cx = 0; cx < nx; cx += chunk) {
         const w = Math.min(chunk, nx - cx);
         const d = Math.min(chunk, nz - cz);
-        const vw = w + 1;
-        const count = vw * (d + 1);
-        const pos = new Float32Array(count * 3);
-        const nor = new Float32Array(count * 3);
-        const col = new Float32Array(count * 3);
-        const tw = new Float32Array(count * 4);
-        let k = 0;
-        for (let iz = cz; iz <= cz + d; iz++) {
-          for (let ix = cx; ix <= cx + w; ix++) {
-            const x = this.x0 + ix * this.cell;
-            const z = this.z0 + iz * this.cell;
-            const y = this.h(ix, iz);
-            pos[k * 3] = x;
-            pos[k * 3 + 1] = y;
-            pos[k * 3 + 2] = z;
-            const dx = (this.h(ix + 1, iz) - this.h(ix - 1, iz)) / (2 * this.cell);
-            const dz = (this.h(ix, iz + 1) - this.h(ix, iz - 1)) / (2 * this.cell);
-            const len = Math.hypot(dx, 1, dz);
-            const ny = 1 / len;
-            nor[k * 3] = -dx / len;
-            nor[k * 3 + 1] = ny;
-            nor[k * 3 + 2] = -dz / len;
-            // Surface weights: sand, grass, rock, paved
-            const i = iz * (nx + 1) + ix;
-            const cd = this.coastD[i]!;
-            const district = districtAt(x, z);
-            const steep = smoothstep(0.86, 0.68, ny);
-            const paved = this.paved[i]!;
-            let sand = cd < 40 && y < 3.0 && (district === 'front' || cd < 0) ? 1 : 0;
-            if (cd < 0) sand = 1;
-            const dense = district === 'market' || district === 'docks' || (district === 'front' && z < 200);
-            const pave = Math.max(dense && z > -40 ? 0.85 : 0, paved) * (1 - sand);
-            const grass = (1 - pave) * (1 - sand);
-            const rock = steep;
-            const sum = sand + grass + pave + 1e-3;
-            const f = 1 - rock;
-            tw[k * 4] = (sand / sum) * f;
-            tw[k * 4 + 1] = (grass / sum) * f;
-            tw[k * 4 + 2] = rock;
-            tw[k * 4 + 3] = (pave / sum) * f;
-            // Tint
-            c.setRGB(0, 0, 0);
-            c.add(_tmp.copy(y < 0.9 ? colWet : colSand).multiplyScalar(tw[k * 4]!));
-            c.add(_tmp.copy(colGrass).lerp(colGrassDark, 0.5 + 0.5 * Math.sin(x * 0.05) * Math.cos(z * 0.04)).multiplyScalar(tw[k * 4 + 1]!));
-            c.add(_tmp.copy(colRock).lerp(colRockDark, 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.05)).multiplyScalar(rock));
-            c.add(_tmp.copy(district === 'docks' ? colConcrete : colPave).multiplyScalar(tw[k * 4 + 3]!));
-            col[k * 3] = c.r;
-            col[k * 3 + 1] = c.g;
-            col[k * 3 + 2] = c.b;
-            k++;
-          }
-        }
-        // Indices with the physics diagonal: (a, c, b) and (b, c, d)
-        const idx = new Uint32Array(w * d * 6);
-        let t = 0;
-        for (let z0 = 0; z0 < d; z0++) {
-          for (let x0 = 0; x0 < w; x0++) {
-            const a = z0 * vw + x0;
-            const b = a + 1;
-            const cc = a + vw;
-            const dd = cc + 1;
-            idx[t++] = a;
-            idx[t++] = cc;
-            idx[t++] = b;
-            idx[t++] = b;
-            idx[t++] = cc;
-            idx[t++] = dd;
-          }
-        }
-        const g = new BufferGeometry();
-        g.setAttribute('position', new BufferAttribute(pos, 3));
-        g.setAttribute('normal', new BufferAttribute(nor, 3));
-        g.setAttribute('color', new BufferAttribute(col, 3));
-        g.setAttribute('tw', new BufferAttribute(tw, 4));
-        g.setIndex(new BufferAttribute(idx, 1));
-        g.computeBoundingSphere();
-        const m = new Mesh(g, mat);
-        m.receiveShadow = true;
-        this.root.add(m);
+        const near = build(line(cx, w, 1), line(cz, d, 1), false);
+        const far = build(line(cx, w, 2), line(cz, d, 2), true);
+        far.visible = false;
+        this.root.add(near, far);
+        this.chunks.push({
+          near,
+          far,
+          x0: this.x0 + cx * this.cell,
+          z0: this.z0 + cz * this.cell,
+          x1: this.x0 + (cx + w) * this.cell,
+          z1: this.z0 + (cz + d) * this.cell,
+        });
       }
     }
   }

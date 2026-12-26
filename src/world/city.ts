@@ -194,6 +194,7 @@ export class City implements WorldLike {
 
   update(dt: number, _time: number, focusX: number, focusZ: number, zoom = 1): void {
     this.water.update(dt);
+    this.terrain.updateLod(focusX, focusZ, zoom);
     this.features.update(dt, focusX, focusZ, zoom);
     this.signs.update();
   }
