@@ -36,6 +36,8 @@ export interface HeroAnimState {
   stateTime: number;
   tumbleSpin: Vector3;
   aiming: boolean;
+  /** Hanging under the parachute. */
+  chute: boolean;
 }
 
 const _v = new Vector3();
@@ -72,6 +74,15 @@ export class Hero {
   private enterFrom = new Vector3();
   private enterTo = new Vector3();
   private airPeakVy = 0;
+  /** Under an open parachute (only ever in the 'foot' state, in the air). */
+  chute = false;
+  /** Seconds since the parachute opened. */
+  chuteTime = 0;
+  /** Could open the parachute now: falling, high enough, nothing in the way. */
+  chuteReady = false;
+  /** Gliding with Jump held (a flare). */
+  flaring = false;
+  private flareArmed = false;
   readonly tumbleSpin = new Vector3();
   private tumbleBody: RAPIER.RigidBody | null = null;
 
@@ -124,12 +135,14 @@ export class Hero {
       stateTime: this.stateTime,
       tumbleSpin: this.tumbleSpin,
       aiming: this.firing > 0,
+      chute: this.chute,
     };
   }
 
   private setState(s: HeroState): void {
     this.state = s;
     this.stateTime = 0;
+    if (s !== 'foot') this.closeChute();
     // Her own collider only exists while she is walking about.
     this.collider.setEnabled(s !== 'driving' && s !== 'entering' && s !== 'tumble');
   }
@@ -173,6 +186,10 @@ export class Hero {
   }
 
   private moveFoot(dt: number, control: number): void {
+    if (this.chute) {
+      this.glide(dt);
+      return;
+    }
     const input = this.ctx.input;
     const camYaw = this.ctx.cameraYaw();
     const fx = Math.sin(camYaw);
@@ -251,9 +268,81 @@ export class Hero {
     else if (this.vel.y < 0) this.vel.y = -2;
 
     this.airPeakVy = Math.min(this.airPeakVy, this.vel.y);
+    this.chuteReady = control > 0 && this.canOpenChute();
+    if (this.chuteReady && input.pressed('jump')) {
+      this.openChute();
+      return;
+    }
     this.integrate(dt);
 
     if (control > 0 && input.pressed('enter')) this.tryEnter();
+  }
+
+  // ---- the parachute ------------------------------------------------------
+
+  /** Height of her feet above whatever is under her: ground, a roof or the sea. */
+  dropHeight(): number {
+    const feet = this.pos.y - this.footOffset;
+    const ground = this.ctx.physics.groundHeight(this.pos.x, this.pos.z, this.pos.y) ?? this.ctx.world.heightAt(this.pos.x, this.pos.z);
+    const sea = this.ctx.world.seaLevel;
+    return feet - Math.max(ground, sea ?? -1e9);
+  }
+
+  private canOpenChute(): boolean {
+    if (this.state !== 'foot' || this.grounded || this.sinceGrounded < 0.25 || this.vel.y > -2) return false;
+    return this.dropHeight() > HERO.chuteMinHeight;
+  }
+
+  private openChute(): void {
+    this.chute = true;
+    this.chuteTime = 0;
+    this.chuteReady = false;
+    this.flareArmed = false;
+    this.flaring = false;
+    this.jumpBuffered = 0;
+    this.dancing = false;
+    this.sprinting = false;
+    this.ctx.events.emit('player:chute', { open: true });
+  }
+
+  closeChute(): void {
+    if (!this.chute) return;
+    this.chute = false;
+    this.flaring = false;
+    this.airPeakVy = 0;
+    this.ctx.events.emit('player:chute', { open: false });
+  }
+
+  /** Under the canopy: steer towards the stick, as on foot, at a steady glide. */
+  private glide(dt: number): void {
+    const input = this.ctx.input;
+    this.chuteTime += dt;
+    const camYaw = this.ctx.cameraYaw();
+    const fx = Math.sin(camYaw);
+    const fz = Math.cos(camYaw);
+    const mx = fx * input.moveY - fz * input.moveX;
+    const mz = fz * input.moveY + fx * input.moveX;
+    if (Math.hypot(mx, mz) > 0.2) {
+      let d = Math.atan2(mx, mz) - this.facing;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      const turn = HERO.chuteTurn * dt;
+      this.facing += Math.max(-turn, Math.min(turn, d));
+    }
+    // the press that opened it is not a flare: only a fresh hold is
+    if (!input.held('jump')) this.flareArmed = true;
+    this.flaring = this.flareArmed && input.held('jump');
+    const speed = this.flaring ? HERO.chuteFlareSpeed : HERO.chuteSpeed;
+    const sink = this.flaring ? HERO.chuteFlareSink : HERO.chuteSink;
+    const k = 1 - Math.exp(-dt * 2.2);
+    this.vel.x += (Math.sin(this.facing) * speed - this.vel.x) * k;
+    this.vel.z += (Math.cos(this.facing) * speed - this.vel.z) * k;
+    // the canopy bites hard: free fall to a steady sink in about a second
+    this.vel.y += (-sink - this.vel.y) * (1 - Math.exp(-dt * 3.5));
+    // a parachute landing is never a hard one, whatever the fall before it
+    this.airPeakVy = this.vel.y;
+    this.integrate(dt);
+    const sea = this.ctx.world.seaLevel;
+    if (this.grounded || (sea !== null && this.pos.y - this.footOffset < sea + 0.05)) this.closeChute();
   }
 
   /** Move the capsule through the world with the character controller. */
@@ -400,7 +489,9 @@ export class Hero {
     if (!v) return;
     const p = v.phys;
     const speed = p.speed;
-    const exitPos = this.findExit(v);
+    const aloft = (v.spec.mode === 'heli' || v.spec.mode === 'plane') && this.heightOver(p.pos) > HERO.bailHeight;
+    // out of the bottom when bailing out: a plane's wings reach past any side door
+    const exitPos = aloft ? new Vector3().copy(p.pos).setY(p.pos.y - v.spec.body[1] - this.footOffset - 1.2) : this.findExit(v);
     v.driver = null;
     v.phys.input.throttle = 0;
     v.phys.input.brake = 0;
@@ -412,8 +503,13 @@ export class Hero {
     this.setState('foot');
     this.teleport(exitPos.x, exitPos.y, exitPos.z);
     this.facing = Math.atan2(p.fwd.x, p.fwd.z);
-    const dive = speed > DRIVING.diveExitSpeed;
-    if (dive) {
+    const dive = speed > DRIVING.diveExitSpeed && !aloft;
+    if (aloft) {
+      // bailing out: fall away with most of its speed, free to open the parachute
+      this.vel.set(p.vel.x * 0.8, Math.min(p.vel.y, 0), p.vel.z * 0.8);
+      this.grounded = false;
+      this.sinceGrounded = 1;
+    } else if (dive) {
       // Dive and roll: keep some of the car's momentum, kick out sideways.
       this.vel.set(p.vel.x * 0.55, 3.5, p.vel.z * 0.55).addScaledVector(p.right, 4);
       this.startTumble(this.vel, Math.min(1.5, speed / 15));
@@ -421,6 +517,11 @@ export class Hero {
       this.vel.set(0, 0, 0);
     }
     this.ctx.events.emit('player:exit', { vehicleId: v.id, dive });
+  }
+
+  private heightOver(at: Vector3): number {
+    const ground = this.ctx.physics.groundHeight(at.x, at.z, at.y - 0.5) ?? this.ctx.world.heightAt(at.x, at.z);
+    return at.y - Math.max(ground, this.ctx.world.seaLevel ?? -1e9);
   }
 
   private findExit(v: Vehicle): Vector3 {
@@ -538,6 +639,7 @@ export class Hero {
   /** Teleport by feet position (debug and respawn). */
   placeFeet(x: number, y: number, z: number): void {
     if (this.vehicle) this.exitVehicle();
+    this.closeChute();
     if (this.tumbleBody) {
       this.ctx.physics.world.removeRigidBody(this.tumbleBody);
       this.tumbleBody = null;

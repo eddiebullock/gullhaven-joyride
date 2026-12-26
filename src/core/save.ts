@@ -42,6 +42,8 @@ export interface Stats {
   photos: number;
   /** Challenges finished (any result but a failure). */
   challengesDone: number;
+  /** Parachutes opened. */
+  chuteJumps: number;
 }
 
 /** Her best at one challenge: a time in seconds or a score, and the medal it earned. */
@@ -125,6 +127,7 @@ export function defaultStats(): Stats {
     cashSpent: 0,
     photos: 0,
     challengesDone: 0,
+    chuteJumps: 0,
   };
 }
 
@@ -194,6 +197,7 @@ const INT_STATS: (keyof Stats)[] = [
   'cashSpent',
   'photos',
   'challengesDone',
+  'chuteJumps',
 ];
 
 /**

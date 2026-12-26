@@ -102,7 +102,7 @@ export function installDebug(game: Game): void {
       const info = game.renderer.info;
       return {
         playing: game.playing,
-        hero: { x: h.pos.x, y: h.pos.y - h.footOffset, z: h.pos.z, state: h.state, grounded: h.grounded },
+        hero: { x: h.pos.x, y: h.pos.y - h.footOffset, z: h.pos.z, state: h.state, grounded: h.grounded, chute: h.chute, chuteReady: h.chuteReady, vy: h.vel.y, health: h.health },
         vehicle: v
           ? {
               id: v.id,

@@ -32,6 +32,9 @@ export class StatsTracker {
       s().highestHeat = Math.max(s().highestHeat, Math.min(5, e.level));
     });
     events.on('player:nicked', () => s().timesNicked++);
+    events.on('player:chute', (e) => {
+      if (e.open) s().chuteJumps++;
+    });
     events.on('player:knockedOut', () => s().timesKnockedOut++);
     events.on('stunt:land', (e) => {
       s().jumps++;
@@ -151,6 +154,7 @@ export function statGroups(save: SaveData, chips: { count: number; total: number
         ['Drivers pulled out', count(s.carjacks)],
         ['Jumps landed', count(s.jumps)],
         ['Total airtime', formatDuration(s.totalAirtime)],
+        ['Parachute jumps', count(s.chuteJumps)],
         ['Big crashes', count(s.bigCrashes)],
         ['Vehicles wrecked', count(s.carsWrecked)],
       ],

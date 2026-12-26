@@ -29,6 +29,7 @@ import { Life } from './crime/life';
 import { Feel } from './fx/feel';
 import { Fx } from './fx/fx';
 import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
+import { Parachute } from './player/parachute';
 import { armourScale, buy as buyItem, gunById, nextGun, outfitById, outfitLook, ownedGuns, tunedSpec, type Purchase } from './shop/catalogue';
 import { Stores, type Store } from './shop/stores';
 import { Hero } from './player/hero';
@@ -64,6 +65,7 @@ export class Game {
   readonly vehicles: Vehicle[] = [];
   hero!: Hero;
   heroModel!: HeroModel;
+  readonly chute = new Parachute();
   readonly cam: CameraRig;
   readonly hud: Hud;
   readonly audio = new AudioSystem();
@@ -305,6 +307,7 @@ export class Game {
     this.heroModel = createHeroModel(outfitLook(SMAL_LOOK, this.save.shop.outfit));
     this.heroModel.setGun(gunById(this.save.shop.gun));
     this.hero.root.add(this.heroModel.root);
+    this.hero.root.add(this.chute.root);
     this.scene.add(this.hero.root);
     this.cam.snapBehind(sp.yaw);
     this.feel = new Feel({
@@ -746,6 +749,7 @@ export class Game {
     const hero = this.hero;
     hero.render(alpha);
     this.heroModel.update(dt, hero.anim(), hero.vehicle);
+    this.chute.update(dt, hero.chute, hero.facing, hero.flaring);
 
     if (this.photo) this.updatePhoto(dt);
 
@@ -779,6 +783,7 @@ export class Game {
         facing: hero.facing,
         moving: Math.hypot(hero.vel.x, hero.vel.z) > 1,
         speed: Math.hypot(hero.vel.x, hero.vel.z),
+        gliding: hero.chute,
       });
     }
 
@@ -1334,7 +1339,12 @@ export class Game {
       const verb = c && c.driver === 'ai' ? 'Pull out the driver of the' : c?.wrecked ? '' : 'Take the';
       // a start ring she is standing in says so before any nearby car does
       const carLine = c && verb ? (c.owned && c.driver !== 'ai' ? `<kbd>F</kbd> Get in your ${c.spec.name}` : `<kbd>F</kbd> ${verb} ${c.spec.name}`) : '';
-      this.hud.setPrompt(lifePrompt || this.challenges.prompt || this.stores.prompt || carLine);
+      const chuteLine = hero.chuteReady
+        ? '<kbd>Space</kbd> Open the parachute'
+        : hero.chute && hero.chuteTime < 6
+          ? '<kbd>WASD</kbd> steer, hold <kbd>Space</kbd> to slow down'
+          : '';
+      this.hud.setPrompt(chuteLine || lifePrompt || this.challenges.prompt || this.stores.prompt || carLine);
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));

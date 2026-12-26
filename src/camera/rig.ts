@@ -24,6 +24,8 @@ export interface FootTarget {
   facing: number;
   moving: boolean;
   speed: number;
+  /** Under a parachute: pull back and look up at the canopy too. */
+  gliding?: boolean;
 }
 
 const _target = new Vector3();
@@ -44,6 +46,8 @@ export class CameraRig {
   pitch: number = CAMERA.foot.pitch;
   private carYaw = 0;
   private distance: number = CAMERA.car.distance;
+  /** 0 to 1: how far the foot camera has pulled back for a parachute. */
+  private glide = 0;
   private height: number = CAMERA.car.height;
   private manualTime = 99;
   private trauma = 0;
@@ -147,10 +151,11 @@ export class CameraRig {
       this.yaw = angleLerp(this.yaw, t.facing, 1 - Math.exp(-rate * dt));
       this.pitch += (f.pitch - this.pitch) * Math.min(1, dt * 0.8);
     }
-    _target.copy(t.pos).y += f.lookHeight - 0.85;
+    this.glide += ((t.gliding ? 1 : 0) - this.glide) * Math.min(1, dt * 1.5);
+    _target.copy(t.pos).y += f.lookHeight - 0.85 + this.glide * 1.6;
     const cp = Math.cos(this.pitch);
     _dir.set(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    const dist = f.distance * this.zoom;
+    const dist = (f.distance + this.glide * 5.5) * this.zoom;
     _desired.copy(_target).addScaledVector(_dir, -dist);
     if (!this.initialised) {
       this.smoothPos.copy(_desired);

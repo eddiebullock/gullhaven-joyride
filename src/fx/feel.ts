@@ -45,6 +45,7 @@ export class Feel {
   constructor(private c: FeelContext) {
     const { events, audio } = c;
     events.on('player:jump', () => audio.play('jump', { volume: 0.6 }));
+    events.on('player:chute', (e) => audio.play('whoosh', { volume: e.open ? 0.9 : 0.4, pitch: e.open ? 0.7 : 1.2 }));
     events.on('player:land', (e) => {
       audio.play('land', { volume: Math.min(1, 0.3 + e.speed * 0.08) });
       const h = c.hero();

@@ -217,7 +217,7 @@ export class Hud {
   }
 
   setPrompt(html: string): void {
-    if (this.touch) html = html.replace('<kbd>F</kbd>', '<kbd>Get in</kbd>').replace('<kbd>E</kbd>', '<kbd>Punch</kbd>');
+    if (this.touch) html = html.replace('<kbd>F</kbd>', '<kbd>Get in</kbd>').replace('<kbd>E</kbd>', '<kbd>Punch</kbd>').replace('<kbd>WASD</kbd> steer', 'Steer with the stick').replace('<kbd>Space</kbd>', '<kbd>Jump</kbd>');
     if (html === this.lastPrompt) return;
     this.lastPrompt = html;
     this.prompt.innerHTML = html;

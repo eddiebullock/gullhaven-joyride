@@ -9,6 +9,7 @@ export interface GameEvents {
   'player:tumble': { intensity: number };
   'player:jump': Record<string, never>;
   'player:land': { speed: number };
+  'player:chute': { open: boolean };
   'player:splash': { position: Vector3; size: number };
   'vehicle:impact': { vehicleId: number; position: Vector3; intensity: number; isPlayer: boolean };
   'vehicle:reset': { vehicleId: number };

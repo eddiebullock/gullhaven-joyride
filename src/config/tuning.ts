@@ -512,6 +512,18 @@ export const HERO = {
   shoveImpulse: 520,
   climbMaxHeight: 1.9,
   climbTime: 0.42,
+  /** Height above the ground (or sea) she must be falling from to open the parachute. */
+  chuteMinHeight: 9,
+  /** Gliding under the canopy: forward speed and sink rate, m/s. */
+  chuteSpeed: 10,
+  chuteSink: 4.2,
+  /** Holding Jump flares it: slower and softer, for landing on a spot. */
+  chuteFlareSpeed: 4.5,
+  chuteFlareSink: 2.4,
+  /** Turn rate towards the stick, rad/s. */
+  chuteTurn: 1.5,
+  /** Out of an aircraft above this height she drops clear instead of diving and rolling. */
+  bailHeight: 5,
 } as const;
 
 export const CAMERA = {

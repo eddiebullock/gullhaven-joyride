@@ -437,6 +437,8 @@ export interface AnimInput {
   handsUp?: boolean;
   /** Fist punch, 1 -> 0. */
   punch?: number;
+  /** Hanging under a parachute. */
+  chute?: boolean;
 }
 
 const rest = new Float32Array(C.count);
@@ -515,6 +517,9 @@ export class Animator {
       T[C.knL] = 0.8;
       T[C.thRX] = -0.1;
       T[C.knR] = 0.3;
+    } else if (a.chute) {
+      this.hang(T);
+      rate = 8;
     } else if (!a.grounded) {
       this.air(T, a);
       rate = 10;
@@ -693,6 +698,25 @@ export class Animator {
       T[C.spineX] = -0.05 * fall;
       T[C.neckX] = -0.15 * fall;
     }
+  }
+
+  /** Under a canopy: hands up on the toggles, legs swinging a little. */
+  private hang(T: Float32Array): void {
+    const t = this.t;
+    T[C.shLX] = -0.25;
+    T[C.shLZ] = 2.55;
+    T[C.shRX] = -0.25;
+    T[C.shRZ] = -2.55;
+    T[C.elL] = -0.55;
+    T[C.elR] = -0.55;
+    T[C.spineX] = -0.05;
+    T[C.neckX] = 0.12;
+    T[C.thLX] = -0.25 + 0.18 * Math.sin(t * 2.1);
+    T[C.knL] = 0.35;
+    T[C.thRX] = -0.1 - 0.18 * Math.sin(t * 2.1);
+    T[C.knR] = 0.45;
+    T[C.ftL] = 0.3;
+    T[C.ftR] = 0.3;
   }
 
   private dance(T: Float32Array): void {
