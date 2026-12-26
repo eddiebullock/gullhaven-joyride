@@ -89,6 +89,8 @@ Open the link and turn the phone sideways. The controls appear by themselves on 
 
 In photo mode the left thumb flies the camera, dragging looks, and there are buttons for up, down, zoom, hide and save.
 
+Tapping buttons as fast as you like never zooms the page: a quick second tap is caught before the browser can zoom on it, and still counts (decision 85).
+
 **Best on iPhone:** in Safari tap Share, then **Add to Home Screen**. The game then opens full screen with its own icon, and Safari will not clear its saved progress after a week away. On Android, Play goes full screen by itself (and the menu has a Fullscreen button).
 
 Phones start on the Low graphics tier and Auto will not climb past Medium by itself. Pressing any key on a keyboard hides the touch controls again; touching the screen brings them back. Add `?touch=1` to the address to see the touch controls on a laptop.

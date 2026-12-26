@@ -110,6 +110,15 @@ export class TouchControls {
     r.addEventListener('pointercancel', this.onUp);
     r.addEventListener('lostpointercapture', this.onUp);
     r.addEventListener('contextmenu', (e) => e.preventDefault());
+    // the pad runs on pointer events, so it needs no clicks: cancelling every
+    // touchend here means a fast double tap on Jump or Shoot can never zoom
+    r.addEventListener(
+      'touchend',
+      (e) => {
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false },
+    );
 
     // any touch anywhere switches the controls on; a real key switches them off
     window.addEventListener(

@@ -4,6 +4,7 @@ import './ui/styles.css';
 import { installDebug } from './core/debug';
 import { initPhysics } from './core/physics';
 import { Game } from './game';
+import { stopTapZoom } from './ui/noZoom';
 import { enterFullscreen } from './ui/pause';
 import { TitleScreen } from './ui/title';
 
@@ -24,6 +25,9 @@ function showFatal(title: string, lines: string[]): void {
   d.innerHTML = `<h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}`;
   document.body.appendChild(d);
 }
+
+// before anything can be tapped: a quick second tap must never zoom the page
+const tapZoom = stopTapZoom();
 
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -52,7 +56,10 @@ async function boot(): Promise<void> {
   const level = params.get('level') === 'test' ? 'test' : 'city';
   const game = new Game(document.getElementById('viewport')!, document.getElementById('ui')!, { level, debug });
   await game.build(progress);
-  if (debug) installDebug(game);
+  if (debug) {
+    installDebug(game);
+    (window as unknown as { __tapZoom: typeof tapZoom }).__tapZoom = tapZoom;
+  }
   game.start();
 
   requestAnimationFrame(() => log.push({ step: 'first frame', t: performance.now() }));

@@ -59,6 +59,8 @@ body {
 
 button {
   font-family: var(--font);
+  /* no double-tap zoom on buttons (see ui/noZoom.ts for the rest) */
+  touch-action: manipulation;
 }
 
 /* ---------- boot ---------- */
@@ -1168,6 +1170,15 @@ textarea.code {
   user-select: text;
   -webkit-user-select: text;
   touch-action: auto;
+}
+/* iPhone Safari zooms into any text box under 16px when it is tapped */
+body.touch textarea.code {
+  font-size: 16px;
+}
+@media (pointer: coarse) {
+  textarea.code {
+    font-size: 16px;
+  }
 }
 
 /* ---------- Short screens: landscape phones ---------- */

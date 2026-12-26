@@ -2,7 +2,8 @@
 // the browser turns them into pointer events exactly as a phone would). The
 // title fits, Play shows the touch controls, the stick walks her, Get in and
 // Gas drive, Menu opens Progress, the map and photo mode open and close by
-// tap, and portrait shows the rotate card. Fails on any console error.
+// tap, a fast double tap never zooms the page, and portrait shows the rotate
+// card. Fails on any console error.
 
 import { devices, expect, test, type CDPSession, type Page } from '@playwright/test';
 import { boot, state, watchErrors } from './helpers';
@@ -195,6 +196,73 @@ test('phone: touch controls drive the whole game', async ({ page }) => {
   expect((await state(page)).touch).toBe(false);
 
   expect((await state(page)).nan).toBe(false);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+/**
+ * Two quick taps in one spot, the way a thumb hammers a button: 110 ms apart
+ * by the event clock (the software renderer can take a second to handle each
+ * one, so the wall clock would make them look like two separate taps).
+ * Returns the time of the first, in seconds since the epoch.
+ */
+async function doubleTap(cdp: CDPSession, x: number, y: number): Promise<number> {
+  const t0 = Date.now() / 1000;
+  for (let i = 0; i < 2; i++) {
+    const at = t0 + i * 0.11;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp: at, touchPoints: [{ x, y, id: 9, radiusX: 8, radiusY: 8, force: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: at + 0.03, touchPoints: [] });
+  }
+  return t0;
+}
+
+test('phone: a quick double tap never zooms, and every tap still counts', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await page.evaluate(() => {
+    (window as any).__ends = [];
+    window.addEventListener('touchend', (e) => (window as any).__ends.push(e.defaultPrevented), { passive: true });
+  });
+  const ends = () => page.evaluate(() => (window as any).__ends.splice(0) as boolean[]);
+  const cdp = await page.context().newCDPSession(page);
+  await page.getByTestId('play').tap();
+  await page.waitForFunction(() => (window as any).__game?.state().touchMode === 'foot');
+  await ends();
+
+  // hammering Jump: the pad cancels both touchends, so the browser has nothing to zoom on
+  const jump = await center(page, 't-jump');
+  await doubleTap(cdp, jump.x, jump.y);
+  expect(await ends()).toEqual([true, true]);
+
+  // in the menu, whose panels scroll: the second tap is cancelled and its click sent by hand
+  await page.getByTestId('t-menu').tap();
+  await page.waitForFunction(() => (window as any).__game.state().paused === true);
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.id = 'tap-counter';
+    b.textContent = 'Tap me';
+    b.onclick = () => ((window as any).__taps = ((window as any).__taps ?? 0) + 1);
+    document.querySelector('.panel')!.prepend(b);
+  });
+  const rescued0 = await page.evaluate(() => (window as any).__tapZoom.rescued as number);
+  const b = (await page.locator('#tap-counter').boundingBox())!;
+  await ends();
+  const t0 = await doubleTap(cdp, b.x + b.width / 2, b.y + b.height / 2);
+  expect(await ends()).toEqual([false, true]);
+  expect(await page.evaluate(() => (window as any).__taps)).toBe(2);
+  expect(await page.evaluate(() => (window as any).__tapZoom.rescued as number)).toBe(rescued0 + 1);
+
+  // a quick flick is a scroll, not a tap: no click and nothing cancelled
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp: t0 + 0.25, touchPoints: [{ x: b.x + 10, y: b.y + 10, id: 9 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', timestamp: t0 + 0.28, touchPoints: [{ x: b.x + 10, y: b.y + 60, id: 9 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: t0 + 0.31, touchPoints: [] });
+  expect(await ends()).toEqual([false]);
+  expect(await page.evaluate(() => (window as any).__taps)).toBe(2);
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+
+  // the save code box is 16px, the size under which iPhone Safari zooms into a text box
+  await page.getByTestId('progress').tap();
+  await page.getByRole('button', { name: 'Copy save code' }).tap();
+  expect(await page.locator('textarea.code').evaluate((t) => getComputedStyle(t).fontSize)).toBe('16px');
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
