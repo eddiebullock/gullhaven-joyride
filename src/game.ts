@@ -73,6 +73,8 @@ export class Game {
   readonly chute = new Parachute();
   /** When her aircraft last left the ground (-1 while it is down), for the flying tips. */
   private airborneAt = -1;
+  /** She has opened the map or started a challenge this session (the coach's ring tip). */
+  private explored = false;
   /** Brings the controls back when they are needed. */
   private coach = new Coach({ showKeys: (s) => this.hud.showHints(s) });
   /** Biscuit, her dog: always with her. */
@@ -147,6 +149,7 @@ export class Game {
   ) {
     this.save = loadSave();
     this.stats = new StatsTracker(this.save, this.events);
+    this.events.on('challenge:start', () => (this.explored = true));
     this.rank = new RankTracker(this.save, this.events, {
       popup: (n, label) => this.hud.xpPopup(n, label),
       levelUp: (info, rank, newRank, reward) => this.levelUp(info, rank, newRank, reward),
@@ -902,6 +905,7 @@ export class Game {
   /** M: the town map. The world waits while it is open. */
   private setMap(on: boolean): void {
     if (on) {
+      this.explored = true;
       if (!this.map) {
         this.map = this.buildMap();
         if (this.map) this.map.onTap = () => this.setMap(false);
@@ -1392,7 +1396,7 @@ export class Game {
       upsideDown: driving && v.phys.up.y < 0.3,
       enterTapped: inp.tapped('enter'),
       canEnter: !!hero.enterCandidate(),
-      swimming: hero.swimming,
+      explored: this.explored,
       heat: this.life.wanted.level,
       input: inp.moveX !== 0 || inp.moveY !== 0 || performance.now() - inp.lastActive < 250,
       unbound: inp.unbound,

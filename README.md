@@ -57,7 +57,7 @@ Everything you see and hear is made by the game's own code. There are no image, 
 
 **In the helicopter:** Space climbs, Shift comes down, W and S fly forward and back, A and D turn. Let go of everything and it hovers. On a phone the buttons change to Forward, Back, Up and Down.
 
-**When the keys are needed:** the key bar along the bottom shows for the first minute, then comes back by itself the first time she gets into each kind of vehicle, after 25 seconds with nothing pressed, and when keys that do nothing are pressed. A short tip shows when it looks like she is struggling: a car stuck or on its roof (R), F pressed again and again with nothing to get into, a long swim (R takes her ashore), or police that will not let go. Each tip shows once, then rests for a few minutes.
+**When the keys are needed:** the key bar along the bottom shows for the first minute, then comes back by itself the first time she gets into each kind of vehicle, after 25 seconds with nothing pressed, and when keys that do nothing are pressed. A short tip shows when it looks like she is struggling: a car stuck or on its roof (R), F pressed again and again with nothing to get into, a few minutes without finding a challenge or the map, or police that will not let go. Each tip shows once, then rests for a few minutes.
 
 In an aircraft the prompt says how to get it off the ground (and, for a plane, when it is going fast enough), then for a few seconds how to fly it.
 

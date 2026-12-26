@@ -4,7 +4,8 @@
 // spell of no input, or when keys that do nothing are being pressed, and H
 // (or the ? button on a phone) shows it any time. On top of that, a short tip
 // appears when it looks like she is struggling: a car stuck or on its roof,
-// F pressed again and again with nothing to get into, a long swim, or police
+// F pressed again and again with nothing to get into, a few minutes without
+// finding a challenge or the map, or police
 // that will not go away. Each tip shows once and then rests for a while, so
 // it never nags.
 
@@ -26,7 +27,8 @@ export interface CoachView {
   enterTapped: boolean;
   /** A vehicle near enough to get into. */
   canEnter: boolean;
-  swimming: boolean;
+  /** She has opened the map or started a challenge this session. */
+  explored: boolean;
   heat: number;
   /** Any key, button, stick or drag this frame. */
   input: boolean;
@@ -53,7 +55,10 @@ const TIPS: Record<string, Tip> = {
   stuck: { keys: 'Stuck? <kbd>R</kbd> puts you back on the road', touch: 'Stuck? <kbd>Reset</kbd> puts you back on the road' },
   boatStuck: { keys: 'Stuck? <kbd>R</kbd> puts the boat back in open water', touch: 'Stuck? <kbd>Reset</kbd> puts the boat back in open water' },
   enter: { keys: 'Walk right up to a car, then <kbd>F</kbd> to get in', touch: 'Walk right up to a car: <kbd>Get in</kbd> glows when you can' },
-  swim: { keys: 'Swim for the shore with <kbd>WASD</kbd>, or <kbd>R</kbd> to get out of the water', touch: 'Swim for the shore with the stick, or <kbd>Menu</kbd>, Reset position' },
+  rings: {
+    keys: 'Drive or walk into a glowing ring to start a challenge. <kbd>M</kbd> shows them all on the map',
+    touch: 'Drive or walk into a glowing ring to start a challenge. <kbd>Map</kbd> shows them all',
+  },
   heat: { keys: 'To lose the police, get out of their sight and stay out of it', touch: 'To lose the police, get out of their sight and stay out of it' },
 };
 
@@ -66,7 +71,7 @@ export class Coach {
   private idle = 0;
   private idleShownAt = -1e9;
   private stuckT = 0;
-  private wetT = 0;
+  private playT = 0;
   private heatT = 0;
   private enterTaps: number[] = [];
   private unboundSeen = 0;
@@ -123,9 +128,9 @@ export class Coach {
         this.show('enter', v.touch);
       }
     }
-    // a long swim
-    this.wetT = v.mode === 'foot' && v.swimming ? this.wetT + dt : 0;
-    if (this.wetT > 6) this.show('swim', v.touch);
+    // four minutes in and no challenge or map yet: perhaps she has not found them
+    this.playT += dt;
+    if (this.playT > 240 && !v.explored) this.show('rings', v.touch);
     // police on her for a long time
     this.heatT = v.heat > 0 ? this.heatT + dt : 0;
     if (this.heatT > 45) this.show('heat', v.touch);

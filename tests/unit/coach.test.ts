@@ -13,7 +13,7 @@ function setup() {
     upsideDown: false,
     enterTapped: false,
     canEnter: false,
-    swimming: false,
+    explored: false,
     heat: 0,
     input: true,
     unbound: 0,
@@ -101,8 +101,11 @@ describe('coach', () => {
     expect(coach.tip).toContain('<kbd>F</kbd>');
   });
 
-  it('helps a long swim and a long chase', () => {
-    expect(setup().run(7, { swimming: true })).toContain('shore');
+  it('points out the rings after a few minutes without them, and helps a long chase', () => {
+    const lost = setup();
+    expect(lost.run(230)).toBe('');
+    expect(lost.run(15)).toContain('ring');
+    expect(setup().run(250, { explored: true })).toBe('');
     const { run } = setup();
     expect(run(40, { heat: 2 })).toBe('');
     expect(run(6, { heat: 2 })).toContain('police');
