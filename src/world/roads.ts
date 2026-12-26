@@ -79,6 +79,9 @@ interface SegHit {
   side: number;
 }
 
+/** Road meshes are built in square tiles this wide (DECISIONS 106). */
+const ROAD_TILE = 360;
+
 export class RoadNetwork implements Flattener {
   readonly roads: Road[] = [];
   readonly junctions: Junction[] = [];
@@ -491,8 +494,9 @@ export class RoadNetwork implements Flattener {
 
   buildMeshes(terrain: Terrain, physics: Physics): Group {
     const root = new Group();
-    const deck = new ChunkBuilder(180);
-    const solid = new ChunkBuilder(180);
+    // big tiles: roads are cheap in triangles but were one draw call per 180 m tile, twice
+    const deck = new ChunkBuilder(ROAD_TILE);
+    const solid = new ChunkBuilder(ROAD_TILE);
     const ground = (x: number, z: number) => terrain.heightAt(x, z);
     const kerbBody = physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     for (const r of this.roads) {

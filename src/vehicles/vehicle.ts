@@ -177,6 +177,8 @@ export class Vehicle {
   private wheelSlots: WheelSlot[] = [];
   /** A helicopter's rotors or a plane's propeller: they spin (everything else is one mesh). */
   private spinners: { mesh: Mesh; axis: 'x' | 'y' | 'z'; rate: number }[] = [];
+  /** Too far from the camera to be worth a draw call: body, rotors and wheels hidden. */
+  culled = false;
   readonly lights: GlowUniform = { value: 0 };
   /** Beacon phases (blue, red) for police light bars. */
   readonly flash = { value: new Vector2() };
@@ -307,6 +309,10 @@ export class Vehicle {
     this.root.quaternion.copy(this.renderQuat);
     this.root.updateMatrix();
     const s = this.spec;
+    if (this.culled) {
+      for (const slot of this.wheelSlots) wheelPool.hide(slot);
+      return;
+    }
     for (const sp of this.spinners) sp.mesh.rotation[sp.axis] = this.phys.rotorAngle * sp.rate;
     for (let i = 0; i < this.wheelSlots.length; i++) {
       const w = this.phys.wheels[i]!;
@@ -396,6 +402,14 @@ export class Vehicle {
 
   get speed(): number {
     return this.phys.speed;
+  }
+
+  /** Draw it or not; the physics carries on either way. */
+  setCulled(culled: boolean): void {
+    if (culled === this.culled) return;
+    this.culled = culled;
+    this.bodyMesh.visible = !culled;
+    for (const sp of this.spinners) sp.mesh.visible = !culled;
   }
 
   dispose(physics: Physics): void {

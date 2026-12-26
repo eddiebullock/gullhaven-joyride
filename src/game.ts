@@ -66,6 +66,8 @@ export class Game {
   hero!: Hero;
   heroModel!: HeroModel;
   readonly chute = new Parachute();
+  /** Cars further than this from the camera are not drawn (from the quality preset). */
+  private vehicleDraw = 230;
   readonly cam: CameraRig;
   readonly hud: Hud;
   readonly audio = new AudioSystem();
@@ -746,7 +748,15 @@ export class Game {
     this.handleUiKeys();
     if (!this.loop.paused) this.quality.sample(dt, this.playing);
 
-    for (const v of this.vehicles) v.render(alpha);
+    // cars far off are a few pixels each but a draw call each: skip them
+    const eye = this.cam.camera.position;
+    const reach = this.vehicleDraw * zoomOf(this.cam.camera);
+    for (const v of this.vehicles) {
+      if (!v.active) continue;
+      const far = !v.craft && v.driver !== 'player' && (v.phys.pos.x - eye.x) ** 2 + (v.phys.pos.z - eye.z) ** 2 > reach * reach;
+      v.setCulled(far);
+      v.render(alpha);
+    }
     const hero = this.hero;
     hero.render(alpha);
     this.heroModel.update(dt, hero.anim(), hero.vehicle);
@@ -1509,6 +1519,7 @@ export class Game {
     this.post.setEnabled(this.quality.tier !== 'low', true, !DEVICE.mobile);
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     this.fx.budget = q.effects;
+    this.vehicleDraw = q.vehicleDraw;
     this.fx.setViewportHeight(window.innerHeight * this.renderer.getPixelRatio(), this.cam.camera.fov);
     // Materials must recompile when shadows toggle (and only then: a render
     // scale change needs no new shaders)

@@ -167,6 +167,7 @@ npm run zip          # gullhaven-joyride.zip for itch.io
 SHOTS=1 npx playwright test          # also take screenshots into screenshots/latest/
 PERF=1  npx playwright test perf     # draw calls and triangles at busy spots on each tier
 SOAK=1  npx playwright test soak     # ten game-minutes of autopilot round the whole town
+CHAOS=1 npx playwright test chaos    # eight game-minutes of random keys in cars, boats, aircraft and parachutes all over the island
 QUALITY=medium npx playwright test   # run at another quality tier (default low)
 ```
 

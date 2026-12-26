@@ -13,12 +13,14 @@ export interface QualityPreset {
   crowd: number; // multiplier on pedestrian and traffic counts
   drawDistance: number;
   effects: number; // particle budget multiplier
+  /** Cars and vans further than this from the camera are not drawn (boats and aircraft always are). */
+  vehicleDraw: number;
 }
 
 export const PRESETS: Record<Tier, QualityPreset> = {
-  low: { pixelRatio: 0.75, shadows: false, shadowMap: 1024, shadowRange: 40, crowd: 0.5, drawDistance: 420, effects: 0.5 },
-  medium: { pixelRatio: 1, shadows: true, shadowMap: 2048, shadowRange: 55, crowd: 1, drawDistance: 640, effects: 1 },
-  high: { pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRange: 70, crowd: 1, drawDistance: 800, effects: 1 },
+  low: { pixelRatio: 0.75, shadows: false, shadowMap: 1024, shadowRange: 40, crowd: 0.5, drawDistance: 420, effects: 0.5, vehicleDraw: 210 },
+  medium: { pixelRatio: 1, shadows: true, shadowMap: 2048, shadowRange: 55, crowd: 1, drawDistance: 640, effects: 1, vehicleDraw: 230 },
+  high: { pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRange: 70, crowd: 1, drawDistance: 800, effects: 1, vehicleDraw: 360 },
 };
 
 const ORDER: Tier[] = ['low', 'medium', 'high'];

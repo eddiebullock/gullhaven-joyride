@@ -41,5 +41,26 @@ test('smoke: play, walk, drive, exit', async ({ page }) => {
   const s3 = await state(page);
   expect(s3.nan).toBe(false);
 
+  // cars far from the camera are not drawn; near ones, boats and aircraft are
+  const cull = await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    const eye = g.cam.camera.position;
+    const reach = g.vehicleDraw;
+    let wrong = 0;
+    let far = 0;
+    let craftHidden = 0;
+    for (const v of g.vehicles) {
+      if (!v.active) continue;
+      const d = Math.hypot(v.phys.pos.x - eye.x, v.phys.pos.z - eye.z);
+      if (v.craft) craftHidden += v.culled ? 1 : 0;
+      else if (Math.abs(d - reach) > 15 && v.culled !== d > reach) wrong++;
+      if (v.culled) far++;
+    }
+    return { wrong, far, craftHidden };
+  });
+  expect(cull.wrong).toBe(0);
+  expect(cull.craftHidden).toBe(0);
+  expect(cull.far).toBeGreaterThan(0);
+
   expect(errors, errors.join('\n')).toEqual([]);
 });

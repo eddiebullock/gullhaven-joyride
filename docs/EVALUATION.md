@@ -252,6 +252,8 @@ Built on round two and evaluated again:
 | P1 | Jumping out of an aircraft high up started the car's dive roll: four seconds of rag doll, then she stood up in mid-air and fell like a stone. | major | She drops clear and can open a parachute (decision 104); `tests/e2e/chute.spec.ts`. |
 | P2 | Nothing to aim the parachute at. | minor | Drop Zone, a skydive onto a target on the Downs (decision 105); covered in `tests/e2e/challenges.spec.ts` and the unit tests. |
 | P3 | While gliding, the camera looked level, so the ground she was landing on was off the bottom of the screen. | minor | It tilts down as it pulls back. |
+| P4 | Nothing exercised boats, aircraft and the parachute together at random. | minor | A chaos test (decision 107): 20 random rounds, no errors, nothing NaN, never under the ground, 8 MB memory growth. |
+| P5 | Medium, the laptop default, drew up to 225 calls at the pier. | minor | Bigger road tiles and far cars not drawn (decision 106): Medium 191 at worst, Low 123. |
 
 ### Still open, in priority order
 
@@ -260,5 +262,5 @@ Built on round two and evaluated again:
 3. **Watch the new medals in real play.** Drift, big air, speed trap, wrecking and hold-out medals came from test drivers or estimates; if real runs land far from them, move them.
 4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.
 5. ~~Zoom and pan on the town map.~~ Done (decision 101): wheel, drag, pinch, keys and buttons.
-6. **Medium's draw calls.** Up to 225 at the pier (175 before the shops, the boats and the Downs), against the laptop budget of 200 that Low keeps (143 there). The extra calls are the busier town's vehicles and markers rather than the airfield, whose pieces are batched. If Medium is to fit too, the next step is instancing the boats' and aircraft's separate rotor and hull meshes, or fewer parked vehicles on Medium.
+6. ~~Medium's draw calls.~~ Done (decision 106): 191 at worst. The rest of this item is kept for the record: Up to 225 at the pier (175 before the shops, the boats and the Downs), against the laptop budget of 200 that Low keeps (143 there). The extra calls are the busier town's vehicles and markers rather than the airfield, whose pieces are batched. If Medium is to fit too, the next step is instancing the boats' and aircraft's separate rotor and hull meshes, or fewer parked vehicles on Medium.
 7. **Watch the flying-course medals in real play** (decision 102): they come from straight-line speeds, not a test pilot.
