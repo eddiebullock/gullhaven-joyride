@@ -2,7 +2,7 @@
 // the physics heightfield matches the visible terrain, and resets land on a road.
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { skyCourses } from '../../src/challenges/challenges';
+import { DROP_TARGET, skyCourses } from '../../src/challenges/challenges';
 import { initPhysics, Physics } from '../../src/core/physics';
 import { AIRFIELD, LANDMARKS, MAP, NODES } from '../../src/world/layout';
 import { RoadNetwork } from '../../src/world/roads';
@@ -115,6 +115,24 @@ describe('city layout', () => {
       console.log(`${c.id}: closest to the ground ${worst.toFixed(1)} m, ${where}`);
       expect(worst, `${c.id} ${where}`).toBeGreaterThan(5);
     }
+  });
+
+  it('puts the Drop Zone target on flat, dry grass away from the roads', () => {
+    const { x, z } = DROP_TARGET;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const r of [0, 8, 16, 25])
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const h = terrain.heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r);
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+    expect(lo, 'above the sea').toBeGreaterThan(2);
+    expect(hi - lo, 'flat enough to land on').toBeLessThan(2);
+    let road = Infinity;
+    for (const rd of roads.roads) for (const p of rd.pts) road = Math.min(road, Math.hypot(p.x - x, p.z - z));
+    expect(road, 'clear of the roads').toBeGreaterThan(28);
   });
 
   it('flattens the ground under the roads', () => {

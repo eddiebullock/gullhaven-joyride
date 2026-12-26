@@ -226,6 +226,26 @@ export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: num
     c.lineTo(-s * 0.15, s * 0.7);
     c.closePath();
     c.fill();
+  } else if (kind === 'drop') {
+    // a parachute: a canopy, its lines and her under it
+    c.beginPath();
+    c.arc(0, -s * 0.15, s * 0.95, Math.PI * 1.08, Math.PI * 1.92);
+    c.lineTo(s * 0.62, -s * 0.5);
+    c.arc(0, s * 0.35, s * 0.85, Math.PI * 1.75, Math.PI * 1.25, true);
+    c.closePath();
+    c.fillStyle = '#ff5a1e';
+    c.fill();
+    c.beginPath();
+    c.moveTo(-s * 0.85, -s * 0.5);
+    c.lineTo(0, s * 0.6);
+    c.lineTo(s * 0.85, -s * 0.5);
+    c.lineWidth = Math.max(1, s * 0.1);
+    c.strokeStyle = '#f6e7c8';
+    c.stroke();
+    c.beginPath();
+    c.arc(0, s * 0.75, s * 0.22, 0, Math.PI * 2);
+    c.fillStyle = '#f6e7c8';
+    c.fill();
   } else if (kind === 'survive') {
     // a stopwatch
     c.beginPath();

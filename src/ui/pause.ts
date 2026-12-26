@@ -42,6 +42,7 @@ const KIND_NAMES = {
   wreck: 'Wrecking',
   survive: 'Hold out',
   sky: 'Flying',
+  drop: 'Skydiving',
 } as const;
 
 const CONTROLS: [string, string, string][] = [

@@ -245,6 +245,14 @@ Built on round two and evaluated again:
 | B9 | The town map shrank to fit the whole island, and there was no way to zoom in. | minor | Wheel, drag, pinch, keys and buttons (decision 101). |
 | B10 | Nothing to do in the air but fly about. | minor | Two flying courses, Sky Rings and Island Hop (decision 102). |
 
+### Round nine (a parachute and a skydive)
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| P1 | Jumping out of an aircraft high up started the car's dive roll: four seconds of rag doll, then she stood up in mid-air and fell like a stone. | major | She drops clear and can open a parachute (decision 104); `tests/e2e/chute.spec.ts`. |
+| P2 | Nothing to aim the parachute at. | minor | Drop Zone, a skydive onto a target on the Downs (decision 105); covered in `tests/e2e/challenges.spec.ts` and the unit tests. |
+| P3 | While gliding, the camera looked level, so the ground she was landing on was off the bottom of the screen. | minor | It tilts down as it pulls back. |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.

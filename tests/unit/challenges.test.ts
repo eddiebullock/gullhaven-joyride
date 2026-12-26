@@ -98,6 +98,17 @@ describe('challenge rules', () => {
     expect(formatResult('sky', 75.4)).toBe(formatTime(75.4));
   });
 
+  it('scores the Drop Zone in metres from the middle, less is better', () => {
+    expect(needsAircraft('drop')).toBe(true);
+    expect(needsWheels('drop')).toBe(false);
+    expect(higherIsBetter('drop')).toBe(false);
+    expect(medalFor('drop', 2.4, [25, 10, 3])).toBe(3);
+    expect(medalFor('drop', 9.9, [25, 10, 3])).toBe(2);
+    expect(medalFor('drop', 30, [25, 10, 3])).toBe(0);
+    expect(formatResult('drop', 4.24)).toBe('4.2 m from the middle');
+    expect(formatTarget('drop', 10)).toBe('10 m');
+  });
+
   it('knows which way is better', () => {
     expect(isBetter('race', 20, undefined)).toBe(true);
     expect(isBetter('race', 20, 21)).toBe(true);

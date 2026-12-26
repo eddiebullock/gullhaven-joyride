@@ -1,13 +1,13 @@
 // Challenge rules that need no world: medals, rewards and how results read.
 // Kept free of three.js so the unit tests can run them directly.
 
-export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt' | 'speed' | 'wreck' | 'survive' | 'sky';
+export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt' | 'speed' | 'wreck' | 'survive' | 'sky' | 'drop';
 
 /**
  * Medal thresholds, bronze to gold. Races, foot races, hunts and getaways:
  * seconds (less is better). Smash: points. Jump and drift: metres. Air: seconds off
  * the ground. Speed trap: miles an hour. Wrecking: cars set alight. Holding
- * out: seconds stayed free.
+ * out: seconds stayed free. Skydiving: metres from the middle of the target (less is better).
  */
 export type Medals = readonly [bronze: number, silver: number, gold: number];
 
@@ -30,9 +30,9 @@ export function needsWheels(kind: ChallengeKind): boolean {
   return kind === 'race' || kind === 'jump' || kind === 'drift' || kind === 'air' || kind === 'speed';
 }
 
-/** Flying courses need the helicopter or the plane. */
+/** Flying courses and skydiving start in the helicopter or the plane. */
 export function needsAircraft(kind: ChallengeKind): boolean {
-  return kind === 'sky';
+  return kind === 'sky' || kind === 'drop';
 }
 
 /** Getaways and holding out need the police switched on. */
@@ -52,7 +52,7 @@ export function followsLine(kind: ChallengeKind): boolean {
 export function formatTarget(kind: ChallengeKind, value: number): string {
   if (kind === 'smash' || kind === 'wreck') return String(value);
   if (kind === 'speed') return `${value} mph`;
-  if (kind === 'jump' || kind === 'drift') return `${value} m`;
+  if (kind === 'jump' || kind === 'drift' || kind === 'drop') return `${value} m`;
   if (kind === 'air') return `${value} s`;
   return formatTime(value);
 }
@@ -102,5 +102,6 @@ export function formatResult(kind: ChallengeKind, value: number): string {
   if (kind === 'speed') return `${Math.round(value)} mph`;
   if (kind === 'wreck') return `${Math.round(value)} car${Math.round(value) === 1 ? '' : 's'} wrecked`;
   if (kind === 'survive') return `${formatTime(value)} on the run`;
+  if (kind === 'drop') return `${value.toFixed(1)} m from the middle`;
   return formatTime(value);
 }

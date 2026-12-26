@@ -15,8 +15,10 @@ import {
   Color,
   CylinderGeometry,
   DoubleSide,
+  BufferGeometry,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
   Quaternion,
   TorusGeometry,
@@ -76,6 +78,8 @@ interface Def {
   gate?: { x: number; z: number };
   /** A flying course: rings in the sky, in order, as x, height above the sea, z. */
   rings?: [x: number, y: number, z: number][];
+  /** Skydiving: the middle of the target on the ground. */
+  target?: { x: number; z: number };
   /** Smash and getaway medal thresholds (races work theirs out). */
   medals?: Medals;
   rewards?: [number, number, number];
@@ -103,6 +107,17 @@ const SPEED_MEDALS: Medals = [70, 85, 98];
 const WRECK_MEDALS: Medals = [3, 6, 10];
 /** Hold Out: seconds free while the heat climbs from 2 to 5; two minutes is the end and the gold. */
 const SURVIVE_MEDALS: Medals = [40, 75, 120];
+
+/**
+ * Drop Zone: metres from the middle, bronze to gold, the rings painted on the
+ * target. A steady glide drifts 10 m/s and a flare 4.5, so gold needs a flare
+ * timed onto the middle (DECISIONS 105).
+ */
+const DROP_MEDALS: Medals = [25, 10, 3];
+/** Open grass on the Downs, flat and clear of trees, houses and roads for 34 m round. */
+export const DROP_TARGET = { x: 110, z: -550 };
+/** She must leave the aircraft at least this high above the ground. */
+const DROP_MIN = 20;
 
 const DEFS: Def[] = [
   {
@@ -335,6 +350,17 @@ const DEFS: Def[] = [
       [-120, 84, -300],
       [-60, 38, -482],
     ],
+    rewards: [150, 350, 750],
+  },
+  {
+    id: 'drop-zone',
+    kind: 'drop',
+    name: 'Drop Zone',
+    blurb: 'Helicopter or plane. Fly out to the target on the Downs, jump out high up, open the parachute and land as near the middle as you can. Gold inside 3 m.',
+    at: { x: -60, z: -482, yaw: Math.PI / 2 },
+    target: DROP_TARGET,
+    duration: 150,
+    medals: DROP_MEDALS,
     rewards: [150, 350, 750],
   },
 ];
@@ -616,6 +642,12 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips
     }
     medals = SKY_SPEEDS.map((v) => Math.round(length / v)) as unknown as Medals;
   }
+  // skydiving: the target is its one checkpoint, on the ground
+  if (d.target) {
+    const { x, z } = d.target;
+    checkpoints.push({ x, y: world.heightAt(x, z), z, s: 0 });
+    length = Math.hypot(x - start.x, z - start.z);
+  }
   if (!medals) return null;
   return {
     id: d.id,
@@ -665,6 +697,9 @@ export interface ChallengeHost {
     vel: Vector3;
     state: string;
     vehicle: Vehicle | null;
+    grounded?: boolean;
+    /** Under an open parachute. */
+    chute?: boolean;
   };
   heat(): number;
   raiseHeat(level: number): void;
@@ -742,6 +777,7 @@ export const KIND_COLOUR: Record<ChallengeKind, number> = {
   // police challenges share the getaway blue
   survive: 0x4f8cff,
   sky: 0xff7ae0,
+  drop: 0xff5a1e,
 };
 const CHECK_COLOUR = 0xffe27a;
 const FINISH_COLOUR = 0xffffff;
@@ -751,6 +787,11 @@ export class Challenges {
   readonly markers: InstancedMesh;
   /** A flying course's next two rings, as solid hoops (drawn only while a course runs). */
   readonly hoops: InstancedMesh;
+  /** Drop Zone's target, painted on the grass (drawn only while it runs). */
+  readonly bullseye: Mesh;
+  /** Drop Zone: she is out of the aircraft and on her way down, and has left the ground. */
+  private jumped = false;
+  private fell = false;
   phase: Phase = 'idle';
   active: Challenge | null = null;
   /** Seconds on the clock (game time). */
@@ -795,6 +836,8 @@ export class Challenges {
     // start rings and beams, two checkpoints (four pieces), and a hunt's beacons
     this.markers = makeMarkers(this.list.length * 2 + 4 + 16);
     this.hoops = makeHoops();
+    const drop = this.list.find((c) => c.kind === 'drop')?.checkpoints[0];
+    this.bullseye = makeBullseye(h.world, drop?.x ?? 0, drop?.z ?? 0);
     h.events.on('smash', (e) => {
       if (this.phase === 'running' && this.active?.kind === 'smash' && e.byPlayer) this.points += smashPoints(e.kind);
     });
@@ -834,6 +877,7 @@ export class Challenges {
     if (this.active.kind === 'hunt') return this.nearestBeacon();
     if (this.active.kind === 'speed') return this.active.checkpoints[0] ?? null;
     if (this.active.kind === 'sky') return this.active.checkpoints[this.cp] ?? null;
+    if (this.active.kind === 'drop') return this.active.checkpoints[0] ?? null;
     if (!followsLine(this.active.kind)) return null;
     return this.active.checkpoints[this.cp] ?? null;
   }
@@ -935,6 +979,8 @@ export class Challenges {
     this.outT = 0;
     this.stillT = 0;
     this.botIdx = 0;
+    this.jumped = false;
+    this.fell = false;
     this.prompt = '';
     this.dirty = true;
     if (c.night) this.h.setClock(NIGHT_TIME);
@@ -985,6 +1031,7 @@ export class Challenges {
   private running(dt: number, pos: Vector3, vehicle: Vehicle | null): void {
     const c = this.active!;
     this.t += dt;
+    if (c.kind === 'drop') return this.dropping(pos, vehicle);
     if (c.kind === 'sky') {
       // through each ring in turn, in the helicopter or the plane
       const ok = isAircraft(vehicle) && !vehicle!.wrecked;
@@ -1079,6 +1126,31 @@ export class Challenges {
       if (this.h.heat() === 0) return this.finish(this.t);
       if (this.t > c.limit) return this.fail('Out of time');
     }
+  }
+
+  /** Drop Zone: fly out, jump high, land under the parachute as near the middle as she can. */
+  private dropping(pos: Vector3, vehicle: Vehicle | null): void {
+    const c = this.active!;
+    const hero = this.h.hero();
+    const target = c.checkpoints[0]!;
+    this.points = Math.hypot(pos.x - target.x, pos.z - target.z);
+    if (this.t > c.limit) return this.fail('Out of time');
+    if (hero.state === 'driving') {
+      if (vehicle?.wrecked) return this.fail('Your aircraft is wrecked');
+      return;
+    }
+    if (!this.jumped) {
+      const ground = this.h.groundAt(pos.x, pos.z, pos.y) ?? this.h.world.heightAt(pos.x, pos.z);
+      if (pos.y - ground < DROP_MIN) return this.fail(`Jump out in the air, at least ${DROP_MIN} m up`);
+      this.jumped = true;
+      this.dirty = true;
+    }
+    if (hero.state === 'tumble' || hero.state === 'getup') return this.fail('No parachute: press Jump as she falls');
+    const sea = this.h.world.seaLevel;
+    if (sea !== null && pos.y < sea + 1) return this.fail('Splashdown: in the sea');
+    // landed: back on the ground after a real fall, the canopy packed away
+    if (!hero.grounded) this.fell = true;
+    else if (this.fell && hero.state === 'foot' && !hero.chute) this.finish(Math.round(this.points * 10) / 10);
   }
 
   /** Speed trap: she came out of the camera's ring, so that pass is done. */
@@ -1222,6 +1294,7 @@ export class Challenges {
     this.passes = 0;
     this.inGate = false;
     this.passTop = 0;
+    this.jumped = false;
     this.dirty = true;
   }
 
@@ -1235,7 +1308,7 @@ export class Challenges {
     if (!c) return null;
     const m = c.medals;
     const lower = !higherIsBetter(c.kind);
-    const value = lower ? this.t : this.points;
+    const value = lower && c.kind !== 'drop' ? this.t : this.points;
     const targets = (['Gold', 'Silver', 'Bronze'] as const).map((name, i) => {
       const v = m[2 - i]!;
       const text = formatTarget(c.kind, v);
@@ -1256,12 +1329,14 @@ export class Challenges {
     let warn = '';
     if (this.phase === 'countdown') {
       const timed = c.kind === 'smash' || c.kind === 'drift' || c.kind === 'air' || c.kind === 'speed' || c.kind === 'wreck' || c.kind === 'survive';
-      main = timed ? `${c.limit} s` : c.kind === 'jump' ? 'One jump' : formatTime(0);
+      main = timed ? `${c.limit} s` : c.kind === 'jump' || c.kind === 'drop' ? 'One jump' : formatTime(0);
       sub =
         c.kind === 'race' || c.kind === 'run'
           ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m`
           : c.kind === 'sky'
             ? `${c.checkpoints.length} rings · ${Math.round(c.length)} m`
+          : c.kind === 'drop'
+            ? `Target ${Math.round(c.length)} m away`
           : c.kind === 'hunt'
             ? `${c.checkpoints.length} ${c.chips ? 'chips' : 'beacons'}, any order`
           : c.kind === 'getaway'
@@ -1298,6 +1373,15 @@ export class Challenges {
       main = 'One jump';
       sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s to make it`;
       if (this.outT > 0) warn = `Get back in a vehicle: ${Math.ceil(OUT_LIMIT - this.outT)}`;
+    } else if (c.kind === 'drop') {
+      const hero = this.h.hero();
+      main = `${Math.round(this.points)} m`;
+      sub =
+        hero.state === 'driving'
+          ? `Fly over the target, jump out high · ${Math.max(0, Math.ceil(c.limit - this.t))} s`
+          : hero.chute
+            ? 'Steer for the middle'
+            : 'Open the parachute!';
     } else if (c.kind === 'sky') {
       main = formatTime(this.t);
       sub = `Ring ${Math.min(this.cp + 1, c.checkpoints.length)} of ${c.checkpoints.length}`;
@@ -1389,6 +1473,13 @@ export class Challenges {
           if (cp.y - HOOP_SIZE > g + 2) put(cp.x, g + 0.4, cp.z, 0.8, cp.y - HOOP_SIZE - g, colour, 0.7);
         }
       }
+    }
+    // Drop Zone: the target and a beam to find it by
+    const dropping = c?.kind === 'drop' && this.phase !== 'idle';
+    this.bullseye.visible = dropping;
+    if (dropping) {
+      const g = c.checkpoints[0]!;
+      put(g.x, g.y, g.z, 1.3, 90, KIND_COLOUR.drop, 0.9);
     }
     // a speed trap: the camera
     if (c?.kind === 'speed' && this.phase !== 'idle') {
@@ -1502,6 +1593,56 @@ function makeHoops(): InstancedMesh {
     mesh.setMatrixAt(i, _m.makeScale(0, 0, 0));
   }
   mesh.count = 0;
+  mesh.visible = false;
+  return mesh;
+}
+
+/**
+ * Drop Zone's target: gold, cream and bronze bands out to the medal distances
+ * (3, 10 and 25 m), with dark rings between, draped over the grass.
+ */
+function makeBullseye(world: WorldLike, x: number, z: number): Mesh {
+  const bands: [number, number, number][] = [
+    [0, 2.8, 0xffc23a],
+    [2.8, 3.25, 0x2a2d33],
+    [3.25, 9.75, 0xf6f1e8],
+    [9.75, 10.25, 0x2a2d33],
+    [10.25, 24.6, 0xd9894a],
+    [24.6, 25.3, 0x2a2d33],
+  ];
+  const seg = 64;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const vert = (r: number, a: number, colour: Color) => {
+    const px = x + Math.cos(a) * r;
+    const pz = z + Math.sin(a) * r;
+    pos.push(px, world.heightAt(px, pz) + 0.22, pz);
+    col.push(colour.r, colour.g, colour.b);
+  };
+  const colour = new Color();
+  for (const [r0, r1, hex] of bands) {
+    colour.setHex(hex);
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2;
+      const a1 = ((k + 1) / seg) * Math.PI * 2;
+      // two triangles, wound to face up
+      vert(r0, a0, colour);
+      vert(r1, a1, colour);
+      vert(r1, a0, colour);
+      if (r0 > 0) {
+        vert(r0, a0, colour);
+        vert(r0, a1, colour);
+        vert(r1, a1, colour);
+      }
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  geo.computeBoundingSphere();
+  const mat = new MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const mesh = new Mesh(geo, mat);
+  mesh.name = 'drop-target';
   mesh.visible = false;
   return mesh;
 }

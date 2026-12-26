@@ -572,3 +572,79 @@ test('the flying courses: rings in the sky, for the helicopter or the plane', as
   console.log('errors:', errors);
   expect(errors).toEqual([]);
 });
+
+test('the Drop Zone: out of the helicopter over the target, down under the parachute', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await play(page);
+  const list = await page.evaluate(() => (window as any).__game.challenges());
+  const drop = list.find((c: any) => c.id === 'drop-zone');
+  expect(drop.kind).toBe('drop');
+  const tgt = drop.checkpoints[0];
+  console.log('drop zone target', tgt.x, tgt.z, Math.round(drop.length), 'm from the ring, medals', drop.medals);
+  const heli = await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    const v = g.vehicles.find((o: any) => o.kind === 'kestrel' && o.phys.pos.z < -400);
+    return { x: v.phys.pos.x, z: v.phys.pos.z };
+  });
+  await page.evaluate((p) => (window as any).__game.teleport(p.x + 3.5, p.z + 1), heli);
+  await simWait(page, 0.4);
+  expect(await page.evaluate(() => (window as any).__game.enterNearest())).toBe(true);
+  await page.waitForFunction(() => (window as any).__game.game.hero.vehicle?.kind === 'kestrel' && (window as any).__game.state().hero.state === 'driving', null, { timeout: 120_000 });
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), drop);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'running', null, { timeout: 120_000, polling: 100 });
+  await expect(page.getByTestId('challenge-panel')).toContainText('Fly over the target');
+  expect(await page.evaluate(() => (window as any).__game.game.challenges.bullseye.visible)).toBe(true);
+  const aim = await page.evaluate(() => (window as any).__game.game.challenges.target);
+  expect(aim.x).toBeCloseTo(tgt.x, 0);
+
+  // fly out: 50 m over the grass, short of the target, pointing at it
+  await page.evaluate((t) => {
+    const v = (window as any).__game.game.hero.vehicle;
+    v.place(t.x - 30, t.y + 50, t.z, Math.PI / 2);
+  }, tgt);
+  await simWait(page, 0.3);
+  await page.evaluate(() => (window as any).__game.exit());
+  await page.waitForFunction(() => (window as any).__game.game.hero.chuteReady, null, { timeout: 60_000, polling: 50 });
+  await expect(page.getByTestId('challenge-panel')).toContainText('Open the parachute');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => (window as any).__game.game.hero.chute, null, { timeout: 30_000, polling: 50 });
+  await simWait(page, 1.2);
+  await page.screenshot({ path: 'test-results/drop-zone.png' });
+  await shot(page, 'drop-zone');
+  await expect(page.getByTestId('challenge-panel')).toContainText('Steer for the middle');
+  // a tidy final approach: just short of the middle and low, gliding at it
+  await page.evaluate((t) => {
+    const h = (window as any).__game.game.hero;
+    h.facing = Math.PI / 2;
+    h.teleport(t.x - 3, t.y + 1.2 + h.footOffset, t.z);
+  }, tgt);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000, polling: 50 });
+  let s = await state(page);
+  console.log('drop zone result', JSON.stringify(s.challenges['drop-zone']));
+  expect(s.challenges['drop-zone'].best).toBeLessThan(10);
+  expect(s.challenges['drop-zone'].medal).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(() => (window as any).__game.game.challenges.bullseye.visible)).toBe(false);
+
+  // out on the ground is no jump at all
+  await page.evaluate(() => (window as any).__game.startChallenge('drop-zone', false));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 60_000, polling: 50 });
+  await expect(page.locator('.banner')).toContainText('Jump out in the air');
+  // and a long drop with no parachute fails
+  await page.evaluate((t) => {
+    const g = (window as any).__game.game;
+    g.hero.placeFeet(t.x + 40, t.y + 45, t.z);
+    (window as any).__game.startChallenge('drop-zone', false);
+  }, tgt);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 60_000, polling: 50 });
+  await expect(page.locator('.banner')).toContainText('No parachute');
+  s = await state(page);
+  expect(s.challenges['drop-zone'].medal).toBeGreaterThanOrEqual(2);
+
+  // the Challenges screen calls it Skydiving
+  await page.keyboard.press('Escape');
+  await page.getByTestId('challenges').click();
+  await expect(page.locator('.crow[data-id="drop-zone"] .ckind')).toHaveText('Skydiving');
+  console.log('errors:', errors);
+  expect(errors).toEqual([]);
+});

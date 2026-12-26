@@ -382,6 +382,7 @@ export class Game {
     });
     this.scene.add(this.challenges.markers);
     this.scene.add(this.challenges.hoops);
+    this.scene.add(this.challenges.bullseye);
     if (this.world.roads) {
       this.minimap = new Minimap(this.uiRoot, this.mapData());
       this.minimap.setVisible(false);

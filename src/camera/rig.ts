@@ -149,7 +149,8 @@ export class CameraRig {
       // Lazily swing behind her when she runs somewhere.
       const rate = f.autoFollowRate * Math.min(1, t.speed / 7);
       this.yaw = angleLerp(this.yaw, t.facing, 1 - Math.exp(-rate * dt));
-      this.pitch += (f.pitch - this.pitch) * Math.min(1, dt * 0.8);
+      // under a parachute, look down at the ground she is coming in to
+      this.pitch += (f.pitch + this.glide * 0.42 - this.pitch) * Math.min(1, dt * 0.8);
     }
     this.glide += ((t.gliding ? 1 : 0) - this.glide) * Math.min(1, dt * 1.5);
     _target.copy(t.pos).y += f.lookHeight - 0.85 + this.glide * 1.6;
