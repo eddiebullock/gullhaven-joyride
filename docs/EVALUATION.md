@@ -240,6 +240,8 @@ Built on round two and evaluated again:
 | B4 | A wrecked helicopter, a sunk plane or a beached boat stayed lost all session; an aircraft could fly into the invisible wall at the edge of the map. | minor | Lost craft go home when she is away; aircraft turn back by themselves. Decisions 97 and 98. |
 | B5 | The block filler put houses on the ridge's crest once the Notch road came near it, and the old hidden slab behind the ridge would have buried the Downs. | minor | No blocks past the foot of the ridge; the slab is gone. |
 | B6 | The key bar at the bottom of the screen showed car keys (handbrake, boost) in the helicopter and the plane. | minor | It shows climb, dive and turn in an aircraft. |
+| B7 | In the browser the plane bounced off a seam in the runway on its take-off roll and then floated down the runway half a metre up, counted as flying. | major | Flying starts only on Space at take-off speed; the heightfield's internal-edge fix is on. Decision 96; a unit test kicks it on the roll. |
+| B8 | The render budget with the bigger island. | minor | Low at worst 146 draw calls and 391k triangles, inside the budget with little room; High 231 and 528k. Decision 100. |
 
 ### Still open, in priority order
 
