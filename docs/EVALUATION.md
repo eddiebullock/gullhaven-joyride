@@ -241,7 +241,9 @@ Built on round two and evaluated again:
 | B5 | The block filler put houses on the ridge's crest once the Notch road came near it, and the old hidden slab behind the ridge would have buried the Downs. | minor | No blocks past the foot of the ridge; the slab is gone. |
 | B6 | The key bar at the bottom of the screen showed car keys (handbrake, boost) in the helicopter and the plane. | minor | It shows climb, dive and turn in an aircraft. |
 | B7 | In the browser the plane bounced off a seam in the runway on its take-off roll and then floated down the runway half a metre up, counted as flying. | major | Flying starts only on Space at take-off speed; the heightfield's internal-edge fix is on. Decision 96; a unit test kicks it on the roll. |
-| B8 | The render budget with the bigger island. | minor | Low at worst 146 draw calls and 391k triangles, inside the budget with little room; High 231 and 528k. Decision 100. |
+| B8 | The render budget with the bigger island. | minor | Low at worst 146 draw calls and 391k triangles, inside the budget with little room; High 231 and 528k. Decision 100. Then far terrain chunks draw a quarter of the triangles (decision 103): Low's worst is now 349k. |
+| B9 | The town map shrank to fit the whole island, and there was no way to zoom in. | minor | Wheel, drag, pinch, keys and buttons (decision 101). |
+| B10 | Nothing to do in the air but fly about. | minor | Two flying courses, Sky Rings and Island Hop (decision 102). |
 
 ### Still open, in priority order
 
@@ -250,3 +252,5 @@ Built on round two and evaluated again:
 3. **Watch the new medals in real play.** Drift, big air, speed trap, wrecking and hold-out medals came from test drivers or estimates; if real runs land far from them, move them.
 4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.
 5. ~~Zoom and pan on the town map.~~ Done (decision 101): wheel, drag, pinch, keys and buttons.
+6. **Medium's draw calls.** Up to 225 at the pier (175 before the shops, the boats and the Downs), against the laptop budget of 200 that Low keeps (143 there). The extra calls are the busier town's vehicles and markers rather than the airfield, whose pieces are batched. If Medium is to fit too, the next step is instancing the boats' and aircraft's separate rotor and hull meshes, or fewer parked vehicles on Medium.
+7. **Watch the flying-course medals in real play** (decision 102): they come from straight-line speeds, not a test pilot.
