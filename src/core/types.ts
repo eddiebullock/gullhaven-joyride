@@ -50,6 +50,8 @@ export interface WorldLike {
   readonly ramps?: readonly RampInfo[];
   /** Building footprints, for the map. */
   readonly lots?: readonly { x: number; z: number; yaw: number; w: number; d: number }[];
+  /** The container ship at the docks (the city only): its wheelhouse has a horn. */
+  readonly ship?: { inWheelhouse(x: number, y: number, z: number): boolean; onDeck(x: number, y: number, z: number): boolean };
   /** Small things (props, lamp posts) cast shadows only on the top tier. */
   setDetailShadows?(on: boolean): void;
 }

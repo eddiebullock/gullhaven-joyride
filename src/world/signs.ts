@@ -41,6 +41,8 @@ export class SignAtlas {
   readonly shop: SignCell[] = [];
   readonly neon: SignCell[] = [];
   readonly billboard: SignCell[] = [];
+  /** The container ship's name, and its port of registry. */
+  readonly ship: SignCell[] = [];
   readonly material: MeshStandardMaterial;
   private texture: CanvasTexture;
 
@@ -82,6 +84,12 @@ export class SignAtlas {
       billboard(ctx, x, y, bw, bh, lines[i % lines.length]!, i);
       this.billboard.push(cell(x, y, bw, bh, lines[i % lines.length]!, false));
     }
+    // the ship's boards, in the strip left under the billboards
+    const sy = top + 2 * bh;
+    ['BIG BISCUIT', 'GULLHAVEN'].forEach((text, i) => {
+      nameBoard(ctx, i * 1024, sy, 1024, H - sy, text);
+      this.ship.push(cell(i * 1024, sy, 1024, H - sy, text, false));
+    });
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;
     tex.anisotropy = 8;
@@ -158,6 +166,20 @@ function board(
     ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`;
     ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 2 + Math.random() * 12, 1 + Math.random() * 3);
   }
+}
+
+/** A ship's name board: white letters on the hull's navy, with a thin white edge. */
+function nameBoard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, text: string): void {
+  ctx.fillStyle = '#26375a';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#f4f1e8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(x + 10, y + 10, w - 20, h - 20);
+  ctx.fillStyle = '#f4f1e8';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  fitText(ctx, text, w - 90, 120, "'Oswald Variable', 'Arial Narrow', sans-serif");
+  ctx.fillText(text, x + w / 2, y + h / 2 + 4);
 }
 
 function neon(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, text: string, color: string): void {

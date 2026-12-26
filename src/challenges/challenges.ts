@@ -27,6 +27,7 @@ import {
 import type { EventBus } from '../core/events';
 import type { SaveData } from '../core/save';
 import type { WorldLike } from '../core/types';
+import { SHIP } from '../world/layout';
 import type { Vehicle } from '../vehicles/vehicle';
 import {
   followsLine,
@@ -47,7 +48,7 @@ import {
   type Medals,
 } from './rules';
 
-type Where = { road: string; i: number } | { landmark: string } | { x: number; z: number; yaw: number };
+type Where = { road: string; i: number } | { landmark: string } | { x: number; z: number; yaw: number; y?: number };
 
 interface Def {
   id: string;
@@ -74,6 +75,12 @@ interface Def {
   beacons?: string[];
   /** A chip hunt: golden chip spots (their ids), some of them in mid-air. */
   chips?: number[];
+  /**
+   * A climbing hunt: beacons at these spots (x, the height of the floor
+   * there, z), each counted only standing on that floor, not from the one
+   * below or above.
+   */
+  points?: [x: number, y: number, z: number][];
   /** A speed trap: where the camera stands (snapped to the nearest road). */
   gate?: { x: number; z: number };
   /** A flying course: rings in the sky, in order, as x, height above the sea, z. */
@@ -270,6 +277,26 @@ const DEFS: Def[] = [
     at: { landmark: 'beach' },
     duration: 60,
     medals: [AIR_MEDALS[0], AIR_MEDALS[1], AIR_MEDALS[2]],
+  },
+  {
+    id: 'box-hopper',
+    kind: 'hunt',
+    name: 'Box Hopper',
+    blurb:
+      'Eight beacons on the Big Biscuit: on top of the container stacks, in the wheelhouse, out on the bridge wing and at the bow. Any order, on foot. Crates are steps, and the stairs at the back of the bridge go all the way up.',
+    at: { x: 207.5, y: SHIP.deck, z: 92, yaw: Math.PI / 2 },
+    // floors from world/ship.ts: stack tops are the deck plus 2.6 m a tier; a unit test checks each one
+    points: [
+      [217, 14.8, 89.55],
+      [243, 17.4, 89.55],
+      [274, 22, 87.5],
+      [274, 22, 72],
+      [292, 14.8, 86.9],
+      [305, 17.4, 89.55],
+      [318, 12.2, 86.9],
+      [342.5, 9.6, 84],
+    ],
+    medals: [180, 125, 90],
   },
   {
     id: 'beacons',
@@ -479,6 +506,8 @@ export interface Challenge {
   night: boolean;
   /** A chip hunt: its checkpoints are golden chips, grabbed within a sphere (some are in the air). */
   chips: boolean;
+  /** A climbing hunt: a beacon counts only from its own floor. */
+  climb: boolean;
   rewards: readonly [number, number, number];
 }
 
@@ -596,13 +625,14 @@ function resolveRoute(d: Def, roads: readonly RoadLike[]): Challenge | null {
     heat: 0,
     night: !!d.night,
     chips: false,
+    climb: false,
     rewards: d.rewards ?? [100, 250, 500],
   };
 }
 
 function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips: readonly ChipPoint[] = []): Challenge | null {
   const at = d.at;
-  if (!at || (!d.medals && !d.beacons && !d.chips && !d.rings)) return null;
+  if (!at || (!d.medals && !d.beacons && !d.chips && !d.rings && !d.points)) return null;
   let start: Challenge['start'];
   if ('road' in at) {
     const road = roads.find((r) => r.def.name === at.road);
@@ -610,7 +640,7 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips
     if (!p) throw new Error(`no road ${at.road}`);
     start = { x: p.x, y: p.y, z: p.z, yaw: Math.atan2(p.tx, p.tz) };
   } else if ('x' in at) {
-    start = { x: at.x, y: world.heightAt(at.x, at.z), z: at.z, yaw: at.yaw };
+    start = { x: at.x, y: at.y ?? world.heightAt(at.x, at.z), z: at.z, yaw: at.yaw };
   } else {
     const p = world.landmarks[at.landmark];
     if (!p) throw new Error(`no landmark ${at.landmark}`);
@@ -628,6 +658,10 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips
       if (!p) throw new Error(`no junction ${id}`);
       checkpoints.push({ x: p.x, y: p.y, z: p.z, s: 0 });
     }
+  }
+  if (d.points) {
+    for (const [x, y, z] of d.points) checkpoints.push({ x, y, z, s: 0 });
+    length = tourLength(start, checkpoints) * ROAD_FACTOR;
   }
   if (d.chips) {
     for (const id of d.chips) {
@@ -687,6 +721,7 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips
     heat: d.heat ?? 0,
     night: false,
     chips: !!d.chips,
+    climb: !!d.points,
     rewards: d.rewards ?? [100, 250, 500],
   };
 }
@@ -1102,7 +1137,9 @@ export class Challenges {
         if (this.got[k] || craft) return;
         const far = c.chips
           ? Math.hypot(pos.x - b.x, pos.z - b.z) > CHIP_R || Math.abs(pos.y - b.y) > CHIP_UP
-          : Math.hypot(pos.x - b.x, pos.z - b.z) > BEACON_R || Math.abs(pos.y - b.y) > 5;
+          : Math.hypot(pos.x - b.x, pos.z - b.z) > BEACON_R ||
+            // climbing: from her own floor (her middle is 0.84 m up), not from a crate or a stack below or above
+            (c.climb ? pos.y - b.y < -0.3 || pos.y - b.y > 2.4 : Math.abs(pos.y - b.y) > 5);
         if (far) return;
         this.got[k] = true;
         this.cp++;

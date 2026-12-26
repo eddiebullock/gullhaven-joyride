@@ -42,7 +42,7 @@ import { Hud } from './ui/hud';
 import { CityMap, type MapData, type MapLive } from './ui/map';
 import { Minimap } from './ui/minimap';
 import { el } from './ui/dom';
-import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS } from './world/layout';
+import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS, SHIP } from './world/layout';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -77,6 +77,8 @@ export class Game {
   private explored = false;
   /** Brings the controls back when they are needed. */
   private coach = new Coach({ showKeys: (s) => this.hud.showHints(s) });
+  /** When the ship's horn last sounded (game time), so it is not a buzzer. */
+  private hornAt = -10;
   /** Biscuit, her dog: always with her. */
   dog!: Dog;
   /** Cars further than this from the camera are not drawn (from the quality preset). */
@@ -947,6 +949,7 @@ export class Game {
       ...place('bigWheel', 'Big Wheel', false, 22, 0),
       ...place('launch', 'Jumpers Point', false, 0, -16),
       ...place('crane', 'The Quay', false, -46, 60),
+      ...(w.ship ? [{ name: 'Big Biscuit', x: (SHIP.stern + SHIP.tip) / 2, z: SHIP.z1 + 12, big: false }] : []),
       ...place('downs', DISTRICTS.downs.name, true),
       ...place('notch', 'The Notch', false, 34, 0),
       ...place('runway', 'Airfield', false, 170, 36),
@@ -1426,10 +1429,16 @@ export class Game {
           ? '<kbd>WASD</kbd> steer, hold <kbd>Space</kbd> to slow down'
           : '';
       // a tip (seven seconds, only when she is struggling) goes before a ring's name, but not before a car she can take
-      this.hud.setPrompt(chuteLine || lifePrompt || (carLine ? '' : tip) || this.challenges.prompt || this.stores.prompt || carLine);
+      // up in the ship's wheelhouse: E sounds the horn
+      const hornLine = this.world.ship?.inWheelhouse(hero.pos.x, hero.pos.y - hero.footOffset, hero.pos.z) ? '<kbd>E</kbd> Sound the horn' : '';
+      if (hornLine && inp.tapped('interact') && this.simTime - this.hornAt > 2.8) {
+        this.hornAt = this.simTime;
+        this.audio.play('shipHorn');
+      }
+      this.hud.setPrompt(chuteLine || lifePrompt || hornLine || (carLine ? '' : tip) || this.challenges.prompt || this.stores.prompt || carLine);
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
-      this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));
+      this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>') || !!hornLine);
     }
   }
 
@@ -1529,7 +1538,9 @@ export class Game {
       return;
     }
     const road = this.world.nearestRoad(p.pos.x, p.pos.z);
-    const offRoad = Math.hypot(road.x - p.pos.x, road.z - p.pos.z) > 8;
+    // on the container ship there is no road, but the deck will do: upright where it is
+    const aboard = !!this.world.ship?.onDeck(p.pos.x, p.pos.y, p.pos.z);
+    const offRoad = !aboard && Math.hypot(road.x - p.pos.x, road.z - p.pos.z) > 8;
     const sea = this.world.seaLevel;
     const wet = sea !== null && p.pos.y < sea + 0.2;
     const heading = Math.atan2(p.fwd.x, p.fwd.z);

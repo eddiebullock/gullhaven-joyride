@@ -314,6 +314,29 @@ export const ZONES: FlatZone[] = [
   { name: 'Camp Kittiwake', x0: 474, z0: -690, x1: 690, z1: -520, height: MAP.downsLevel, surface: 'concrete', reserve: true },
 ];
 
+/**
+ * The Big Biscuit, the container ship moored along the docks' south quay
+ * (world/ship.ts), bow east. Its stern ramp comes down on the west quay.
+ */
+export const SHIP = {
+  /** The transom, where the forecastle starts, where the bow narrows, and the stem at deck height. */
+  stern: 204,
+  fore: 328,
+  bow: 334,
+  tip: 351,
+  z0: 70,
+  z1: 98,
+  deck: 7,
+  foreDeck: 9.6,
+  /** The stern ramp: its foot on the quay, and its width. */
+  ramp: { x: 184, z0: 72, z1: 80 },
+  /** The bridge deck on top of the superstructure, and the wheelhouse on it. */
+  bridge: { x0: 268, x1: 280, y: 22 },
+  wheelhouse: { x0: 269, x1: 279, z0: 79, z1: 96 },
+  /** The helicopter pad on the forecastle. */
+  pad: { x: 337.5, z: 84 },
+} as const;
+
 /** Gull Park: one downtown block left green, with a fountain in the middle. */
 export const GULL_PARK = { x0: 600, z0: -256, x1: 660, z1: -204 } as const;
 

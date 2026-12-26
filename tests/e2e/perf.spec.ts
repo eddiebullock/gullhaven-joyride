@@ -12,7 +12,7 @@ async function simWait(page: Page, seconds: number): Promise<void> {
   await page.waitForFunction((t) => (window as any).__game.state().simTime >= t, t0 + seconds, { timeout: 120_000, polling: 100 });
 }
 
-const SPOTS = ['spawn', 'market', 'front', 'pier', 'docks', 'steps', 'lighthouse', 'notch', 'airfield', 'runway', 'downs'];
+const SPOTS = (process.env.SPOTS ?? 'spawn,market,front,pier,docks,steps,lighthouse,notch,airfield,runway,downs,highwater,waterfront,highBridge,camp').split(',');
 
 test('render budget', async ({ page }) => {
   await boot(page);

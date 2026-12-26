@@ -22,7 +22,7 @@ import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { Rng } from '../core/rng';
 import { ChunkBuilder, GeoBuilder, SURFACES } from './geo';
-import { AIRFIELD, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, ZONES } from './layout';
+import { AIRFIELD, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, SHIP, ZONES } from './layout';
 import { NIGHT, worldMaterial } from './materials';
 import { InstancedLod } from './instancedLod';
 import { ShadowShape } from './shadowProxy';
@@ -552,6 +552,8 @@ export class Landmarks {
         const h = rng.int(1, 3);
         // the helipad's gap (the dice still roll, so the other stacks stay put)
         if (Math.abs(z - HELIPAD.z) < 6 + HELIPAD.clear + 2) continue;
+        // and the first row, where the ship's stern ramp comes down
+        if (z < SHIP.ramp.z1 + 4) continue;
         const ground = this.ground(x, z);
         for (let k = 0; k < h; k++) this.container(x, ground + k * 2.6, z, 0, rng.pick(cols));
         this.boxCollider(x, ground + h * 1.3, z, 2.45, h * 2.6, 12);

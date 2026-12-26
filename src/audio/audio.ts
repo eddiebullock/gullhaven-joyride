@@ -32,7 +32,8 @@ export type Sfx =
   | 'levelup'
   | 'glass'
   | 'alarm'
-  | 'honk';
+  | 'honk'
+  | 'shipHorn';
 
 export interface SfxOpts {
   volume?: number;
@@ -297,6 +298,15 @@ export class AudioSystem {
         this.tone(out, t, 0.16, 'square', 494 * p, 494 * p, 0.04 * v, 0.01);
         this.tone(out, t + 0.22, 0.24, 'square', 392 * p, 392 * p, 0.05 * v, 0.01);
         this.tone(out, t + 0.22, 0.24, 'square', 494 * p, 494 * p, 0.04 * v, 0.01);
+        break;
+      case 'shipHorn':
+        // a ship's horn: a long, low, slightly sour chord that swells and dies away
+        for (const [f, vol] of [
+          [73, 0.16],
+          [110, 0.12],
+          [117, 0.07],
+        ] as const)
+          this.tone(out, t, 2.6, 'sawtooth', f * p, f * p * 0.98, vol * v, 0.25);
         break;
       case 'alarm':
         for (let i = 0; i < 6; i++) this.tone(out, t + i * 0.25, 0.22, 'square', i % 2 ? 950 : 1250, i % 2 ? 950 : 1250, 0.07 * v);
