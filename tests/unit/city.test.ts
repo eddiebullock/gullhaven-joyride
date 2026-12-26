@@ -2,6 +2,7 @@
 // the physics heightfield matches the visible terrain, and resets land on a road.
 
 import { beforeAll, describe, expect, it } from 'vitest';
+import { skyCourses } from '../../src/challenges/challenges';
 import { initPhysics, Physics } from '../../src/core/physics';
 import { AIRFIELD, LANDMARKS, MAP, NODES } from '../../src/world/layout';
 import { RoadNetwork } from '../../src/world/roads';
@@ -81,6 +82,39 @@ describe('city layout', () => {
     expect(ys[0]!).toBeGreaterThan(MAP.townLevel + 20);
     // sea past the coast on every side, the north included
     for (const [x, z] of [[0, 345], [345, -300], [-345, -500], [0, MAP.grid.minZ + 4]] as const) expect(terrain.heightAt(x, z), `${x},${z}`).toBeLessThan(-2);
+  });
+
+  it('flies the sky courses clear of the ground, inside the map', () => {
+    const courses = skyCourses();
+    expect(courses.length).toBeGreaterThanOrEqual(2);
+    const b = MAP.bounds;
+    for (const c of courses) {
+      let prev: [number, number, number] = [c.start.x, terrain.heightAt(c.start.x, c.start.z), c.start.z];
+      let worst = Infinity;
+      let where = '';
+      c.rings.forEach((r, k) => {
+        expect(r[0], `${c.id} ring ${k + 1}`).toBeGreaterThan(b.minX + 20);
+        expect(r[0], `${c.id} ring ${k + 1}`).toBeLessThan(b.maxX - 20);
+        expect(r[2], `${c.id} ring ${k + 1}`).toBeGreaterThan(b.minZ + 20);
+        expect(r[2], `${c.id} ring ${k + 1}`).toBeLessThan(b.maxZ - 20);
+        // every ring clear of the ground under it, and the straight line to it
+        // too (after the first, which starts on the runway)
+        expect(r[1] - Math.max(0, terrain.heightAt(r[0], r[2])), `${c.id} ring ${k + 1} height`).toBeGreaterThan(6);
+        for (let t = k === 0 ? 0.5 : 0; t <= 1; t += 0.02) {
+          const x = prev[0] + (r[0] - prev[0]) * t;
+          const y = prev[1] + (r[1] - prev[1]) * t;
+          const z = prev[2] + (r[2] - prev[2]) * t;
+          const gap = y - Math.max(0, terrain.heightAt(x, z));
+          if (gap < worst) {
+            worst = gap;
+            where = `ring ${k + 1} at ${x.toFixed(0)}, ${z.toFixed(0)}`;
+          }
+        }
+        prev = r;
+      });
+      console.log(`${c.id}: closest to the ground ${worst.toFixed(1)} m, ${where}`);
+      expect(worst, `${c.id} ${where}`).toBeGreaterThan(5);
+    }
   });
 
   it('flattens the ground under the roads', () => {

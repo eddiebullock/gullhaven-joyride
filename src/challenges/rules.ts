@@ -1,7 +1,7 @@
 // Challenge rules that need no world: medals, rewards and how results read.
 // Kept free of three.js so the unit tests can run them directly.
 
-export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt' | 'speed' | 'wreck' | 'survive';
+export type ChallengeKind = 'race' | 'run' | 'smash' | 'getaway' | 'jump' | 'drift' | 'air' | 'hunt' | 'speed' | 'wreck' | 'survive' | 'sky';
 
 /**
  * Medal thresholds, bronze to gold. Races, foot races, hunts and getaways:
@@ -28,6 +28,11 @@ export function higherIsBetter(kind: ChallengeKind): boolean {
 /** Races, the stunt, drifting, big air and the speed trap need a vehicle. */
 export function needsWheels(kind: ChallengeKind): boolean {
   return kind === 'race' || kind === 'jump' || kind === 'drift' || kind === 'air' || kind === 'speed';
+}
+
+/** Flying courses need the helicopter or the plane. */
+export function needsAircraft(kind: ChallengeKind): boolean {
+  return kind === 'sky';
 }
 
 /** Getaways and holding out need the police switched on. */

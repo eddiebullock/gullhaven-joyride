@@ -76,7 +76,8 @@ export const MEDAL_COLOURS = ['#f6e7c8', '#cd7f45', '#cfd6de', '#ffcf3a'];
  * running shoe (foot race), a starburst (smash), a beacon (getaway), a ramp
  * and a hop (the stunt), tyre swirls (drift), a car's arc (big air), a
  * diamond with three sparks (beacon hunt), a speedometer (speed trap), a
- * flame (wrecking) or a stopwatch (holding out).
+ * flame (wrecking), a stopwatch (holding out) or a ring with a plane
+ * through it (a flying course).
  */
 export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: number, y: number, r: number, medal: number): void {
   c.save();
@@ -201,6 +202,29 @@ export function drawMarker(c: CanvasRenderingContext2D, kind: MarkerKind, x: num
     c.quadraticCurveTo(0, s * 0.75, -s * 0.25, s * 0.55);
     c.quadraticCurveTo(-s * 0.45, s * 0.2, 0, -s * 0.25);
     c.fillStyle = '#ffcf3a';
+    c.fill();
+  } else if (kind === 'sky') {
+    // a ring in the sky, with a little plane flying through it
+    c.beginPath();
+    c.ellipse(0, 0, s * 0.5, s * 0.95, 0, 0, Math.PI * 2);
+    c.lineWidth = Math.max(1.5, s * 0.24);
+    c.strokeStyle = '#ff7ae0';
+    c.stroke();
+    c.fillStyle = '#f6e7c8';
+    c.beginPath();
+    c.moveTo(s * 1.05, 0);
+    c.lineTo(-s * 0.75, -s * 0.16);
+    c.lineTo(-s * 0.75, s * 0.16);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(s * 0.25, 0);
+    c.lineTo(-s * 0.15, -s * 0.7);
+    c.lineTo(-s * 0.35, -s * 0.7);
+    c.lineTo(-s * 0.2, 0);
+    c.lineTo(-s * 0.35, s * 0.7);
+    c.lineTo(-s * 0.15, s * 0.7);
+    c.closePath();
     c.fill();
   } else if (kind === 'survive') {
     // a stopwatch

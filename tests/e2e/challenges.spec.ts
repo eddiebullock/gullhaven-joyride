@@ -488,3 +488,87 @@ test('the speed trap, wrecking crew, holding out and the headland charge', async
   await expect(page.locator('.crow.survive')).toContainText('Hold out');
   expect(errors).toEqual([]);
 });
+
+test('the flying courses: rings in the sky, for the helicopter or the plane', async ({ page }) => {
+  const errors = watchErrors(page);
+  await boot(page);
+  await play(page);
+  const list = await page.evaluate(() => (window as any).__game.challenges());
+  const sky = list.find((c: any) => c.id === 'sky-rings');
+  const hop = list.find((c: any) => c.id === 'island-hop');
+  expect(sky.kind).toBe('sky');
+  expect(sky.checkpoints.length).toBe(7);
+  expect(hop.checkpoints.length).toBe(11);
+  console.log('sky rings', Math.round(sky.length), 'm', sky.medals, '· island hop', Math.round(hop.length), 'm', hop.medals);
+  expect(sky.medals[2]).toBeLessThan(sky.medals[1]);
+  expect(sky.checkpoints.every((p: any) => p.y > 30)).toBe(true);
+
+  // the airfield's helicopter: stop in the ring and it counts down, sitting still
+  const heli = await page.evaluate(() => {
+    const g = (window as any).__game.game;
+    const v = g.vehicles.find((o: any) => o.kind === 'kestrel' && o.phys.pos.z < -400);
+    return { x: v.phys.pos.x, z: v.phys.pos.z };
+  });
+  await page.evaluate((p) => (window as any).__game.teleport(p.x + 3.5, p.z + 1), heli);
+  await simWait(page, 0.4);
+  expect(await page.evaluate(() => (window as any).__game.enterNearest())).toBe(true);
+  await page.waitForFunction(() => (window as any).__game.game.hero.vehicle?.kind === 'kestrel' && (window as any).__game.state().hero.state === 'driving', null, { timeout: 120_000 });
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), sky);
+  await simWait(page, 0.3);
+  console.log('in the ring:', JSON.stringify((await state(page)).challenge), await page.evaluate(() => {
+    const p = (window as any).__game.game.hero.vehicle.phys;
+    return { y: p.pos.y.toFixed(2), speed: p.speed.toFixed(2) };
+  }));
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'countdown', null, { timeout: 120_000, polling: 100 });
+  const y0 = await page.evaluate(() => (window as any).__game.game.hero.vehicle.phys.pos.y);
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'running', null, { timeout: 120_000, polling: 100 });
+  const y1 = await page.evaluate(() => (window as any).__game.game.hero.vehicle.phys.pos.y);
+  console.log('helicopter height through the countdown', (y1 - y0).toFixed(2));
+  expect(Math.abs(y1 - y0)).toBeLessThan(0.5);
+  await expect(page.getByTestId('challenge-panel')).toContainText('Ring 1 of 7');
+  const aim = await page.evaluate(() => (window as any).__game.game.challenges.target);
+  expect(aim.x).toBeCloseTo(sky.checkpoints[0].x, 0);
+  // the next ring and the one after, and a beam: drawn
+  expect(await page.evaluate(() => (window as any).__game.game.challenges.hoops.count)).toBe(2);
+  expect(await page.evaluate(() => (window as any).__game.game.challenges.markers.count)).toBeGreaterThanOrEqual(1);
+  if (process.env.SHOTS) {
+    const r = sky.checkpoints[0];
+    await page.evaluate((r) => (window as any).__game.camera([r.x - 70, r.y + 6, r.z + 12], [r.x, r.y, r.z]), r);
+    await simWait(page, 0.3);
+    await shot(page, 'sky-ring');
+    await page.evaluate(() => (window as any).__game.camera(null));
+  }
+  // through every ring
+  for (let i = 0; i < sky.checkpoints.length; i++) {
+    const p = sky.checkpoints[i];
+    await page.evaluate((p) => {
+      const v = (window as any).__game.game.hero.vehicle;
+      v.place(p.x, p.y - 1, p.z, Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+    }, p);
+    if (i < sky.checkpoints.length - 1) await page.waitForFunction((n) => (window as any).__game.state().challenge.cp >= n, i + 1, { timeout: 120_000 });
+  }
+  await page.waitForFunction(() => (window as any).__game.state().challenge.phase === 'idle', null, { timeout: 120_000 });
+  let s = await state(page);
+  expect(s.challenges['sky-rings'].medal).toBe(3);
+
+  // down, out of the helicopter and into a car: the other start ring says what it needs
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x - 40, c.start.z, c.start.yaw), hop);
+  await simWait(page, 0.5);
+  await page.evaluate(() => (window as any).__game.exit());
+  await page.waitForFunction(() => (window as any).__game.state().hero.state === 'foot', null, { timeout: 120_000 });
+  // a car in the start ring is told what it needs
+  await takeCar(page);
+  await page.evaluate((c) => (window as any).__game.moveTo(c.start.x, c.start.z, c.start.yaw), hop);
+  await simWait(page, 0.6);
+  s = await state(page);
+  expect(s.challenge.prompt).toContain('Needs an aircraft');
+  expect(s.challenge.phase).toBe('idle');
+
+  // the Challenges screen calls them Flying
+  await page.keyboard.press('Escape');
+  await page.getByTestId('challenges').click();
+  await expect(page.locator('.crow[data-id="sky-rings"] .ckind')).toHaveText('Flying');
+  await expect(page.locator('.crow[data-id="island-hop"] .ckind')).toHaveText('Flying');
+  console.log('errors:', errors);
+  expect(errors).toEqual([]);
+});

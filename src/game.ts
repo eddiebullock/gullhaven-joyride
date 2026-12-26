@@ -378,6 +378,7 @@ export class Game {
       chipSpots: () => this.life.chips.spots,
     });
     this.scene.add(this.challenges.markers);
+    this.scene.add(this.challenges.hoops);
     if (this.world.roads) {
       this.minimap = new Minimap(this.uiRoot, this.mapData());
       this.minimap.setVisible(false);
@@ -581,7 +582,8 @@ export class Game {
           p.throttle = 0;
           p.brake = 0;
           p.boost = false;
-          p.handbrake = true;
+          // the handbrake is Space, which in an aircraft would be climbing
+          p.handbrake = !v.craft;
         }
       }
       if (this.input.pressed('reset')) this.unstick();

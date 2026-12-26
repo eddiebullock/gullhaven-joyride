@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followsLine, formatResult, formatTarget, formatTime, isBetter, medalFor, needsPolice, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
+import { followsLine, formatResult, formatTarget, formatTime, higherIsBetter, isBetter, medalFor, needsAircraft, needsPolice, needsWheels, rewardFor, smashPoints } from '../../src/challenges/rules';
 import { tourLength } from '../../src/challenges/challenges';
 import { defaultSave, exportCode, importCode, sanitize } from '../../src/core/save';
 import { statGroups } from '../../src/core/stats';
@@ -89,6 +89,13 @@ describe('challenge rules', () => {
     expect(formatResult('wreck', 1)).toBe('1 car wrecked');
     expect(formatResult('wreck', 4)).toBe('4 cars wrecked');
     expect(formatResult('survive', 120)).toBe('2:00.0 on the run');
+  });
+
+  it('sends the flying courses to the aircraft, timed', () => {
+    expect(needsAircraft('sky')).toBe(true);
+    expect(needsWheels('sky')).toBe(false);
+    expect(higherIsBetter('sky')).toBe(false);
+    expect(formatResult('sky', 75.4)).toBe(formatTime(75.4));
   });
 
   it('knows which way is better', () => {

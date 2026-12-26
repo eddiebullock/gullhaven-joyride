@@ -19,6 +19,7 @@ import {
   Matrix4,
   MeshBasicMaterial,
   Quaternion,
+  TorusGeometry,
   Vector3,
 } from 'three';
 import type { EventBus } from '../core/events';
@@ -35,6 +36,7 @@ import {
   MEDAL_NAMES,
   medalFor,
   MPS_TO_MPH,
+  needsAircraft,
   needsPolice,
   needsWheels,
   rewardFor,
@@ -72,6 +74,8 @@ interface Def {
   chips?: number[];
   /** A speed trap: where the camera stands (snapped to the nearest road). */
   gate?: { x: number; z: number };
+  /** A flying course: rings in the sky, in order, as x, height above the sea, z. */
+  rings?: [x: number, y: number, z: number][];
   /** Smash and getaway medal thresholds (races work theirs out). */
   medals?: Medals;
   rewards?: [number, number, number];
@@ -296,7 +300,49 @@ const DEFS: Def[] = [
     medals: [170, 115, 75],
     rewards: [150, 350, 750],
   },
+  {
+    id: 'sky-rings',
+    kind: 'sky',
+    name: 'Sky Rings',
+    blurb: 'Helicopter or plane. Off the runway, round seven rings in the sky over the Downs, and finish with a low pass over the runway.',
+    at: { x: -150, z: -482, yaw: Math.PI / 2 },
+    rings: [
+      [150, 50, -482],
+      [235, 62, -580],
+      [60, 70, -615],
+      [-130, 66, -625],
+      [-250, 56, -520],
+      [-215, 48, -405],
+      [-20, 38, -482],
+    ],
+  },
+  {
+    id: 'island-hop',
+    kind: 'sky',
+    name: 'Island Hop',
+    blurb: 'Helicopter or plane, the whole island: down through the Notch, over the market, past the big wheel and the lighthouse, back over the ridge and low along the runway. Mind the walls in the Notch.',
+    at: { x: 150, z: -482, yaw: -Math.PI / 2 },
+    rings: [
+      [-110, 52, -482],
+      [-190, 55, -365],
+      [0, 48, -385],
+      [15, 37, -292],
+      [12, 42, -205],
+      [20, 40, 85],
+      [110, 22, 320],
+      [-230, 30, 300],
+      [-170, 48, 20],
+      [-120, 84, -300],
+      [-60, 38, -482],
+    ],
+    rewards: [150, 350, 750],
+  },
 ];
+
+/** The flying courses' rings, for the tests that check they clear the ground. */
+export function skyCourses(): { id: string; start: { x: number; z: number }; rings: readonly [number, number, number][] }[] {
+  return DEFS.filter((d) => d.rings && d.at && 'x' in d.at).map((d) => ({ id: d.id, start: d.at as { x: number; z: number }, rings: d.rings! }));
+}
 
 /**
  * Race medal speeds in m/s (bronze, silver, gold), before a route's pace.
@@ -306,6 +352,16 @@ const DEFS: Def[] = [
 const RACE_SPEEDS: Medals = [17.5, 22.5, 27.5];
 /** Foot race speeds in m/s: bronze at a run (7.2), gold needs sprinting (11.5) nearly all the way. */
 const RUN_SPEEDS: Medals = [6.2, 8.6, 10.4];
+/**
+ * Flying course speeds in m/s along the straight lines between the rings.
+ * The helicopter tops out at 30 and the plane cruises at 42, but both lose
+ * time getting off the ground and swinging round to line up (DECISIONS 102).
+ */
+const SKY_SPEEDS: Medals = [15, 20, 25];
+/** A ring in the sky is flown through within this many metres of its middle, across or up and down. */
+const HOOP_R = 11;
+/** How big the rings look. */
+const HOOP_SIZE = 10;
 /**
  * Drifting: at least this fast, this far off the way the car points (7
  * degrees: cornering on grip stays under 6, a held slide runs at 8 to 12),
@@ -496,7 +552,7 @@ function resolveRoute(d: Def, roads: readonly RoadLike[]): Challenge | null {
 
 function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips: readonly ChipPoint[] = []): Challenge | null {
   const at = d.at;
-  if (!at || (!d.medals && !d.beacons && !d.chips)) return null;
+  if (!at || (!d.medals && !d.beacons && !d.chips && !d.rings)) return null;
   let start: Challenge['start'];
   if ('road' in at) {
     const road = roads.find((r) => r.def.name === at.road);
@@ -549,6 +605,16 @@ function resolveSpot(d: Def, roads: readonly RoadLike[], world: WorldLike, chips
   if (d.beacons || d.chips) {
     length = tourLength(start, checkpoints) * ROAD_FACTOR;
     medals = RACE_SPEEDS.map((v) => Math.round((length / v) * (d.pace ?? 1))) as unknown as Medals;
+  }
+  // a flying course: its rings in order, and medals from the straight lines between them
+  if (d.rings) {
+    let prev = { x: start.x, y: start.y, z: start.z };
+    for (const [x, y, z] of d.rings) {
+      length += Math.hypot(x - prev.x, y - prev.y, z - prev.z);
+      checkpoints.push({ x, y, z, s: length });
+      prev = { x, y, z };
+    }
+    medals = SKY_SPEEDS.map((v) => Math.round(length / v)) as unknown as Medals;
   }
   if (!medals) return null;
   return {
@@ -656,7 +722,12 @@ const _m = new Matrix4();
 const _q = new Quaternion();
 const _p = new Vector3();
 const _s = new Vector3();
+const _up = new Vector3(0, 1, 0);
 const _c = new Color();
+/** The helicopter or the plane. */
+function isAircraft(v: Vehicle | null | undefined): v is Vehicle {
+  return !!v && (v.spec.mode === 'heli' || v.spec.mode === 'plane');
+}
 export const KIND_COLOUR: Record<ChallengeKind, number> = {
   race: 0xffcf3a,
   run: 0xff6fae,
@@ -670,6 +741,7 @@ export const KIND_COLOUR: Record<ChallengeKind, number> = {
   wreck: 0xe23c3c,
   // police challenges share the getaway blue
   survive: 0x4f8cff,
+  sky: 0xff7ae0,
 };
 const CHECK_COLOUR = 0xffe27a;
 const FINISH_COLOUR = 0xffffff;
@@ -677,6 +749,8 @@ const FINISH_COLOUR = 0xffffff;
 export class Challenges {
   readonly list: Challenge[];
   readonly markers: InstancedMesh;
+  /** A flying course's next two rings, as solid hoops (drawn only while a course runs). */
+  readonly hoops: InstancedMesh;
   phase: Phase = 'idle';
   active: Challenge | null = null;
   /** Seconds on the clock (game time). */
@@ -720,6 +794,7 @@ export class Challenges {
     // every start, then two checkpoint slots: a ring and a beam each
     // start rings and beams, two checkpoints (four pieces), and a hunt's beacons
     this.markers = makeMarkers(this.list.length * 2 + 4 + 16);
+    this.hoops = makeHoops();
     h.events.on('smash', (e) => {
       if (this.phase === 'running' && this.active?.kind === 'smash' && e.byPlayer) this.points += smashPoints(e.kind);
     });
@@ -758,6 +833,7 @@ export class Challenges {
     if (this.phase !== 'running' || !this.active) return null;
     if (this.active.kind === 'hunt') return this.nearestBeacon();
     if (this.active.kind === 'speed') return this.active.checkpoints[0] ?? null;
+    if (this.active.kind === 'sky') return this.active.checkpoints[this.cp] ?? null;
     if (!followsLine(this.active.kind)) return null;
     return this.active.checkpoints[this.cp] ?? null;
   }
@@ -788,6 +864,7 @@ export class Challenges {
     if (!here) return '';
     if (this.h.heat() > 0) return 'Lose the police first';
     const hero = this.h.hero();
+    if (needsAircraft(c.kind)) return isAircraft(hero.state === 'driving' ? hero.vehicle : null) && !hero.vehicle!.wrecked ? '' : 'Needs an aircraft: the helicopter or the plane';
     if (c.kind === 'run' && hero.state === 'driving') return 'On foot only: get out first';
     if (needsWheels(c.kind) && (hero.state !== 'driving' || !hero.vehicle || hero.vehicle.wrecked)) return 'Needs wheels: bring any vehicle';
     if (hero.state === 'driving' && hero.vehicle?.craft) return 'Not in a boat or an aircraft';
@@ -861,7 +938,7 @@ export class Challenges {
     this.prompt = '';
     this.dirty = true;
     if (c.night) this.h.setClock(NIGHT_TIME);
-    if (needsWheels(c.kind) && hero.vehicle && hero.state === 'driving') {
+    if ((needsWheels(c.kind) || needsAircraft(c.kind)) && hero.vehicle && hero.state === 'driving') {
       this.h.placeVehicle(hero.vehicle, c.start.x, c.start.y, c.start.z, c.start.yaw);
       this.holding = true;
     }
@@ -881,7 +958,7 @@ export class Challenges {
     // wandered off, or left the car: call it off
     const hero = this.h.hero();
     const away = Math.hypot(pos.x - c.start.x, pos.z - c.start.z) > (needsWheels(c.kind) || hero.state === 'driving' ? CALL_OFF_CAR : CALL_OFF_FOOT);
-    const noCar = needsWheels(c.kind) && hero.state !== 'driving';
+    const noCar = (needsWheels(c.kind) || needsAircraft(c.kind)) && hero.state !== 'driving';
     const car = c.kind === 'run' && hero.state === 'driving';
     if (away || noCar || car) {
       this.h.toast('Start called off', 'warn');
@@ -908,6 +985,21 @@ export class Challenges {
   private running(dt: number, pos: Vector3, vehicle: Vehicle | null): void {
     const c = this.active!;
     this.t += dt;
+    if (c.kind === 'sky') {
+      // through each ring in turn, in the helicopter or the plane
+      const ok = isAircraft(vehicle) && !vehicle!.wrecked;
+      this.outT = ok ? 0 : this.outT + dt;
+      if (this.outT > OUT_LIMIT) return this.fail(vehicle?.wrecked ? 'Your aircraft is wrecked' : 'You left your aircraft');
+      const cp = c.checkpoints[this.cp];
+      if (ok && cp && Math.hypot(pos.x - cp.x, pos.z - cp.z) < HOOP_R && Math.abs(pos.y - cp.y) < HOOP_R) {
+        this.cp++;
+        this.dirty = true;
+        if (this.cp >= c.checkpoints.length) return this.finish(this.t);
+        this.h.sound('check');
+      }
+      if (this.t > c.limit) return this.fail('Out of time');
+      return;
+    }
     // a boat or an aircraft counts for nothing: no checkpoints, slides, hops, flashes or beacons
     const craft = !!vehicle?.craft;
     const v = craft ? null : vehicle;
@@ -1168,6 +1260,8 @@ export class Challenges {
       sub =
         c.kind === 'race' || c.kind === 'run'
           ? `${c.checkpoints.length} checkpoints · ${Math.round(c.length)} m`
+          : c.kind === 'sky'
+            ? `${c.checkpoints.length} rings · ${Math.round(c.length)} m`
           : c.kind === 'hunt'
             ? `${c.checkpoints.length} ${c.chips ? 'chips' : 'beacons'}, any order`
           : c.kind === 'getaway'
@@ -1186,7 +1280,7 @@ export class Challenges {
                         ? `Heat ${c.heat}, and rising`
                         : 'Get ready';
       // how to back out, while there is still time
-      sub += needsWheels(c.kind) ? ' · get out to cancel' : ' · run off to cancel';
+      sub += needsWheels(c.kind) || needsAircraft(c.kind) ? ' · get out to cancel' : ' · run off to cancel';
     } else if (c.kind === 'hunt') {
       main = formatTime(this.t);
       sub = `${this.cp} of ${c.checkpoints.length} ${c.chips ? 'chips' : 'beacons'}`;
@@ -1204,6 +1298,10 @@ export class Challenges {
       main = 'One jump';
       sub = `${Math.max(0, Math.ceil(c.limit - this.t))} s to make it`;
       if (this.outT > 0) warn = `Get back in a vehicle: ${Math.ceil(OUT_LIMIT - this.outT)}`;
+    } else if (c.kind === 'sky') {
+      main = formatTime(this.t);
+      sub = `Ring ${Math.min(this.cp + 1, c.checkpoints.length)} of ${c.checkpoints.length}`;
+      if (this.outT > 0) warn = `Get back in your aircraft: ${Math.ceil(OUT_LIMIT - this.outT)}`;
     } else if (c.kind === 'race' || c.kind === 'run') {
       main = formatTime(this.t);
       sub = `Checkpoint ${Math.min(this.cp + 1, c.checkpoints.length)} of ${c.checkpoints.length}`;
@@ -1265,6 +1363,33 @@ export class Challenges {
       put(cp.x, cp.y, cp.z, CHECK_R, k === 0 ? 3 : 1.6, colour, k === 0 ? 1 : 0.45);
       if (k === 0) put(cp.x, cp.y, cp.z, 1.3, 60, colour, 0.9);
     }
+    // a flying course: the next two rings stand across the way in, with a beam up to the next one
+    let hoops = 0;
+    if (c?.kind === 'sky' && this.phase !== 'idle') {
+      const hoop = (x: number, y: number, z: number, yaw: number, colour: number, k: number) => {
+        // the torus stands in the xy plane: turned to face the way in
+        _q.setFromAxisAngle(_up, yaw);
+        _p.set(x, y, z);
+        _s.setScalar(HOOP_SIZE);
+        _m.compose(_p, _q, _s);
+        this.hoops.setMatrixAt(hoops, _m);
+        this.hoops.setColorAt(hoops, _c.setHex(colour).multiplyScalar(k));
+        hoops++;
+      };
+      for (let k = 0; k < 2; k++) {
+        const j = this.cp + k;
+        const cp = c.checkpoints[j];
+        if (!cp) continue;
+        const from = j > 0 ? c.checkpoints[j - 1]! : c.start;
+        const yaw = Math.atan2(cp.x - from.x, cp.z - from.z);
+        const colour = j === c.checkpoints.length - 1 ? FINISH_COLOUR : KIND_COLOUR.sky;
+        hoop(cp.x, cp.y, cp.z, yaw, colour, k === 0 ? 1 : 0.45);
+        if (k === 0) {
+          const g = Math.max(-0.5, this.h.world.heightAt(cp.x, cp.z));
+          if (cp.y - HOOP_SIZE > g + 2) put(cp.x, g + 0.4, cp.z, 0.8, cp.y - HOOP_SIZE - g, colour, 0.7);
+        }
+      }
+    }
     // a speed trap: the camera
     if (c?.kind === 'speed' && this.phase !== 'idle') {
       const g = c.checkpoints[0]!;
@@ -1289,6 +1414,10 @@ export class Challenges {
     mesh.visible = i > 0;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.hoops.count = hoops;
+    this.hoops.visible = hoops > 0;
+    this.hoops.instanceMatrix.needsUpdate = true;
+    if (this.hoops.instanceColor) this.hoops.instanceColor.needsUpdate = true;
   }
 
   /** Once per rendered frame: move the rings if anything changed, and pulse them. */
@@ -1358,6 +1487,23 @@ export class Challenges {
     p.handbrake = false;
     p.boost = sp < limit - 6 && Math.abs(diff) < 0.15;
   }
+}
+
+/** The flying course's rings: two glowing hoops, one draw call. */
+function makeHoops(): InstancedMesh {
+  const geo = new TorusGeometry(1, 0.075, 8, 48);
+  const mat = new MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+  const mesh = new InstancedMesh(geo, mat, 2);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  mesh.name = 'challenge-hoops';
+  for (let i = 0; i < 2; i++) {
+    mesh.setColorAt(i, _c.setHex(0xffffff));
+    mesh.setMatrixAt(i, _m.makeScale(0, 0, 0));
+  }
+  mesh.count = 0;
+  mesh.visible = false;
+  return mesh;
 }
 
 /** One draw call for every ring and beam: open cylinders that fade upwards. */

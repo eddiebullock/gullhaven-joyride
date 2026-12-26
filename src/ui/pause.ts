@@ -41,6 +41,7 @@ const KIND_NAMES = {
   speed: 'Speed trap',
   wreck: 'Wrecking',
   survive: 'Hold out',
+  sky: 'Flying',
 } as const;
 
 const CONTROLS: [string, string, string][] = [
