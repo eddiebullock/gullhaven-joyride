@@ -200,6 +200,20 @@ export class TouchControls {
     this.root.dataset.mode = this.mode;
   }
 
+  private craft: 'car' | 'boat' | 'heli' = 'car';
+
+  /** In the helicopter the pedals fly it and Drift and Boost go up and down: say so on the buttons. */
+  setCraft(kind: 'car' | 'boat' | 'heli'): void {
+    if (kind === this.craft) return;
+    this.craft = kind;
+    const labels: Record<string, string> =
+      kind === 'heli' ? { gas: 'Forward', brake: 'Back', drift: 'Up', boost: 'Down' } : { gas: 'Gas', brake: 'Brake', drift: 'Drift', boost: 'Boost' };
+    for (const [id, text] of Object.entries(labels)) {
+      const span = this.root.querySelector(`[data-id="${id}"] span`);
+      if (span) span.textContent = text;
+    }
+  }
+
   /** Make a button pulse, such as Get in when a car is in reach. */
   glow(id: string, on: boolean): void {
     if (on === this.glowing.has(id)) return;

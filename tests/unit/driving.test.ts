@@ -2,6 +2,9 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleKind } from '../../src/config/tuning';
+
+/** Everything with wheels (boats and the helicopter have their own tests in craft.test.ts). */
+const WHEELED = (Object.keys(VEHICLES) as VehicleKind[]).filter((k) => (VEHICLES[k].mode ?? 'car') === 'car');
 import { CARS, tunedSpec } from '../../src/shop/catalogue';
 import { init, makeRig, MPH } from './drivingHarness';
 
@@ -29,7 +32,7 @@ describe('driving feel', () => {
   });
 
   it('every car settles level and still on flat ground', () => {
-    for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
+    for (const kind of WHEELED) {
       const rig = makeRig(kind);
       rig.step(120);
       const c = rig.car;
@@ -42,7 +45,7 @@ describe('driving feel', () => {
   });
 
   it('accelerates to a sensible top speed and stays straight', () => {
-    for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
+    for (const kind of WHEELED) {
       const rig = makeRig(kind);
       rig.car.input.throttle = 1;
       rig.step(60 * 25);

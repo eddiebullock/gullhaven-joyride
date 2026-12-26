@@ -12,11 +12,13 @@ export const SIM = {
   slowMoScale: 0.3,
 } as const;
 
-export type VehicleKind = 'pip' | 'brannigan' | 'swift' | 'loaf' | 'wasp' | 'drizzle' | 'warden' | 'police';
+export type VehicleKind = 'pip' | 'brannigan' | 'swift' | 'loaf' | 'wasp' | 'drizzle' | 'warden' | 'police' | 'skipjack' | 'kestrel';
 
 export interface VehicleSpec {
   kind: VehicleKind;
   name: string;
+  /** Wheels (a car), a hull (a boat) or a rotor (a helicopter); cars when left out. */
+  mode?: 'car' | 'boat' | 'heli';
   /** kg */
   mass: number;
   /** Lower body collider half extents (x = half width, y = half height, z = half length). */
@@ -368,6 +370,49 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     horn: [415, 523],
     engineHz: 40,
     engineGrit: 0.45,
+  },
+  // A speedboat: floats, carves and leans into turns (src/vehicles/craft.ts).
+  skipjack: {
+    ...base,
+    kind: 'skipjack',
+    name: 'Skipjack',
+    mode: 'boat',
+    mass: 900,
+    body: [1.05, 0.42, 2.7],
+    bodyY: 0,
+    cabin: [0.8, 0.22, 0.35],
+    cabinOffset: [0, 0.55, 0.55],
+    comY: -0.3,
+    accel: 7.5,
+    topSpeed: 27,
+    reverseTop: 5,
+    brakeDecel: 6,
+    boostAccel: 7,
+    seat: [-0.3, 0.2, -0.6],
+    color: 0xf4f4f0,
+    horn: [196, 247],
+    engineHz: 30,
+    engineGrit: 0.65,
+  },
+  // A small helicopter: holds its height, climbs on Space and sinks on Shift.
+  kestrel: {
+    ...base,
+    kind: 'kestrel',
+    name: 'Kestrel',
+    mode: 'heli',
+    mass: 1300,
+    body: [0.95, 0.8, 1.7],
+    bodyY: 0,
+    cabin: [0.22, 0.22, 1.7],
+    cabinOffset: [0, 0.25, -3.1],
+    comY: -0.2,
+    accel: 0,
+    topSpeed: 30,
+    seat: [-0.35, 0.05, 0.4],
+    color: 0xe8b23a,
+    horn: [523, 659],
+    engineHz: 22,
+    engineGrit: 0.8,
   },
 };
 

@@ -8,7 +8,7 @@ import type { Pose, VehicleSpawn, WorldLike } from '../core/types';
 import type { VehicleKind } from '../config/tuning';
 import { Buildings } from './buildings';
 import { Landmarks } from './landmarks';
-import { LANDMARKS, MAP, SEED } from './layout';
+import { HELIPAD, LANDMARKS, MAP, MOORINGS, SEED } from './layout';
 import { Smashables } from './props';
 import { RoadNetwork } from './roads';
 import { SignAtlas } from './signs';
@@ -175,6 +175,12 @@ export class City implements WorldLike {
         count++;
       }
     }
+    // speedboats at their moorings, and the helicopter on its pad
+    for (const m of MOORINGS) this.vehicleSpawns.push({ kind: 'skipjack', pose: { x: m.x, y: this.seaLevel - 0.3, z: m.z, yaw: m.yaw } });
+    this.vehicleSpawns.push({
+      kind: 'kestrel',
+      pose: { x: HELIPAD.x, y: this.terrain.heightAt(HELIPAD.x, HELIPAD.z) + 0.05, z: HELIPAD.z, yaw: HELIPAD.yaw },
+    });
   }
 
   heightAt(x: number, z: number): number {

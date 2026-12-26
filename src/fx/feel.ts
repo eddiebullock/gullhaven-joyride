@@ -183,17 +183,27 @@ export class Feel {
       for (const w of p.wheels) if (!w.front && w.grounded) rear = Math.max(rear, (Math.abs(w.slip) - 1.5) / 6, Math.abs(w.spinSlip) * 4);
       const gear = (p.speed / spec.topSpeed) * 4.2;
       const inGear = gear - Math.floor(gear);
+      const heli = spec.mode === 'heli';
+      const boat = spec.mode === 'boat';
       audio.engine({
-        active: true,
+        // the helicopter: one steady beat that rises with the rotor and with a climb
+        active: heli ? p.rotor > 0.02 : true,
         speed: p.speed,
-        rpm01: Math.min(1, 0.15 + (p.speed < 1 ? p.input.throttle * 0.3 : 0.25 + inGear * 0.6) + (p.groundedCount === 0 ? p.input.throttle * 0.3 : 0)),
-        throttle: p.input.throttle,
+        rpm01: heli
+          ? Math.min(1, 0.2 + p.rotor * 0.45 + (p.input.handbrake ? 0.15 : 0) + p.input.throttle * 0.1)
+          : Math.min(1, 0.15 + (p.speed < 1 ? p.input.throttle * 0.3 : 0.25 + inGear * 0.6) + (p.groundedCount === 0 ? p.input.throttle * 0.3 : 0)),
+        throttle: heli ? p.rotor : p.input.throttle,
         boost: p.boosting,
         baseHz: spec.engineHz,
         grit: spec.engineGrit,
-        skid: Math.min(1, rear),
-        airborne: p.groundedCount === 0,
+        skid: heli || boat ? 0 : Math.min(1, rear),
+        airborne: !heli && p.groundedCount === 0,
       });
+      // a boat throws spray behind it
+      if (boat && p.inWater && p.speed > 4 && sea !== null) {
+        const hz = spec.body[2];
+        fx.spray(p.pos.x - p.fwd.x * hz, p.pos.z - p.fwd.z * hz, p.vel.x, p.vel.z, Math.min(1.5, p.speed / 18));
+      }
       if (spec.kind === 'drizzle') {
         if (input.pressed('interact')) this.setJingle(!this.jingleOn);
       } else if (spec.kind === 'police' || spec.kind === 'warden') {

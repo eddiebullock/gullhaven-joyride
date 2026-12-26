@@ -21,6 +21,9 @@ export interface MapData {
   lots: readonly { x: number; z: number; yaw: number; w: number; d: number }[];
   places: readonly { name: string; x: number; z: number; big: boolean }[];
   ramps: readonly { x: number; z: number; yaw: number }[];
+  /** The helicopter's pad and the boats' moorings (painted once, with the town). */
+  helipads?: readonly { x: number; z: number }[];
+  moorings?: readonly { x: number; z: number }[];
 }
 
 export interface MapLive {
@@ -573,6 +576,39 @@ export function paintTown(d: MapData, w: number, h: number, v: TownView): HTMLCa
     c.lineWidth = 1.2 * dpr;
     c.stroke();
     c.restore();
+  }
+
+  // the helipad: a white H on a dark disc; the moorings: a little white hull
+  for (const h of d.helipads ?? []) {
+    const [x, y] = px(h.x, h.z);
+    const s = 7 * dpr;
+    c.beginPath();
+    c.arc(x, y, s, 0, Math.PI * 2);
+    c.fillStyle = '#1c2b45';
+    c.fill();
+    c.strokeStyle = '#f2b84a';
+    c.lineWidth = 1.5 * dpr;
+    c.stroke();
+    c.fillStyle = '#f6f2e8';
+    c.fillRect(x - s * 0.5, y - s * 0.55, s * 0.24, s * 1.1);
+    c.fillRect(x + s * 0.26, y - s * 0.55, s * 0.24, s * 1.1);
+    c.fillRect(x - s * 0.3, y - s * 0.12, s * 0.6, s * 0.24);
+  }
+  for (const m of d.moorings ?? []) {
+    const [x, y] = px(m.x, m.z);
+    const s = 5 * dpr;
+    c.beginPath();
+    c.moveTo(x - s, y - s * 0.3);
+    c.lineTo(x + s * 0.6, y - s * 0.3);
+    c.lineTo(x + s, y);
+    c.lineTo(x + s * 0.6, y + s * 0.3);
+    c.lineTo(x - s, y + s * 0.3);
+    c.closePath();
+    c.fillStyle = '#f6f2e8';
+    c.fill();
+    c.strokeStyle = '#1c2b45';
+    c.lineWidth = 1 * dpr;
+    c.stroke();
   }
 
   // places

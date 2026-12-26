@@ -21,7 +21,7 @@ import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { Rng } from '../core/rng';
 import { ChunkBuilder, GeoBuilder, SURFACES } from './geo';
-import { LANDMARKS, LAUNCH_RAMP, SEED, ZONES } from './layout';
+import { HELIPAD, LANDMARKS, LAUNCH_RAMP, SEED, ZONES } from './layout';
 import { NIGHT, worldMaterial } from './materials';
 import { InstancedLod } from './instancedLod';
 import { ShadowShape } from './shadowProxy';
@@ -88,6 +88,7 @@ export class Landmarks {
     this.promenade();
     this.marketSquare();
     this.ramps_();
+    this.helipad();
     this.backdrop();
     for (const m of this.g.meshes(worldMaterial())) {
       m.castShadow = true;
@@ -524,6 +525,23 @@ export class Landmarks {
     g.box(x, y + 1.3, z, 2.45, 2.6, len, color, { surf: SURFACES.metal, ao: 0.15 }, yaw);
   }
 
+  /** A painted pad on the quay: a dark square, a yellow ring and a big white H. */
+  private helipad(): void {
+    const { x, z } = HELIPAD;
+    const y = this.ground(x, z) + 0.03;
+    const g = this.g.at(x, z);
+    g.box(x, y, z, 15, 0.05, 15, 0x3b3f46, { surf: SURFACES.plain });
+    const n = 20;
+    const r = 5.6;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      g.box(x + Math.sin(a) * r, y + 0.03, z + Math.cos(a) * r, 0.5, 0.04, 1.9, 0xf2b84a, { surf: SURFACES.plain }, a);
+    }
+    g.box(x - 1.3, y + 0.03, z, 0.6, 0.04, 4.2, 0xf6f2e8, { surf: SURFACES.plain });
+    g.box(x + 1.3, y + 0.03, z, 0.6, 0.04, 4.2, 0xf6f2e8, { surf: SURFACES.plain });
+    g.box(x, y + 0.03, z, 2.0, 0.04, 0.6, 0xf6f2e8, { surf: SURFACES.plain });
+  }
+
   private containers(): void {
     const rng = this.rng;
     const cols = PALETTE.container;
@@ -532,6 +550,8 @@ export class Landmarks {
       for (const x of [184.5, 190.5]) {
         if (rng.chance(0.25)) continue;
         const h = rng.int(1, 3);
+        // the helipad's gap (the dice still roll, so the other stacks stay put)
+        if (Math.abs(z - HELIPAD.z) < 6 + HELIPAD.clear + 2) continue;
         const ground = this.ground(x, z);
         for (let k = 0; k < h; k++) this.container(x, ground + k * 2.6, z, 0, rng.pick(cols));
         this.boxCollider(x, ground + h * 1.3, z, 2.45, h * 2.6, 12);

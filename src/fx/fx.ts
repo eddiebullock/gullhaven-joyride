@@ -331,6 +331,29 @@ export class Fx {
     }
   }
 
+  /** A boat's wake: a few droplets thrown up and out to both sides behind it. */
+  spray(x: number, z: number, vx: number, vz: number, amount: number): void {
+    const sp = Math.hypot(vx, vz) || 1;
+    const px = -vz / sp;
+    const pz = vx / sp;
+    const n = Math.round(Math.min(4, amount * 2.5) * this.budget);
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const out = 1.5 + Math.random() * 2.5;
+      this.water.emit(
+        x + px * side * 0.6,
+        0.15,
+        z + pz * side * 0.6,
+        vx * 0.25 + px * side * out,
+        1.2 + Math.random() * 2.4 * amount,
+        vz * 0.25 + pz * side * out,
+        0.45 + Math.random() * 0.4,
+        0.07 + Math.random() * 0.08,
+        SPLASH,
+      );
+    }
+  }
+
   /** Flames and black smoke from a wrecked car (for burning vehicles). */
   burn(x: number, y: number, z: number, amount: number): void {
     for (let i = 0; i < 2; i++) {

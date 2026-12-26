@@ -41,6 +41,10 @@ function schemeFor(kind: VehicleKind, color: number): Scheme {
       return { body: color, roof: color, stripe: PALETTE.seaGlass };
     case 'police':
       return { body: color, roof: color };
+    case 'skipjack':
+      return { body: color, roof: 0xb98a5e, stripe: PALETTE.marmalade };
+    case 'kestrel':
+      return { body: color, roof: color, stripe: PALETTE.ink };
   }
 }
 
@@ -86,6 +90,8 @@ export function buildVehicleBody(spec: VehicleSpec, color = spec.color): BufferG
   const [hx, hy, hz] = spec.body;
   const by = spec.bodyY;
   if (spec.kind === 'wasp') return buildScooter(spec, sc);
+  if (spec.mode === 'boat') return buildBoat(spec, sc);
+  if (spec.mode === 'heli') return buildHeli(spec, sc);
 
   // Lower body
   g.box(0, by, 0, hx * 2, hy * 2, hz * 2, sc.body, { bevel: 0.14 });
@@ -248,6 +254,92 @@ function buildWardenExtras(g: GeoBuilder, spec: VehicleSpec): void {
     g.box(cx + 0.015, oy - cy * 0.05, z, 0.03, 0.26, (cz * 2 - 0.8) / 6, c);
     g.box(-cx - 0.015, oy - cy * 0.05, z, 0.03, 0.26, (cz * 2 - 0.8) / 6, c);
   }
+}
+
+/** A speedboat: a pointed white hull, a teak deck, a windscreen and an outboard. */
+function buildBoat(spec: VehicleSpec, sc: Scheme): BufferGeometry {
+  const g = new GeoBuilder().setSurface(SURFACES.carPaint);
+  const [hx, hy, hz] = spec.body;
+  const by = spec.bodyY;
+  // hull, narrowing to a bow
+  g.box(0, by, -0.35, hx * 2, hy * 2, hz * 2 - 0.7, sc.body, { bevel: 0.2, topColor: sc.roof });
+  g.box(0, by + 0.04, hz - 0.62, hx * 1.7, hy * 1.9, 1.1, sc.body, { bevel: 0.24, taperX: 0.45, taperZ: 0.7, topColor: sc.roof });
+  // red below the waterline, and a stripe along each side
+  g.box(0, by - hy + 0.09, -0.35, hx * 2 - 0.04, 0.16, hz * 2 - 0.75, TAIL);
+  if (sc.stripe !== undefined) {
+    g.box(hx + 0.006, by + hy * 0.25, -0.35, 0.02, 0.13, hz * 2 - 0.9, sc.stripe);
+    g.box(-hx - 0.006, by + hy * 0.25, -0.35, 0.02, 0.13, hz * 2 - 0.9, sc.stripe);
+  }
+  // windscreen and its frame
+  const [, , cz] = spec.cabin;
+  const [, oy, oz] = spec.cabinOffset;
+  g.box(0, oy + 0.05, oz, hx * 1.5, 0.42, 0.07, GLASS, { bevel: 0.02, shearZ: -0.18 });
+  g.box(0, oy - 0.17, oz + cz * 0.1, hx * 1.55, 0.06, 0.12, CHROME);
+  // two seats and the wheel
+  g.box(hx * 0.35, by + hy + 0.22, -0.65, 0.55, 0.42, 0.55, PALETTE.cream, { bevel: 0.08 });
+  g.box(-hx * 0.35, by + hy + 0.22, -0.65, 0.55, 0.42, 0.55, PALETTE.cream, { bevel: 0.08 });
+  g.cylinder(-hx * 0.35, by + hy + 0.55, 0.05, 0.16, 0.04, 10, TRIM, 'z');
+  // the outboard motor on the transom
+  g.box(0, by + hy * 0.5, -hz - 0.12, 0.42, 0.62, 0.32, TRIM, { bevel: 0.08 });
+  g.box(0, by - hy * 0.6, -hz - 0.16, 0.14, 0.7, 0.16, TRIM);
+  g.box(0, by + hy * 1.05, -hz - 0.12, 0.44, 0.08, 0.34, sc.stripe ?? TRIM, { bevel: 0.03 });
+  // navigation lamps
+  g.box(hx * 0.5, by + hy + 0.06, hz - 0.5, 0.1, 0.08, 0.1, 0x3ddc84, { glow: 1 });
+  g.box(-hx * 0.5, by + hy + 0.06, hz - 0.5, 0.1, 0.08, 0.1, TAIL, { glow: 1 });
+  return finish(g);
+}
+
+/** A small helicopter: a round cabin with a big canopy, a tail boom and skids. The rotors are separate (they spin). */
+function buildHeli(spec: VehicleSpec, sc: Scheme): BufferGeometry {
+  const g = new GeoBuilder().setSurface(SURFACES.carPaint);
+  const [hx, hy, hz] = spec.body;
+  const by = spec.bodyY;
+  // cabin and canopy
+  g.box(0, by + 0.05, -0.15, hx * 2, hy * 1.7, hz * 2 - 0.3, sc.body, { bevel: 0.42 });
+  g.box(0, by + 0.2, hz - 0.55, hx * 1.75, hy * 1.25, 1.15, GLASS, { bevel: 0.36, taperZ: 0.6, taperX: 0.85 });
+  if (sc.stripe !== undefined) {
+    g.box(hx + 0.006, by - 0.15, -0.3, 0.02, 0.16, hz * 1.5, sc.stripe);
+    g.box(-hx - 0.006, by - 0.15, -0.3, 0.02, 0.16, hz * 1.5, sc.stripe);
+  }
+  // side windows
+  g.box(hx + 0.01, by + 0.3, 0.1, 0.03, 0.5, 0.9, GLASS);
+  g.box(-hx - 0.01, by + 0.3, 0.1, 0.03, 0.5, 0.9, GLASS);
+  // engine hump and rotor mast
+  g.box(0, by + hy * 0.95, -0.55, hx * 1.1, 0.42, 1.3, sc.body, { bevel: 0.16 });
+  g.box(0, by + hy * 1.35, 0, 0.18, 0.4, 0.18, TRIM);
+  // tail boom, fin and tailplane
+  const [, , cz] = spec.cabin;
+  const [, toy, toz] = spec.cabinOffset;
+  g.box(0, toy, toz, 0.38, 0.36, cz * 2, sc.body, { bevel: 0.1, taperX: 0.6 });
+  g.box(0, toy + 0.55, toz - cz + 0.1, 0.08, 1.0, 0.55, sc.body, { bevel: 0.03, shearZ: -0.3 });
+  g.box(0, toy + 0.05, toz - cz + 0.55, 1.4, 0.06, 0.38, sc.body, { bevel: 0.02 });
+  g.box(0, toy + 1.02, toz - cz + 0.0, 0.1, 0.08, 0.2, TAIL, { glow: 1 });
+  // skids and struts
+  for (const side of [1, -1]) {
+    g.box(side * (hx - 0.05), by - hy + 0.06, 0, 0.1, 0.1, hz * 2 + 0.6, TRIM, { bevel: 0.04 });
+    g.box(side * (hx - 0.12), by - hy + 0.35, hz * 0.5, 0.07, 0.55, 0.07, TRIM);
+    g.box(side * (hx - 0.12), by - hy + 0.35, -hz * 0.5, 0.07, 0.55, 0.07, TRIM);
+  }
+  // nose lamp
+  g.box(0, by - hy * 0.55, hz - 0.05, 0.22, 0.1, 0.1, HEAD, { glow: 1 });
+  return finish(g);
+}
+
+/** Main rotor blades and hub, centred on the mast; turn about y. */
+export function buildRotor(radius: number): BufferGeometry {
+  const g = new GeoBuilder().setSurface(PLASTIC);
+  g.box(0, 0, 0, radius * 2, 0.05, 0.3, TRIM, { bevel: 0.02 });
+  g.box(0, 0, 0, 0.3, 0.05, radius * 2, TRIM, { bevel: 0.02 });
+  g.cylinder(0, 0.03, 0, 0.22, 0.14, 10, CHROME);
+  return g.build();
+}
+
+/** Tail rotor: a small cross, turning about x. */
+export function buildTailRotor(radius: number): BufferGeometry {
+  const g = new GeoBuilder().setSurface(PLASTIC);
+  g.box(0, 0, 0, 0.04, radius * 2, 0.12, TRIM);
+  g.box(0, 0, 0, 0.04, 0.12, radius * 2, TRIM);
+  return g.build();
 }
 
 function buildScooter(spec: VehicleSpec, sc: Scheme): BufferGeometry {

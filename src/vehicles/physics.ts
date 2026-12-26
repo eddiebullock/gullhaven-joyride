@@ -11,6 +11,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3 } from 'three';
 import { DRIVING, SIM, type VehicleSpec } from '../config/tuning';
 import { GROUPS, type R } from '../core/physics';
+import { stepCraft } from './craft';
 
 export interface DriveInput {
   throttle: number;
@@ -93,8 +94,20 @@ export class VehiclePhysics {
   inWater = false;
   /** Strongest suspension bottom-out this step (for landing effects). */
   landingImpact = 0;
+  /** Boats float on this (the owner sets it; none means no sea). */
+  sea: number | null = null;
+  /** Someone at the controls (a helicopter's rotor spins up). */
+  occupied = false;
+  /** Burning or burnt out (a helicopter's rotor winds down). */
+  dead = false;
+  /** Helicopter: rotor speed, 0 to 1, and the blades' angle for drawing. */
+  rotor = 0;
+  rotorAngle = 0;
+  /** Helicopter: in the air under its own lift. */
+  flying = false;
   private wasGrounded = true;
-  private ray: RAPIER.Ray;
+  /** Shared ray for the suspension (and a helicopter's look at the ground). */
+  readonly ray: RAPIER.Ray;
   private readonly k: number;
   private readonly c: number;
   private readonly massShare: number;
@@ -102,7 +115,7 @@ export class VehiclePhysics {
 
   constructor(
     rapier: R,
-    private readonly world: RAPIER.World,
+    readonly world: RAPIER.World,
     readonly spec: VehicleSpec,
     x: number,
     y: number,
@@ -124,10 +137,12 @@ export class VehiclePhysics {
     const ix = (s.mass / 3) * (hy * hy + hz * hz) * s.inertiaScale[0];
     const iy = (s.mass / 3) * (hx * hx + hz * hz) * s.inertiaScale[1];
     const iz = (s.mass / 3) * (hx * hx + hy * hy) * s.inertiaScale[2];
+    const craft = (s.mode ?? 'car') !== 'car';
     const main = rapier.ColliderDesc.roundCuboid(hx - 0.08, hy - 0.08, hz - 0.08, 0.08)
       .setTranslation(0, s.bodyY, 0)
       .setMassProperties(s.mass, { x: 0, y: s.comY, z: 0 }, { x: ix, y: iy, z: iz }, { x: 0, y: 0, z: 0, w: 1 })
-      .setFriction(0.25)
+      // a hull or skids on the ground grind to a halt; a car's tyres do the gripping
+      .setFriction(craft ? 0.7 : 0.25)
       .setRestitution(0.12)
       .setCollisionGroups(GROUPS.vehicle)
       .setActiveEvents(rapier.ActiveEvents.CONTACT_FORCE_EVENTS)
@@ -157,6 +172,8 @@ export class VehiclePhysics {
       [s.halfTrack, s.axleRear, false, true],
       [-s.halfTrack, s.axleRear, false, false],
     ];
+    // boats and helicopters have no wheels
+    if (craft) positions.length = 0;
     for (const [wx, wz, front, left] of positions) {
       this.wheels.push({
         local: new Vector3(wx, s.attachY, wz),
@@ -209,6 +226,11 @@ export class VehiclePhysics {
     const s = this.spec;
     const body = this.body;
     this.preVel.copy(this.vel);
+    if ((s.mode ?? 'car') !== 'car') {
+      this.readState();
+      stepCraft(this, dt);
+      return;
+    }
     if (body.isSleeping()) {
       const inp = this.input;
       if (inp.throttle > 0 || inp.brake > 0 || Math.abs(inp.steer) > 0) body.wakeUp();
@@ -568,7 +590,10 @@ export class VehiclePhysics {
 
   /** Lowest point of the wheels below the body origin at rest, for spawning. */
   rideHeight(): number {
-    return -(this.spec.attachY - this.spec.restLength * 0.8 - this.spec.wheelRadius);
+    const s = this.spec;
+    // a boat or a helicopter rests on the bottom of its hull
+    if ((s.mode ?? 'car') !== 'car') return s.body[1] - s.bodyY;
+    return -(s.attachY - s.restLength * 0.8 - s.wheelRadius);
   }
 
   dispose(): void {

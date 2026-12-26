@@ -182,6 +182,16 @@ export const ZONES: FlatZone[] = [
 
 // ---- Landmarks and named places -----------------------------------------------
 
+/** The helicopter's pad: a gap in the container stacks on the quay. */
+export const HELIPAD = { x: 186, z: 188, yaw: Math.PI, clear: 9 };
+
+/** Where the speedboats wait: off the beach either side of the pier, and in the harbour by the quay. */
+export const MOORINGS: readonly { x: number; z: number; yaw: number }[] = [
+  { x: 64, z: 262, yaw: 0 },
+  { x: -40, z: 262, yaw: 0 },
+  { x: 203, z: 150, yaw: 0 },
+];
+
 export const LANDMARKS = {
   spawn: { x: 30, z: 184, yaw: Math.PI / 2 },
   pier: { x: 40, z: 250, yaw: Math.PI },

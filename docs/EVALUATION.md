@@ -223,6 +223,13 @@ Built on round two and evaluated again:
 | C4 | The chip hunt from round five's open list. | minor | Golden Chip Hunt; decision 90; covered in `tests/e2e/challenges.spec.ts`. |
 | C5 | Asked for more challenges. Every kind so far was about driving well or getting away; nothing used the new guns, top speed or the police as a test of nerve. | minor | Speed Trap, Wrecking Crew, Hold Out and Headland Charge (20 in all). Decision 92; `tests/e2e/challenges.spec.ts` and `tests/unit/challenges.test.ts`. |
 
+### Round seven (boats and a helicopter)
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| V1 | Asked for boats, then planes and helicopters. The sea was only scenery. | major | Three speedboats and a helicopter, sharing the car's body and controls. Decisions 93 and 94; `tests/unit/craft.test.ts` and `tests/e2e/craft.spec.ts`. Planes come with the bigger map. |
+| V2 | A helicopter or a boat would have broken challenges (a race checkpoint from the air), stunts (every flight a record jump), resets (a boat put back on a road) and resume (a boat parked on a road after a reload). | major | Each one guarded and tested. Decision 94. |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.

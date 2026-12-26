@@ -6,7 +6,7 @@ import { VEHICLES } from '../config/tuning';
 import { zoomOf } from '../core/lod';
 import { RAPIER, type Physics } from '../core/physics';
 import { vehicleMaterial, worldMaterial, type GlowUniform } from '../world/materials';
-import { buildVehicleBody, buildWheel, buildWheelFar } from './models';
+import { buildRotor, buildTailRotor, buildVehicleBody, buildWheel, buildWheelFar } from './models';
 import { VehiclePhysics } from './physics';
 
 export type DriverKind = 'player' | 'ai' | null;
@@ -175,6 +175,8 @@ export class Vehicle {
   readonly root = new Group();
   readonly bodyMesh: Mesh;
   private wheelSlots: WheelSlot[] = [];
+  /** A helicopter's main and tail rotors (they spin; everything else is one mesh). */
+  private rotors: { main: Mesh; tail: Mesh } | null = null;
   readonly lights: GlowUniform = { value: 0 };
   /** Beacon phases (blue, red) for police light bars. */
   readonly flash = { value: new Vector2() };
@@ -233,7 +235,17 @@ export class Vehicle {
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
     this.root.add(this.bodyMesh);
-    for (let i = 0; i < 4; i++) this.wheelSlots.push(wheelPool.alloc(this.spec));
+    for (let i = 0; i < this.phys.wheels.length; i++) this.wheelSlots.push(wheelPool.alloc(this.spec));
+    if (this.spec.mode === 'heli') {
+      const s = this.spec;
+      const main = new Mesh(buildRotor(5), worldMaterial());
+      main.position.set(0, s.bodyY + s.body[1] * 1.35 + 0.22, 0);
+      const tail = new Mesh(buildTailRotor(0.7), worldMaterial());
+      tail.position.set(0.24, s.cabinOffset[1] + 0.5, s.cabinOffset[2] - s.cabin[2] + 0.1);
+      main.castShadow = true;
+      this.root.add(main, tail);
+      this.rotors = { main, tail };
+    }
     this.snapInterpolation();
   }
 
@@ -265,7 +277,14 @@ export class Vehicle {
     }
     this.prevPos.copy(this.currPos);
     this.prevQuat.copy(this.currQuat);
+    this.phys.occupied = this.driver === 'player';
+    this.phys.dead = this.wrecked || this.burning > 0;
     this.phys.step(dt);
+  }
+
+  /** A boat or a helicopter (no wheels, no roads). */
+  get craft(): boolean {
+    return (this.spec.mode ?? 'car') !== 'car';
   }
 
   afterStep(): void {
@@ -283,7 +302,11 @@ export class Vehicle {
     this.root.quaternion.copy(this.renderQuat);
     this.root.updateMatrix();
     const s = this.spec;
-    for (let i = 0; i < 4; i++) {
+    if (this.rotors) {
+      this.rotors.main.rotation.y = this.phys.rotorAngle;
+      this.rotors.tail.rotation.x = this.phys.rotorAngle * 2.3;
+    }
+    for (let i = 0; i < this.wheelSlots.length; i++) {
       const w = this.phys.wheels[i]!;
       const slot = this.wheelSlots[i]!;
       if (s.twoWheeler && !w.left) {
@@ -380,6 +403,10 @@ export class Vehicle {
     this.wheelSlots = [];
     this.bodyMesh.geometry.dispose();
     (this.bodyMesh.material as { dispose(): void }).dispose();
+    if (this.rotors) {
+      this.rotors.main.geometry.dispose();
+      this.rotors.tail.geometry.dispose();
+    }
     this.root.removeFromParent();
   }
 }

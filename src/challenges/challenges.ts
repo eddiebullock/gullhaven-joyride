@@ -790,6 +790,7 @@ export class Challenges {
     const hero = this.h.hero();
     if (c.kind === 'run' && hero.state === 'driving') return 'On foot only: get out first';
     if (needsWheels(c.kind) && (hero.state !== 'driving' || !hero.vehicle || hero.vehicle.wrecked)) return 'Needs wheels: bring any vehicle';
+    if (hero.state === 'driving' && hero.vehicle?.craft) return 'Not in a boat or a helicopter';
     return '';
   }
 
@@ -904,13 +905,17 @@ export class Challenges {
     this.h.events.emit('challenge:start', { id: c.id });
   }
 
-  private running(dt: number, pos: Vector3, v: Vehicle | null): void {
+  private running(dt: number, pos: Vector3, vehicle: Vehicle | null): void {
     const c = this.active!;
     this.t += dt;
+    // a boat or a helicopter counts for nothing: no checkpoints, slides, hops, flashes or beacons
+    const craft = !!vehicle?.craft;
+    const v = craft ? null : vehicle;
+    if (craft && c.kind === 'survive') return this.fail('No boats or helicopters: stay on dry land');
     if (c.kind === 'race' || c.kind === 'run') {
       // checkpoints count on wheels in a race, on foot in a foot race
       const foot = c.kind === 'run';
-      const ok = foot ? !v && this.h.hero().state !== 'entering' : !!v && !v.wrecked;
+      const ok = foot ? !v && !craft && this.h.hero().state !== 'entering' : !!v && !v.wrecked;
       this.outT = ok ? 0 : this.outT + dt;
       if (this.outT > OUT_LIMIT) return this.fail(foot ? 'No wheels in a foot race' : 'You left your ride');
       const cp = c.checkpoints[this.cp];
@@ -931,7 +936,7 @@ export class Challenges {
     } else if (c.kind === 'hunt') {
       // any beacon, any order, however she gets there
       c.checkpoints.forEach((b, k) => {
-        if (this.got[k]) return;
+        if (this.got[k] || craft) return;
         const far = c.chips
           ? Math.hypot(pos.x - b.x, pos.z - b.z) > CHIP_R || Math.abs(pos.y - b.y) > CHIP_UP
           : Math.hypot(pos.x - b.x, pos.z - b.z) > BEACON_R || Math.abs(pos.y - b.y) > 5;

@@ -12,7 +12,7 @@ import { Rng } from '../core/rng';
 import type { ShopSpot } from './buildings';
 import { GeoBuilder, SURFACES } from './geo';
 import type { Landmarks } from './landmarks';
-import { SEED, ZONES } from './layout';
+import { HELIPAD, SEED, ZONES } from './layout';
 import { worldMaterial } from './materials';
 import type { Walkway } from './roads';
 
@@ -186,8 +186,12 @@ export class Smashables {
         for (let zz = z.z0 + 8; zz < z.z1 - 8; zz += 11 + rng.int(0, 8)) {
           const x = z.x1 - 3 - rng.next() * 3;
           const kind: PropKind = rng.next() < 0.55 ? 'crate' : 'barrel';
-          spots.push({ kind, x, z: zz, yaw: rng.next() * 6.28 });
-          if (rng.next() < 0.5) spots.push({ kind, x: x - 1.1, z: zz + 0.3, yaw: rng.next() * 6.28 });
+          const yaw = rng.next() * 6.28;
+          const two = rng.next() < 0.5;
+          // nothing on the helipad
+          if (Math.hypot(x - HELIPAD.x, zz - HELIPAD.z) < HELIPAD.clear) continue;
+          spots.push({ kind, x, z: zz, yaw });
+          if (two) spots.push({ kind, x: x - 1.1, z: zz + 0.3, yaw: rng.next() * 6.28 });
         }
       }
     }

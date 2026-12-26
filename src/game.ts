@@ -36,7 +36,7 @@ import { Hud } from './ui/hud';
 import { CityMap, type MapData, type MapLive } from './ui/map';
 import { Minimap } from './ui/minimap';
 import { el } from './ui/dom';
-import { DISTRICTS } from './world/layout';
+import { DISTRICTS, HELIPAD, MOORINGS } from './world/layout';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -197,6 +197,21 @@ export class Game {
       { passive: true },
     );
     this.events.on('toast', (t) => this.hud.toast(t.text, t.ms, t.tone));
+    // boats and the helicopter: how to drive them, the first few times
+    this.events.on('player:enter', (e) => {
+      const v = this.vehicles.find((o) => o.id === e.vehicleId);
+      if (!v?.craft) return;
+      const touch = this.touch.active;
+      const text =
+        v.spec.mode === 'heli'
+          ? touch
+            ? 'Kestrel: Up climbs, Down comes down, Forward flies, steer to turn'
+            : 'Kestrel: Space climbs, Shift comes down, W flies forward, A and D turn'
+          : touch
+            ? 'Skipjack: Gas to go, steer to turn, Boost for a burst'
+            : 'Skipjack: W to go, A and D to steer, Shift for a burst';
+      this.events.emit('toast', { text, ms: 5000 });
+    });
     // phones take the GPU away from background tabs and under memory
     // pressure; three.js rebuilds its side when it comes back, we rebuild ours
     const canvas = this.renderer.domElement;
@@ -393,6 +408,7 @@ export class Game {
 
   spawnVehicle(kind: VehicleKind, x: number, y: number, z: number, yaw: number, color?: number): Vehicle {
     const v = new Vehicle(this.physics, kind, x, y, z, yaw, color);
+    v.phys.sea = this.world.seaLevel;
     this.vehicles.push(v);
     this.scene.add(v.root);
     return v;
@@ -447,7 +463,8 @@ export class Game {
     const cz = Math.cos(yaw);
     const ground = (x: number, z: number) => this.physics.groundHeight(x, z, road.y + 6) ?? road.y;
     let line = 'Welcome back. Carrying on where you left off';
-    const kind = r.vehicle && Object.hasOwn(VEHICLES, r.vehicle) ? (r.vehicle as VehicleKind) : null;
+    // (a boat or a helicopter never comes back on a road)
+    const kind = r.vehicle && Object.hasOwn(VEHICLES, r.vehicle) && (VEHICLES[r.vehicle as VehicleKind].mode ?? 'car') === 'car' ? (r.vehicle as VehicleKind) : null;
     // never drop the car onto another one (that flings them both): try
     // further along the road either way until there is room
     const clear = (x: number, z: number) => this.vehicles.every((o) => !o.active || Math.hypot(o.phys.pos.x - x, o.phys.pos.z - z) > 6.5);
@@ -492,6 +509,7 @@ export class Game {
     if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
     const sea = this.world.seaLevel;
     if (sea !== null && pos.y < sea - 0.5) return; // in the drink: keep the last dry spot
+    if (v?.craft) return; // out at sea or up in the air: likewise
     this.save.resume = {
       x: pos.x,
       z: pos.z,
@@ -749,6 +767,7 @@ export class Game {
     this.stores.animate(dt);
     this.updateMinimap();
     this.touch.setMode(this.touchMode());
+    this.touch.setCraft(this.hero.state === 'driving' && this.hero.vehicle ? (this.hero.vehicle.spec.mode ?? 'car') : 'car');
     this.hud.touch = this.touch.active;
     if (this.playing && !this.loop.paused && !this.photo) {
       this.stats.frame(dt * this.loop.timeScale, this.moving());
@@ -833,6 +852,8 @@ export class Game {
       lots: w.lots ?? [],
       places,
       ramps: w.ramps ?? [],
+      helipads: w.vehicleSpawns.filter((s) => s.kind === 'kestrel').map((s) => ({ x: s.pose.x, z: s.pose.z })),
+      moorings: w.vehicleSpawns.filter((s) => s.kind === 'skipjack').map((s) => ({ x: s.pose.x, z: s.pose.z })),
     };
     return this.mapDataCache;
   }
@@ -1034,7 +1055,8 @@ export class Game {
     const hero = this.hero;
     const v = hero.state === 'driving' ? hero.vehicle : null;
     const a = this.air;
-    if (!v || this.loop.paused) {
+    // flying a helicopter is not a stunt
+    if (!v || this.loop.paused || v.craft) {
       a.t = 0;
       this.loop.timeScale = 1;
       return;
@@ -1332,6 +1354,10 @@ export class Game {
   resetVehicle(v: Vehicle): void {
     const p = v.phys;
     p.readState();
+    if (v.craft) {
+      this.resetCraft(v);
+      return;
+    }
     const road = this.world.nearestRoad(p.pos.x, p.pos.z);
     const offRoad = Math.hypot(road.x - p.pos.x, road.z - p.pos.z) > 8;
     const sea = this.world.seaLevel;
@@ -1351,6 +1377,38 @@ export class Game {
     if (v === this.hero.vehicle) {
       // a reset is not a landing: a jump into the sea used to score the
       // distance to wherever the car was put back
+      this.air.t = 0;
+      this.loop.timeScale = 1;
+    }
+    this.events.emit('vehicle:reset', { vehicleId: v.id });
+  }
+
+  /**
+   * A boat goes back the right way up where it is if it is still afloat, or
+   * to the nearest mooring if it ran aground; the helicopter sits upright on
+   * the ground under it, or back on its pad if it went into the sea.
+   */
+  private resetCraft(v: Vehicle): void {
+    const p = v.phys;
+    const sea = this.world.seaLevel ?? -1e9;
+    const heading = Math.atan2(p.fwd.x, p.fwd.z);
+    if (v.spec.mode === 'boat') {
+      const afloat = this.world.heightAt(p.pos.x, p.pos.z) < sea - 1;
+      let at = { x: p.pos.x, z: p.pos.z, yaw: heading };
+      if (!afloat) {
+        const far = (m: { x: number; z: number }) => Math.hypot(m.x - p.pos.x, m.z - p.pos.z);
+        at = MOORINGS.reduce((a, m) => (far(m) < far(a) ? m : a), MOORINGS[0]!);
+      }
+      v.place(at.x, sea - 0.3, at.z, at.yaw);
+    } else {
+      const ground = this.physics.groundHeight(p.pos.x, p.pos.z, p.pos.y + 3);
+      if (ground === null || ground < sea) {
+        const g = this.physics.groundHeight(HELIPAD.x, HELIPAD.z, 30) ?? this.world.heightAt(HELIPAD.x, HELIPAD.z);
+        v.place(HELIPAD.x, g + 0.05, HELIPAD.z, HELIPAD.yaw);
+      } else v.place(p.pos.x, ground + 0.05, p.pos.z, heading);
+    }
+    this.cam.snapBehind(Math.atan2(v.phys.fwd.x, v.phys.fwd.z));
+    if (v === this.hero.vehicle) {
       this.air.t = 0;
       this.loop.timeScale = 1;
     }
