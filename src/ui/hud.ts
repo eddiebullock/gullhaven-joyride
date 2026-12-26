@@ -224,6 +224,21 @@ export class Hud {
     this.prompt.style.opacity = html ? '1' : '0';
   }
 
+  /** Bring the key bar back for a while (the coach, or H). */
+  showHints(seconds: number): void {
+    this.hintsEnabled = true;
+    this.hintTimer = Math.min(this.hintTimer, 60 - seconds);
+    this.hints.classList.remove('gone');
+    this.hints.style.display = 'flex';
+    this.hintMode = '';
+  }
+
+  /** H: show the key bar, or put it away. */
+  toggleHints(): void {
+    if (this.hintsEnabled && this.hintTimer < 60) this.hintTimer = 60;
+    else this.showHints(30);
+  }
+
   /** Show context key hints for the first minute of play. */
   updateHints(dt: number, mode: HintMode): void {
     if (!this.hintsEnabled) return;
@@ -260,6 +275,7 @@ export class Hud {
         k('<kbd>Q</kbd>', 'shoot'),
         k('<kbd>C</kbd>', 'look back'),
         k('<kbd>R</kbd>', 'reset'),
+        k('<kbd>H</kbd>', 'controls'),
       ].join('');
       return;
     }
@@ -274,6 +290,7 @@ export class Hud {
             k('<kbd>Q</kbd>', 'shoot'),
             k('<kbd>G</kbd>', 'dance'),
             k('<kbd>Esc</kbd>', 'menu'),
+            k('<kbd>H</kbd>', 'controls'),
           ].join('')
         : [
             k('<kbd>W</kbd><kbd>S</kbd>', 'go / brake'),

@@ -32,7 +32,8 @@ export type Action =
   | 'gun4'
   | 'gun5'
   | 'gun6'
-  | 'debug';
+  | 'debug'
+  | 'help';
 
 const BINDINGS: Record<Action, string[]> = {
   up: ['KeyW', 'ArrowUp'],
@@ -61,7 +62,11 @@ const BINDINGS: Record<Action, string[]> = {
   gun5: ['Digit5'],
   gun6: ['Digit6'],
   debug: ['F3'],
+  help: ['KeyH', 'Slash'],
 };
+
+/** Keys that are never a sign of anything (modifiers and the like). */
+const QUIET = /^(Shift|Control|Alt|Meta|OS|CapsLock|Tab|Fn|Escape|F\d+)/;
 
 const CODE_TO_ACTIONS = new Map<string, Action[]>();
 for (const [action, codes] of Object.entries(BINDINGS) as [Action, string[]][]) {
@@ -138,6 +143,10 @@ export class Input {
   onPhysicalKey: (() => void) | null = null;
   /** Set false while a menu wants raw keys (no game actions). */
   enabled = true;
+  /** Presses of keys that do nothing in the game (the coach watches this). */
+  unbound = 0;
+  /** performance.now() of the last key, button or touch. */
+  lastActive = 0;
   /** Raw key listeners for menus and photo mode. */
   onRawKey: ((code: string, down: boolean) => void) | null = null;
 
@@ -175,8 +184,10 @@ export class Input {
     this.onRawKey?.(code, true);
     if (repeat) return;
     this.keys.add(code);
+    this.lastActive = performance.now();
     if (!this.enabled && code !== 'Escape') return;
     const actions = CODE_TO_ACTIONS.get(code);
+    if (!actions && !QUIET.test(code)) this.unbound++;
     if (actions) {
       for (const a of actions) {
         this.simQueue.add(a);

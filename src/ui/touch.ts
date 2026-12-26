@@ -23,6 +23,7 @@ const TOP: Btn[] = [
   { label: 'Menu', code: 'Escape', id: 'menu' },
   { label: 'Map', code: 'KeyM', id: 'map' },
   { label: 'Photo', code: 'KeyP', id: 'photo' },
+  { label: '?', code: 'KeyH', id: 'help' },
 ];
 
 const FOOT: Btn[] = [

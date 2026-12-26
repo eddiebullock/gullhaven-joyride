@@ -52,9 +52,12 @@ Everything you see and hear is made by the game's own code. There are no image, 
 | T | Skip time | Skip time |
 | P | Photo mode | Photo mode |
 | Esc | Menu | Menu |
+| H or ? | Show or hide the key bar | The same |
 | F3 | Debug overlay | Debug overlay |
 
 **In the helicopter:** Space climbs, Shift comes down, W and S fly forward and back, A and D turn. Let go of everything and it hovers. On a phone the buttons change to Forward, Back, Up and Down.
+
+**When the keys are needed:** the key bar along the bottom shows for the first minute, then comes back by itself the first time she gets into each kind of vehicle, after 25 seconds with nothing pressed, and when keys that do nothing are pressed. A short tip shows when it looks like she is struggling: a car stuck or on its roof (R), F pressed again and again with nothing to get into, a long swim (R takes her ashore), or police that will not let go. Each tip shows once, then rests for a few minutes.
 
 In an aircraft the prompt says how to get it off the ground (and, for a plane, when it is going fast enough), then for a few seconds how to fly it.
 
@@ -119,6 +122,7 @@ Open the link and turn the phone sideways. The controls appear by themselves on 
 | Horn, Shoot, Radio, Reset | Shoot | Horn, shoot from the window, change station, back on the road |
 | Swap gun | Next gun she owns | |
 | Menu, Map, Photo | Pause, the town map (tap it to close), photo mode | The same |
+| ? | Show or hide the key bar | The same |
 
 In photo mode the left thumb flies the camera, dragging looks, and there are buttons for up, down, zoom, hide and save.
 

@@ -30,6 +30,7 @@ import { Feel } from './fx/feel';
 import { Fx } from './fx/fx';
 import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
 import { Dog } from './player/dog';
+import { Coach, type CoachMode } from './ui/coach';
 import { PLANE } from './vehicles/craft';
 import { Parachute } from './player/parachute';
 import { armourScale, buy as buyItem, gunById, nextGun, outfitById, outfitLook, ownedGuns, tunedSpec, type Purchase } from './shop/catalogue';
@@ -70,6 +71,8 @@ export class Game {
   readonly chute = new Parachute();
   /** When her aircraft last left the ground (-1 while it is down), for the flying tips. */
   private airborneAt = -1;
+  /** Brings the controls back when they are needed. */
+  private coach = new Coach({ showKeys: (s) => this.hud.showHints(s) });
   /** Biscuit, her dog: always with her. */
   dog!: Dog;
   /** Cars further than this from the camera are not drawn (from the quality preset). */
@@ -1206,6 +1209,7 @@ export class Game {
       return;
     }
     if (inp.consumeTap('time')) this.skipTime();
+    if (inp.consumeTap('help')) this.hud.toggleHints();
     // guns: V swaps to the next one she owns, 1 to 6 pick one
     if (inp.consumeTap('swap')) this.equipGun(nextGun(this.save.shop), true);
     const keys = ['gun1', 'gun2', 'gun3', 'gun4', 'gun5', 'gun6'] as const;
@@ -1356,10 +1360,27 @@ export class Game {
     this.hud.setChallenge(this.challenges.panel());
     const hero = this.hero;
     const v = hero.vehicle;
+    const inp = this.input;
+    const driving = !!v && hero.state === 'driving';
+    const tip = this.coach.update(dt, {
+      active: this.playing && !this.loop.paused && !this.photo && !this.mapOpen,
+      touch: this.hud.touch,
+      mode: driving ? ((v.spec.mode ?? 'car') as CoachMode) : 'foot',
+      speed: driving ? v.phys.speed : 0,
+      // held on the line by a countdown is not stuck
+      throttle: (inp.throttle > 0 || inp.moveY > 0.5) && !this.challenges.holding,
+      upsideDown: driving && v.phys.up.y < 0.3,
+      enterTapped: inp.tapped('enter'),
+      canEnter: !!hero.enterCandidate(),
+      swimming: hero.swimming,
+      heat: this.life.wanted.level,
+      input: inp.moveX !== 0 || inp.moveY !== 0 || performance.now() - inp.lastActive < 250,
+      unbound: inp.unbound,
+    });
     if (v && hero.state === 'driving') {
       this.hud.setVehicle(v.spec.name, this.audio.stationName);
       this.hud.setSpeed(v.phys.speed, v.phys.boostFuel / 3);
-      this.hud.setPrompt(this.challenges.prompt || this.stores.prompt || this.flyHelp(v));
+      this.hud.setPrompt(this.challenges.prompt || this.stores.prompt || this.flyHelp(v) || tip);
       this.hud.updateHints(dt, v.spec.mode === 'heli' || v.spec.mode === 'plane' ? v.spec.mode : 'car');
     } else {
       this.hud.setVehicle(null);
@@ -1373,7 +1394,7 @@ export class Game {
         : hero.chute && hero.chuteTime < 6
           ? '<kbd>WASD</kbd> steer, hold <kbd>Space</kbd> to slow down'
           : '';
-      this.hud.setPrompt(chuteLine || lifePrompt || this.challenges.prompt || this.stores.prompt || carLine);
+      this.hud.setPrompt(chuteLine || lifePrompt || this.challenges.prompt || this.stores.prompt || carLine || tip);
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
       this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>'));
