@@ -451,10 +451,16 @@ export class GeoBuilder {
 /** One GeoBuilder per square tile, so big merged geometry can still be culled. */
 export class ChunkBuilder {
   private tiles = new Map<number, GeoBuilder>();
-  constructor(readonly size: number) {}
+  /** `fine`: east of x, tiles of a smaller size (so far ones can be left out). */
+  constructor(
+    readonly size: number,
+    private fine?: { x: number; size: number },
+  ) {}
 
   at(x: number, z: number): GeoBuilder {
-    const k = (Math.floor(x / this.size) + 500) * 1000 + (Math.floor(z / this.size) + 500);
+    const f = this.fine && x > this.fine.x ? this.fine.size : 0;
+    const size = f || this.size;
+    const k = (f ? 1e7 : 0) + (Math.floor(x / size) + 500) * 1000 + (Math.floor(z / size) + 500);
     let g = this.tiles.get(k);
     if (!g) this.tiles.set(k, (g = new GeoBuilder()));
     return g;

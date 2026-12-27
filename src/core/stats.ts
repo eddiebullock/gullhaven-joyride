@@ -127,7 +127,7 @@ export interface StatGroup {
 }
 
 /** Every stat, grouped and worded for a British reader. */
-export function statGroups(save: SaveData, chips: { count: number; total: number }, challengeTotal = 0): StatGroup[] {
+export function statGroups(save: SaveData, chips: { count: number; total: number }, challengeTotal = 0, strayTotal = 0): StatGroup[] {
   const s = save.stats;
   const bj = save.bestJump;
   const medals = [0, 0, 0, 0];
@@ -139,6 +139,7 @@ export function statGroups(save: SaveData, chips: { count: number; total: number
       rows: [
         ['Cash in pocket', formatCash(save.money)],
         ['Golden chips', `${chips.count} of ${chips.total}`],
+        ['Strays befriended', strayTotal ? `${save.friends.length} of ${strayTotal}` : count(save.friends.length)],
         ['Best jump', bj.distance > 0 ? `${bj.distance.toFixed(0)} m, ${bj.airtime.toFixed(1)} s in the air` : 'None yet'],
         ['Time played', formatDuration(s.playTime)],
         ['Sessions', count(s.sessions)],

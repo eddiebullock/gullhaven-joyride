@@ -44,7 +44,7 @@ export class Highwater {
   readonly root = new Group();
   /** Tower footprints, for the maps. */
   readonly lots: Lot[] = [];
-  private g = new ChunkBuilder(120);
+  private g = new ChunkBuilder(240);
   private body: RAPIER.RigidBody;
   private rng = new Rng(SEED ^ 0x41f7);
   private flag: Mesh | null = null;

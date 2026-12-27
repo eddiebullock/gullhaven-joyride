@@ -2,12 +2,12 @@
 // profiles that agree at every junction and crossing, terrain flattening,
 // and the visible asphalt, markings, kerbs and pavements (with physics).
 
-import { CatmullRomCurve3, Group, Vector3 } from 'three';
+import { Box3, CatmullRomCurve3, Group, Vector3, type Mesh } from 'three';
 import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import type { Pose } from '../core/types';
 import { ChunkBuilder, GeoBuilder, SURFACES, type Surface } from './geo';
-import { districtAt, NODES, ROADS, type DistrictId, type RoadDef } from './layout';
+import { districtAt, HIGHWATER_X, NODES, ROADS, type DistrictId, type RoadDef } from './layout';
 import { decalMaterial, worldMaterial } from './materials';
 import type { Flattener, Terrain } from './terrain';
 
@@ -507,9 +507,11 @@ export class RoadNetwork implements Flattener {
 
   buildMeshes(terrain: Terrain, physics: Physics): Group {
     const root = new Group();
-    // big tiles: roads are cheap in triangles but were one draw call per 180 m tile, twice
-    const deck = new ChunkBuilder(ROAD_TILE);
-    const solid = new ChunkBuilder(ROAD_TILE);
+    // big tiles: roads are cheap in triangles but were one draw call per 180 m tile, twice.
+    // Highwater's dense grid gets small ones, so from the old town it can sit out past the fog.
+    const fine = { x: HIGHWATER_X - 40, size: 240 };
+    const deck = new ChunkBuilder(ROAD_TILE, fine);
+    const solid = new ChunkBuilder(ROAD_TILE, fine);
     const ground = (x: number, z: number) => terrain.heightAt(x, z);
     const kerbBody = physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     for (const r of this.roads) {
@@ -560,15 +562,31 @@ export class RoadNetwork implements Flattener {
         }
       }
     }
-    for (const m of deck.meshes(decalMaterial())) {
+    for (const m of [...deck.meshes(decalMaterial()), ...solid.meshes(worldMaterial())]) {
       m.receiveShadow = true;
       root.add(m);
-    }
-    for (const m of solid.meshes(worldMaterial())) {
-      m.receiveShadow = true;
-      root.add(m);
+      m.geometry.computeBoundingBox();
+      this.tiles.push({ mesh: m, box: m.geometry.boundingBox ?? new Box3() });
     }
     return root;
+  }
+
+  /** The tiles drawn, with their ground rectangles. */
+  private tiles: { mesh: Mesh; box: Box3 }[] = [];
+  private cullAt = { x: 1e9, z: 1e9, d: 0 };
+
+  /**
+   * Leave out the tiles wholly past `beyond` metres from the camera: flat on the
+   * ground there, the fog has already made them the colour of the sky.
+   */
+  cullFar(x: number, z: number, beyond: number): void {
+    if (Math.hypot(x - this.cullAt.x, z - this.cullAt.z) < 8 && beyond === this.cullAt.d) return;
+    this.cullAt = { x, z, d: beyond };
+    for (const t of this.tiles) {
+      const b = t.box;
+      const d = Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z));
+      t.mesh.visible = t.mesh.visible ? d < beyond + 10 : d < beyond;
+    }
   }
 
   private ribbon(

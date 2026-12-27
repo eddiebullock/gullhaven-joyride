@@ -54,4 +54,6 @@ export interface WorldLike {
   readonly ship?: { inWheelhouse(x: number, y: number, z: number): boolean; onDeck(x: number, y: number, z: number): boolean };
   /** Small things (props, lamp posts) cast shadows only on the top tier. */
   setDetailShadows?(on: boolean): void;
+  /** The fog's far distance, past which flat ground need not be drawn. */
+  setViewDistance?(d: number): void;
 }

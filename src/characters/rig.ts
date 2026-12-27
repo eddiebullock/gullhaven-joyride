@@ -424,6 +424,8 @@ export interface AnimInput {
   dancing: boolean;
   /** 1 -> 0 after a shove. */
   shoving: number;
+  /** 1 -> 0 while she pets a cat or a dog. */
+  petting?: number;
   /** 1 -> 0 after firing. */
   firing: number;
   /** 1 -> 0 after a hard landing. */
@@ -567,6 +569,27 @@ export class Animator {
       T[C.spineX] += 0.35 * k;
       T[C.shLZ] += 0.5 * k;
       T[C.shRZ] -= 0.5 * k;
+    }
+    if (a.petting && a.petting > 0 && a.grounded && s < 0.6 && st === 'foot') {
+      // down on one knee, stroking with her right hand
+      const p = a.petting;
+      const k = Math.min(1, (1 - p) / 0.17, p / 0.2);
+      const stroke = Math.sin(this.t * 6.5) * k;
+      T[C.hipsY] = -0.4 * k;
+      T[C.thLX] = -1.45 * k;
+      T[C.knL] = 2.0 * k;
+      T[C.ftL] = -0.5 * k;
+      T[C.thRX] = -0.3 * k;
+      T[C.knR] = 2.1 * k;
+      T[C.ftR] = 0.6 * k;
+      T[C.spineX] = 0.5 * k;
+      T[C.neckX] = 0.25 * k;
+      T[C.shRX] = -0.95 * k + stroke * 0.18;
+      T[C.shRZ] = -0.08;
+      T[C.elR] = -0.35 * k + stroke * 0.12;
+      T[C.shLX] = -0.35 * k;
+      T[C.elL] = -0.9 * k;
+      rate = 16;
     }
     if (a.shoving > 0) {
       const k = a.shoving;

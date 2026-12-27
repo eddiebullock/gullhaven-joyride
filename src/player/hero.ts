@@ -20,6 +20,8 @@ export interface HeroCtx {
   world: WorldLike;
   vehicles: () => readonly Vehicle[];
   cameraYaw: () => number;
+  /** E close to a cat or a dog: pets it instead of shoving (true if it did). */
+  pet?: () => boolean;
 }
 
 /** What the animation layer needs each frame. */
@@ -31,6 +33,8 @@ export interface HeroAnimState {
   sprinting: boolean;
   dancing: boolean;
   shoving: number;
+  /** 1 -> 0 while she pets a cat or a dog. */
+  petting: number;
   firing: number;
   landing: number;
   stateTime: number;
@@ -64,6 +68,8 @@ export class Hero {
   sprinting = false;
   dancing = false;
   shoving = 0;
+  /** Seconds left petting a stray. */
+  petting = 0;
   firing = 0;
   landing = 0;
   vehicle: Vehicle | null = null;
@@ -130,6 +136,7 @@ export class Hero {
       sprinting: this.sprinting,
       dancing: this.dancing,
       shoving: this.shoving,
+      petting: this.petting / HERO.petTime,
       firing: this.firing,
       landing: this.landing,
       stateTime: this.stateTime,
@@ -151,6 +158,7 @@ export class Hero {
     this.prevPos.copy(this.pos);
     this.stateTime += dt;
     this.shoving = Math.max(0, this.shoving - dt);
+    this.petting = Math.max(0, this.petting - dt);
     this.firing = Math.max(0, this.firing - dt);
     this.sinceHurt += dt;
     if (this.sinceHurt > 6 && this.health > 0 && this.health < 100) this.health = Math.min(100, this.health + dt * 6);
@@ -205,9 +213,15 @@ export class Hero {
       mz /= mlen;
     }
     const moving = mlen > 0.05;
-    if (moving) this.dancing = false;
+    if (moving) {
+      this.dancing = false;
+      this.petting = 0;
+    }
     if (control > 0 && input.pressed('dance') && this.grounded) this.dancing = !this.dancing;
-    if (control > 0 && input.pressed('interact')) {
+    if (control > 0 && input.pressed('interact') && this.grounded && this.ctx.pet?.()) {
+      this.petting = HERO.petTime;
+      this.dancing = false;
+    } else if (control > 0 && input.pressed('interact')) {
       this.shoving = 0.35;
       this.dancing = false;
       this.ctx.events.emit('player:shove', {

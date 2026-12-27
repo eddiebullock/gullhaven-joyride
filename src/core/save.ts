@@ -80,6 +80,8 @@ export interface SaveData {
     minimap: boolean;
   };
   chips: number[];
+  /** Strays she has made friends with (ids from world/strays). */
+  friends: number[];
   bestJump: { distance: number; airtime: number };
   hintsSeen: boolean;
   /** Cash in pocket. */
@@ -150,6 +152,7 @@ export function defaultSave(): SaveData {
       minimap: true,
     },
     chips: [],
+    friends: [],
     bestJump: { distance: 0, airtime: 0 },
     hintsSeen: false,
     money: 0,
@@ -226,6 +229,9 @@ export function sanitize(input: unknown): SaveData {
     mouseLook: bool(s.mouseLook, ds.mouseLook),
     minimap: bool(s.minimap, ds.minimap),
   };
+  const friends = Array.isArray(p.friends)
+    ? [...new Set(p.friends.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 1000))].slice(0, 1000)
+    : [];
   const chips = Array.isArray(p.chips)
     ? [...new Set(p.chips.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 1000))].slice(0, 1000)
     : [];
@@ -270,6 +276,7 @@ export function sanitize(input: unknown): SaveData {
     version: 2,
     settings,
     chips,
+    friends,
     bestJump: { distance: num(bj.distance, 0, 0, 10000), airtime: num(bj.airtime, 0, 0, 600) },
     hintsSeen: bool(p.hintsSeen, false),
     money: int(p.money, 0, 0, 1e12),

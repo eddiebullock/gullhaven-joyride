@@ -33,7 +33,11 @@ export type Sfx =
   | 'glass'
   | 'alarm'
   | 'honk'
-  | 'shipHorn';
+  | 'shipHorn'
+  | 'meow'
+  | 'purr'
+  | 'hiss'
+  | 'woof';
 
 export interface SfxOpts {
   volume?: number;
@@ -275,6 +279,24 @@ export class AudioSystem {
         }
         break;
       }
+      case 'meow':
+        // up and then down, through the nose
+        this.tone(out, t, 0.2, 'triangle', 560 * p, 860 * p, 0.09 * v, 0.04);
+        this.tone(out, t + 0.18, 0.32, 'triangle', 860 * p, 470 * p, 0.08 * v, 0.01);
+        this.tone(out, t, 0.48, 'sawtooth', 1120 * p, 980 * p, 0.012 * v, 0.05);
+        break;
+      case 'purr':
+        // a low rattle, in and out
+        for (let i = 0; i < 16; i++) this.noiseBurst(out, t + i * 0.075, 0.065, 'lowpass', 320 * p, 140 * p, (i % 8 < 4 ? 0.13 : 0.08) * v, 1.2);
+        break;
+      case 'hiss':
+        this.noiseBurst(out, t, 0.55, 'highpass', 2600 * p, 4200 * p, 0.16 * v, 0.7);
+        break;
+      case 'woof':
+        // a bigger dog than Biscuit: one deep rough woof
+        this.tone(out, t, 0.17, 'sawtooth', 300 * p, 165 * p, 0.17 * v, 0.008);
+        this.noiseBurst(out, t, 0.14, 'bandpass', 900 * p, 420 * p, 0.12 * v, 1.8);
+        break;
       case 'gull':
         for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.16, 0.14, 'sine', 1900 * p, 1100 * p, 0.06 * v, 0.02);
         break;

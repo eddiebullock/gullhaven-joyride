@@ -76,6 +76,7 @@ describe('save v2', () => {
       money: -5,
       smashed: 'lots',
       chips: [1, 1.5, -2, 'x', 4, 4, 1e9],
+      friends: [3, 3, -1, 'cat', 2.5, 7],
       settings: { masterVolume: 9, quality: 'ultra', wardens: 'yes' },
       bestJump: { distance: Infinity, airtime: NaN },
       stats: { playTime: -10, topSpeed: 1e6, highestHeat: 99, carsTaken: 3.7, sessions: null },
@@ -85,6 +86,7 @@ describe('save v2', () => {
     expect(s.money).toBe(0);
     expect(s.smashed).toBe(0);
     expect(s.chips).toEqual([1, 4]);
+    expect(s.friends).toEqual([3, 7]);
     expect(s.settings.masterVolume).toBe(1);
     expect(s.settings.quality).toBe('auto');
     expect(s.settings.wardens).toBe(true);
@@ -122,6 +124,7 @@ describe('save codes', () => {
     const a = defaultSave();
     a.money = 1234;
     a.chips = [1, 2, 3];
+    a.friends = [4, 9];
     a.stats.jumps = 17;
     a.settings.quality = 'high';
     const code = exportCode(a);
@@ -131,6 +134,7 @@ describe('save codes', () => {
     expect(b).not.toBeNull();
     expect(b!.money).toBe(1234);
     expect(b!.chips).toEqual([1, 2, 3]);
+    expect(b!.friends).toEqual([4, 9]);
     expect(b!.stats.jumps).toBe(17);
     expect(b!.settings.quality).toBe('low');
   });
@@ -196,9 +200,12 @@ describe('stats', () => {
     expect(formatDuration(3 * 3600 + 7 * 60)).toBe('3 h 7 min');
     expect(formatDistance(100)).toBe('109 yards');
     expect(formatDistance(1609.344 * 12.34)).toBe('12.3 miles');
-    const groups = statGroups(defaultSave(), { count: 2, total: 20 });
+    const pals = defaultSave();
+    pals.friends = [0, 5, 6];
+    const groups = statGroups(pals, { count: 2, total: 20 }, 0, 25);
     const rows = groups.flatMap((g) => g.rows);
     expect(rows.find(([k]) => k === 'Golden chips')?.[1]).toBe('2 of 20');
+    expect(rows.find(([k]) => k === 'Strays befriended')?.[1]).toBe('3 of 25');
     expect(rows.find(([k]) => k === 'Top speed')?.[1]).toBe('0 mph');
     expect(rows.length).toBeGreaterThan(20);
   });

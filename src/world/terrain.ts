@@ -17,6 +17,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const TERRAIN_NEAR = 170;
 /** How far a far chunk's skirt hangs below its edges. */
 const SKIRT_DROP = 4;
+/** Ground wholly further than this is drawn four by four chunks, through every fourth vertex. */
+const SUPER_FAR = 330;
 
 /** Signed distance to the nearest coastline (positive on land) and the nearest segment's type. */
 export function coastInfo(x: number, z: number): { d: number; type: CoastType } {
@@ -264,17 +266,25 @@ export class Terrain {
   }
 
   /** Each chunk's full mesh, its cheap far shape, and its ground rectangle (for the swap). */
-  private chunks: { near: Mesh; far: Mesh; x0: number; z0: number; x1: number; z1: number }[] = [];
-  private lodAt = { x: 1e9, z: 1e9, zoom: 0 };
+  private chunks: { near: Mesh; far: Mesh; x0: number; z0: number; x1: number; z1: number; merged?: boolean }[] = [];
+  /**
+   * Two by two chunks as one far shape: the whole island is in view from the
+   * hills, and every far chunk was a draw call of its own. Used when none of
+   * the four is near.
+   */
+  private blocks: { far: Mesh; chunks: number[] }[] = [];
+  /** Four by four chunks, every fourth vertex, for ground further than SUPER_FAR. */
+  private supers: { far: Mesh; chunks: number[] }[] = [];
+  private lodAt = { x: 1e9, z: 1e9, zoom: 0, beyond: 0 };
 
   /**
    * `x`, `z`, `zoom`: the camera. Chunks more than TERRAIN_NEAR metres away
    * (further when the camera zooms in) draw their far shape: every other
    * vertex, a quarter of the triangles.
    */
-  updateLod(x: number, z: number, zoom = 1): void {
-    if (Math.hypot(x - this.lodAt.x, z - this.lodAt.z) < 6 && Math.abs(zoom - this.lodAt.zoom) < 0.1) return;
-    this.lodAt = { x, z, zoom };
+  updateLod(x: number, z: number, zoom = 1, beyond = Infinity): void {
+    if (Math.hypot(x - this.lodAt.x, z - this.lodAt.z) < 6 && Math.abs(zoom - this.lodAt.zoom) < 0.1 && beyond === this.lodAt.beyond) return;
+    this.lodAt = { x, z, zoom, beyond };
     const near = TERRAIN_NEAR * zoom;
     for (const c of this.chunks) {
       const dx = Math.max(c.x0 - x, 0, x - c.x1);
@@ -282,9 +292,28 @@ export class Terrain {
       const d = Math.hypot(dx, dz);
       // a few metres either way before it swaps back, so it never flickers on the line
       const isNear = c.near.visible ? d < near + 12 : d < near;
-      c.near.visible = isNear;
-      c.far.visible = !isNear;
+      // wholly past the fog: not drawn at all (the sky dome is the fog's colour down there)
+      const shown = c.near.visible || c.far.visible || c.merged ? d < beyond + 10 : d < beyond;
+      c.near.visible = shown && isNear;
+      c.far.visible = shown && !isNear;
+      c.merged = false;
     }
+    // a far group stands in for its chunks when none of them is near and some are drawn;
+    // the biggest first, and only well out
+    const merge = (groups: { far: Mesh; chunks: number[] }[], from: number) => {
+      for (const b of groups) {
+        const cs = b.chunks.map((i) => this.chunks[i]!);
+        const use = cs.every((c) => !c.near.visible && !c.merged && Math.hypot(Math.max(c.x0 - x, 0, x - c.x1), Math.max(c.z0 - z, 0, z - c.z1)) > from) && cs.some((c) => c.far.visible);
+        b.far.visible = use;
+        if (use)
+          for (const c of cs) {
+            c.far.visible = false;
+            c.merged = true;
+          }
+      }
+    };
+    merge(this.supers, SUPER_FAR * zoom);
+    merge(this.blocks, 0);
   }
 
   private buildMeshes(): void {
@@ -351,7 +380,7 @@ export class Terrain {
      * gets a skirt hanging from its edges, so the gaps where it meets a
      * finer neighbour never show the sky through the ground.
      */
-    const build = (xs: number[], zs: number[], skirt: boolean): Mesh => {
+    const build = (xs: number[], zs: number[], skirt: boolean, drop = SKIRT_DROP): Mesh => {
       const vw = xs.length;
       const vd = zs.length;
       const edge: number[] = [];
@@ -368,7 +397,7 @@ export class Terrain {
       const tw = new Float32Array(count * 4);
       let k = 0;
       for (const iz of zs) for (const ix of xs) vertex(ix, iz, k++, pos, nor, col, tw);
-      for (const e of edge) vertex(xs[e % vw]!, zs[Math.floor(e / vw)]!, k++, pos, nor, col, tw, SKIRT_DROP);
+      for (const e of edge) vertex(xs[e % vw]!, zs[Math.floor(e / vw)]!, k++, pos, nor, col, tw, drop);
       // Indices with the physics diagonal: (a, c, b) and (b, c, d)
       const idx = new Uint32Array((vw - 1) * (vd - 1) * 6 + edge.length * 12);
       let t = 0;
@@ -413,6 +442,7 @@ export class Terrain {
       out.push(from + n);
       return out;
     };
+    const index = new Map<number, number>();
     for (let cz = 0; cz < nz; cz += chunk) {
       for (let cx = 0; cx < nx; cx += chunk) {
         const w = Math.min(chunk, nx - cx);
@@ -421,6 +451,7 @@ export class Terrain {
         const far = build(line(cx, w, 2), line(cz, d, 2), true);
         far.visible = false;
         this.root.add(near, far);
+        index.set((cz / chunk) * 1000 + cx / chunk, this.chunks.length);
         this.chunks.push({
           near,
           far,
@@ -431,6 +462,29 @@ export class Terrain {
         });
       }
     }
+    // groups of n by n chunks as one far mesh through every step-th vertex
+    const group = (n: number, step: number, into: { far: Mesh; chunks: number[] }[]) => {
+      for (let cz = 0; cz < nz; cz += chunk * n) {
+        for (let cx = 0; cx < nx; cx += chunk * n) {
+          const w = Math.min(chunk * n, nx - cx);
+          const d = Math.min(chunk * n, nz - cz);
+          const ids: number[] = [];
+          for (let b = 0; b < n; b++)
+            for (let a = 0; a < n; a++) {
+              const i = index.get((cz / chunk + b) * 1000 + cx / chunk + a);
+              if (i !== undefined) ids.push(i);
+            }
+          if (ids.length < 2) continue;
+          // a coarser shape needs a deeper skirt to hide the gap to a finer neighbour on a slope
+          const far = build(line(cx, w, step), line(cz, d, step), true, SKIRT_DROP * (step / 2) ** 2);
+          far.visible = false;
+          this.root.add(far);
+          into.push({ far, chunks: ids });
+        }
+      }
+    };
+    group(2, 2, this.blocks);
+    group(4, 4, this.supers);
   }
 }
 

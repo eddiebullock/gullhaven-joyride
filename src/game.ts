@@ -31,7 +31,7 @@ import { Fx } from './fx/fx';
 import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
 import { Dog } from './player/dog';
 import { Coach, type CoachMode } from './ui/coach';
-import { RankTracker, type LevelInfo, type RankDef } from './core/rank';
+import { RankTracker, XP, type LevelInfo, type RankDef } from './core/rank';
 import { OUTFITS } from './shop/catalogue';
 import { PLANE } from './vehicles/craft';
 import { Parachute } from './player/parachute';
@@ -42,7 +42,8 @@ import { Hud } from './ui/hud';
 import { CityMap, type MapData, type MapLive } from './ui/map';
 import { Minimap } from './ui/minimap';
 import { el } from './ui/dom';
-import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS, SHIP } from './world/layout';
+import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS, SEED, SHIP } from './world/layout';
+import { Strays, type Stray, type StraySound } from './world/strays';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -81,6 +82,8 @@ export class Game {
   private hornAt = -10;
   /** Biscuit, her dog: always with her. */
   dog!: Dog;
+  /** The town's cats and dogs. */
+  strays!: Strays;
   /** Cars further than this from the camera are not drawn (from the quality preset). */
   private vehicleDraw = 230;
   readonly cam: CameraRig;
@@ -187,7 +190,7 @@ export class Game {
       stats: () => this.statsLine(),
       xp: () => this.save.xp,
       progress: () =>
-        statGroups(this.save, { count: this.life?.chips.count ?? 0, total: this.life?.chips.total ?? 20 }, this.challenges?.list.length ?? 0),
+        statGroups(this.save, { count: this.life?.chips.count ?? 0, total: this.life?.chips.total ?? 20 }, this.challenges?.list.length ?? 0, this.strays?.count ?? 0),
       exportCode: () => exportCode(this.save),
       importCode: (code) => this.loadCode(code),
       skipTime: () => this.skipTime(),
@@ -305,6 +308,7 @@ export class Game {
     }
     this.scene.add(this.world.root);
     this.world.setDetailShadows?.(this.quality.tier === 'high');
+    this.world.setViewDistance?.(this.quality.preset.drawDistance);
     this.scene.add(wheelPool.root);
     this.scene.add(this.fx.root);
     progress(0.82, 'Parking the cars');
@@ -324,6 +328,7 @@ export class Game {
         world: this.world,
         vehicles: () => this.vehicles,
         cameraYaw: () => this.cam.yaw,
+        pet: () => this.petStray(),
       },
       sp.x,
       sp.y,
@@ -346,6 +351,12 @@ export class Game {
     this.events.on('wanted:level', (e) => {
       if (e.level > 0) this.dog.bark(0.8);
     });
+    this.strays = new Strays({ groundAt: (x, z, from) => this.physics.groundHeight(x, z, from), seaLevel: this.world.seaLevel, friends: this.save.friends }, SEED + 133);
+    this.strays.onSound = (kind, s) => this.straySound(kind, s);
+    this.strays.onFriend = (s, n) => this.madeFriend(s, n);
+    this.scene.add(this.strays.root);
+    this.events.on('shot', (e) => this.strays.scare(e.x, e.z, 40));
+    this.events.on('explosion', (e) => this.strays.scare(e.x, e.z, 60));
     this.cam.snapBehind(sp.yaw);
     this.feel = new Feel({
       fx: this.fx,
@@ -806,6 +817,22 @@ export class Game {
     this.heroModel.update(dt, hero.anim(), hero.vehicle);
     this.chute.update(dt, hero.chute, hero.facing, hero.flaring);
     if (this.playing) this.dog.update(dt);
+    if (!this.loop.paused) {
+      const feet = hero.renderPos;
+      this.strays.update(dt * this.loop.timeScale, {
+        hero: {
+          x: feet.x,
+          y: feet.y - hero.footOffset,
+          z: feet.z,
+          facing: hero.facing,
+          speed: Math.hypot(hero.vel.x, hero.vel.z),
+          onFoot: this.playing && hero.state === 'foot',
+        },
+        dog: this.playing && this.dog.mode === 'follow' ? this.dog.pos : null,
+        cars: this.vehicles,
+        camera: this.cam.camera.position,
+      });
+    }
 
     if (this.photo) this.updatePhoto(dt);
 
@@ -1431,15 +1458,45 @@ export class Game {
       // a tip (seven seconds, only when she is struggling) goes before a ring's name, but not before a car she can take
       // up in the ship's wheelhouse: E sounds the horn
       const hornLine = this.world.ship?.inWheelhouse(hero.pos.x, hero.pos.y - hero.footOffset, hero.pos.z) ? '<kbd>E</kbd> Sound the horn' : '';
+      // close to a cat or a dog: E pets it rather than shoving the air
+      const stray = hero.state === 'foot' && hero.grounded && hero.petting <= 0 ? this.strays.petTarget(hero.pos.x, hero.pos.y - hero.footOffset, hero.pos.z, hero.facing) : null;
+      const petLine = stray ? `<kbd>E</kbd> ${stray.kind === 'cat' ? 'Stroke' : 'Pet'} ${this.strays.label(stray)}` : '';
       if (hornLine && inp.tapped('interact') && this.simTime - this.hornAt > 2.8) {
         this.hornAt = this.simTime;
         this.audio.play('shipHorn');
       }
-      this.hud.setPrompt(chuteLine || lifePrompt || hornLine || (carLine ? '' : tip) || this.challenges.prompt || this.stores.prompt || carLine);
+      this.hud.setPrompt(chuteLine || petLine || lifePrompt || hornLine || (carLine ? '' : tip) || this.challenges.prompt || this.stores.prompt || carLine);
       this.hud.updateHints(dt, 'foot');
       this.touch.glow('get-in', !!(c && verb));
-      this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>') || !!hornLine);
+      this.touch.glow('punch', lifePrompt.includes('<kbd>E</kbd>') || !!hornLine || !!petLine);
     }
+  }
+
+  /** E beside a cat or a dog: she kneels and pets it (true if there was one). */
+  private petStray(): boolean {
+    const h = this.hero;
+    if (!this.strays || h.state !== 'foot') return false;
+    const s = this.strays.petTarget(h.pos.x, h.pos.y - h.footOffset, h.pos.z, h.facing);
+    if (!s) return false;
+    // turn to it
+    h.facing = Math.atan2(s.pos.x - h.pos.x, s.pos.z - h.pos.z);
+    this.strays.pet(s, h.pos.x, h.pos.z, h.facing);
+    return true;
+  }
+
+  /** A meow, a purr, a hiss or a woof, as loud as it is near; Biscuit has his say. */
+  private straySound(kind: StraySound, s: Stray): void {
+    const vol = Math.max(0, 1 - s.pos.distanceTo(this.cam.camera.position) / 45);
+    if (vol > 0.03) this.audio.play(kind, { volume: vol, pitch: (s.kind === 'dog' ? 1.15 - s.scale * 0.25 : 1) * (0.94 + Math.random() * 0.12) });
+    if ((kind === 'hiss' || kind === 'woof') && this.dog.mode === 'follow' && s.pos.distanceTo(this.dog.pos) < 7 && Math.random() < 0.7) this.dog.bark(0.55);
+  }
+
+  /** The first pet: a friend for life, saved, and some XP. */
+  private madeFriend(s: Stray, n: number): void {
+    if (!this.save.friends.includes(s.id)) this.save.friends.push(s.id);
+    this.rank.award(XP.friend, 'New friend');
+    this.events.emit('toast', { text: `${s.name} the ${s.coatName} ${s.kind} is your friend now (${n} of ${this.strays.count})`, ms: 3200, tone: 'good' });
+    this.write();
   }
 
   /** A level up: a fanfare, the cash, and a new rank's outfit. */
@@ -1628,6 +1685,7 @@ export class Game {
     this.cam.camera.far = q.drawDistance + 300;
     this.cam.camera.updateProjectionMatrix();
     this.sky.fog.far = q.drawDistance;
+    (this.world as WorldLike | undefined)?.setViewDistance?.(q.drawDistance);
     // the CSS grade on Low costs a full-screen compositing pass on phones
     this.post.setEnabled(this.quality.tier !== 'low', true, !DEVICE.mobile);
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());

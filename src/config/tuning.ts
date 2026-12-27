@@ -485,6 +485,8 @@ export const HERO = {
   runSpeed: 7.2,
   sprintSpeed: 11.5,
   walkSpeed: 2.6,
+  /** Seconds down on one knee petting a cat or a dog. */
+  petTime: 1.8,
   groundAccel: 70,
   groundDecel: 55,
   airAccel: 28,

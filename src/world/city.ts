@@ -212,9 +212,17 @@ export class City implements WorldLike {
     return this.roads.nearestPose(x, z) ?? { ...this.spawn };
   }
 
+  /** Fog's far distance: flat things wholly past it are not drawn. */
+  private viewDistance = Infinity;
+  setViewDistance(d: number): void {
+    this.viewDistance = d;
+  }
+
   update(dt: number, _time: number, focusX: number, focusZ: number, zoom = 1): void {
     this.water.update(dt);
-    this.terrain.updateLod(focusX, focusZ, zoom);
+    const beyond = this.viewDistance + 20;
+    this.terrain.updateLod(focusX, focusZ, zoom, beyond);
+    this.roads.cullFar(focusX, focusZ, beyond);
     this.features.update(dt, focusX, focusZ, zoom);
     this.highwater.update(dt, focusX, focusZ);
     this.ship.update(dt);

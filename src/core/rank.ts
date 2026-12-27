@@ -151,6 +151,8 @@ export const XP = {
   smash: 3,
   lamp: 5,
   gull: 10,
+  /** The first pet of each cat and dog. */
+  friend: 50,
   drive: 20,
 } as const;
 /** Metres driven per drive award. */

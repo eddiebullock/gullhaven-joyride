@@ -17,6 +17,7 @@ It runs on integrated graphics with a keyboard and a trackpad, and on phones and
 - **Camp Kittiwake.** An army camp up on the heights behind downtown, off Camp Road: a fence with a gate whose barrier lifts as she comes up, a guard hut, four watchtowers with searchlights, rows of Nissen huts, the HQ, a parade ground with the camp flag, a radar dish, an assault course, a firing range, a water tower, fuel tanks and stacks of crates. Olive army vans and a staff car wait in the vehicle shed for the taking, and a helicopter waits on the camp's pad.
 - **Cars to take.** Pip (tiny hatchback), Brannigan (saloon), Swift Nine (quick), Loaf (van), Wasp (scooter), Mr Drizzle (ice cream van, with the jingle), Patrol Car and Police Van. Parked ones are there for the taking; to take a moving one, pull the driver out.
 - **Biscuit.** Smal's dog, a scruffy wheaten terrier with a marmalade collar, goes everywhere with her: he trots at her side, sits when she stops, joins in when she dances, hops into whatever she drives, and comes down with her under the parachute. He barks when the police take an interest.
+- **Strays.** Twenty-five cats and dogs live round the island: at the Old Market, the Steps, the front, the beach, the end of the pier, the docks, on the Big Biscuit's deck, by the lighthouse, at the airfield, on the Downs, in Gull Park, downtown, on the Waterfront and at Camp Kittiwake. They wander, sit and nap; cats hop up onto low walls. Any car coming at one sees it dart out of the way, or leap clear at the last moment: none of them is ever hurt. Gunfire and explosions send them running. Close up, E kneels and pets one: the first time makes a friend (50 XP, and the Progress screen counts them), and from then on it goes by its name. A dog she has petted tags along behind her for a minute or so, until she drives off or runs away from it. Strange dogs come over to say hello and to sniff noses with Biscuit; a cat that does not know her yet arches and hisses at him and stalks off.
 - **Boats, helicopters and a plane.** Three Skipjack speedboats wait off the beach either side of the pier and in the harbour by the quay; swim out and climb in. They float, carve, lean into turns and throw spray. A Kestrel helicopter sits on a pad on the quay and another at the airfield: Space climbs, Shift comes down, W flies forward and A and D turn, and it holds its height by itself in between. The Puffin plane waits at the end of the runway: hold W to roll, Space to take off once it is going fast enough, A and D to bank round, Shift to dive and S to slow down. Let go and it flies level by itself; slow down near the ground and it lands. Jump out in mid-air (F) and she drops clear; once she is falling, Space (Jump on a phone) opens her parachute. Fly past the edge of the map and it turns itself back. A wrecked, sunk or beached one goes back home when you are away from it. They all show on the map.
 - **Traffic and people.** Cars drive on the left in lanes, slow for anything in the way, honk, and panic when there's trouble. People walk the pavements, hang about at the market, the beach and the pier, complain when shoved, run from gunfire, and occasionally fight back.
 - **Police.** Crimes add heat, shown as five beacon lights. Patrol cars come in from out of sight, chase, ram, and send officers out when she is on foot. Stay out of sight long enough and they give up. Being caught means "NICKED" and a fine. Running out of health means "KNOCKED OUT" and an infirmary bill. Either way she is straight back on the street. The menu can switch the police off.
@@ -43,7 +44,7 @@ Everything you see and hear is made by the game's own code. There are no image, 
 | Shift | Sprint | Boost |
 | Space | Jump | Handbrake |
 | F | Get in (or pull the driver out) | Get out |
-| E | Shove, punch, rob a shop at its door | Horn (siren in a police car) |
+| E | Shove, punch, rob a shop at its door; pet a cat or a dog close up | Horn (siren in a police car) |
 | Q | Shoot (hold it with an automatic) | Shoot from the window |
 | V | Next gun she owns | Next gun she owns |
 | 1 to 6 | Pick a gun by its place in her Gear | The same |
@@ -100,7 +101,7 @@ The start rings are coloured by kind: yellow races, pink the foot race, orange s
 
 ## Levels and ranks
 
-Everything she does earns XP, shown as it comes in under her cash: carjacks (40), robberies (60), knockouts, wrecked cars, smashes, gulls and lamp posts, every stunt jump (more the further it goes), parachute jumps, golden chips (150), getting away from the police (100 for each level of heat), challenges (100 for finishing, 100 more per medal, extra for a personal best, and 10 just for trying) and every kilometre driven. Fifty levels, a little longer each, make ten ranks of five: Pebble, Rockpool, Deckhand, Tearaway, Joyrider, Pier Menace, Gull Botherer, Harbour Terror, Big Wheel and Town Legend, then Smasher at level 50, with a star for every 6,000 XP after that. The badge by her level gets a stripe for each level of its rank. Each level pays $100 times the level, and each new rank from Deckhand up puts an outfit on sale at Sandy Bottoms (Deckhand, Army Surplus, Gull Botherer, Big Wheel and Smasher). The Progress screen shows her level, the XP to the next and the ladder of ranks. A save from before levels starts at the level its stats have earned.
+Everything she does earns XP, shown as it comes in under her cash: carjacks (40), robberies (60), knockouts, wrecked cars, smashes, gulls and lamp posts, every stunt jump (more the further it goes), parachute jumps, golden chips (150), a new friend among the strays (50), getting away from the police (100 for each level of heat), challenges (100 for finishing, 100 more per medal, extra for a personal best, and 10 just for trying) and every kilometre driven. Fifty levels, a little longer each, make ten ranks of five: Pebble, Rockpool, Deckhand, Tearaway, Joyrider, Pier Menace, Gull Botherer, Harbour Terror, Big Wheel and Town Legend, then Smasher at level 50, with a star for every 6,000 XP after that. The badge by her level gets a stripe for each level of its rank. Each level pays $100 times the level, and each new rank from Deckhand up puts an outfit on sale at Sandy Bottoms (Deckhand, Army Surplus, Gull Botherer, Big Wheel and Smasher). The Progress screen shows her level, the XP to the next and the ladder of ranks. A save from before levels starts at the level its stats have earned.
 
 ## Shops and upgrades
 
@@ -126,7 +127,7 @@ Open the link and turn the phone sideways. The controls appear by themselves on 
 | Gas and Brake | | Go, brake and reverse |
 | Drift and Boost | | Handbrake, boost |
 | Get in / Get out | Take any vehicle (the button glows when one is close) | Get out |
-| Punch | Shove, punch, rob a shop at its door | |
+| Punch | Shove, punch, rob a shop at its door; pet a cat or a dog close up | |
 | Horn, Shoot, Radio, Reset | Shoot | Horn, shoot from the window, change station, back on the road |
 | Swap gun | Next gun she owns | |
 | Menu, Map, Photo | Pause, the town map (tap it to close), photo mode | The same |
@@ -142,7 +143,7 @@ Phones start on the Low graphics tier and Auto will not climb past Medium by its
 
 ## Saving and progress
 
-Everything saves on the device by itself: cash, golden chips, best jump, challenge medals and bests, every gun, outfit, car and upgrade she has bought (and which ones she is using), every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
+Everything saves on the device by itself: cash, golden chips, the strays she has made friends with, best jump, challenge medals and bests, every gun, outfit, car and upgrade she has bought (and which ones she is using), every stat, where she is, the time of day and the settings. It saves every 15 seconds of play and whenever the page is hidden or closed, so closing the tab or swiping the browser away loses nothing.
 
 If a phone takes the graphics away from the page (it happens under memory pressure), the game pauses and carries on when they come back, or offers a reload with everything already saved.
 
@@ -150,7 +151,7 @@ Progress on a phone and on a laptop are separate. To move it, open the menu, the
 
 ## Quality
 
-The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Trees, palms, wheels and people swap to cheaper shapes in the distance, and wheels out of view are not drawn at all. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decisions 33, 79 and 80): at the worst view, Low is about 116 draw calls and 338k triangles.
+The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Trees, palms, wheels and people swap to cheaper shapes in the distance, and wheels out of view are not drawn at all. Ground and roads wholly past the fog are not drawn, and far ground is drawn a few chunks at a time. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decisions 33, 79, 80, 106 and 119): at the worst view, Low is about 125 draw calls and 386k triangles.
 
 **Loading.** The download is about 1.5 MB compressed (the physics engine is a separate file the browser fetches in parallel), and every shader is compiled behind the loading bar, so the title and the first seconds of play run without a stall.
 
