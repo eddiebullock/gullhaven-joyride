@@ -70,7 +70,10 @@ test('Scout comes and goes', async ({ page }) => {
   d = await scout(page);
   console.log('turning up', JSON.stringify(d));
   expect(['back', 'with']).toContain(d.free);
-  await simWait(page, 5);
+  // he moves on rendered frames, which software rendering makes few and far
+  // between, so wait for him rather than for a fixed stretch of game time
+  await page.waitForFunction(() => (window as any).__game.game.scout.free === 'with', null, { timeout: 180_000, polling: 100 });
+  await simWait(page, 1);
   d = await scout(page);
   console.log('back with her', JSON.stringify(d));
   expect(d.free).toBe('with');
