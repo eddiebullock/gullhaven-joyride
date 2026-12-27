@@ -95,6 +95,8 @@ export interface Stray {
   t: number;
   dur: number;
   target: Vector3;
+  /** Which way it faces while she pets it: at her (a dog), or side-on across her (a cat). */
+  petAim: number;
   airborne: boolean;
   friend: boolean;
   /** Seconds before it reacts to her or Biscuit again. */
@@ -277,6 +279,7 @@ export class Strays {
           t: 0,
           dur: 2 + rng.next() * 8,
           target: spot.clone(),
+          petAim: 0,
           airborne: false,
           friend: this.ctx.friends.includes(myId),
           cool: 0,
@@ -390,10 +393,21 @@ export class Strays {
 
   /** She pets it: it settles in front of her, and the first time it becomes a friend. */
   pet(s: Stray, x: number, z: number, facing: number): void {
-    const close = s.kind === 'cat' ? 0.6 : 0.68;
-    s.target.set(x + Math.sin(facing) * close, s.pos.y, z + Math.cos(facing) * close);
+    // its position is its back feet: a dog faces her with its head under her hand,
+    // a cat stands side-on with its middle there
+    const sx = Math.sin(facing);
+    const sz = Math.cos(facing);
+    if (s.kind === 'dog') {
+      const d = 0.4 + (BODY_L.dog + 0.3) * s.scale;
+      s.target.set(x + sx * d, s.pos.y, z + sz * d);
+      s.petAim = facing + Math.PI;
+    } else {
+      const half = (BODY_L.cat / 2 + 0.05) * s.scale;
+      // side-on, facing her right: its back end is to her left
+      s.target.set(x + sx * 0.55 + sz * half, s.pos.y, z + sz * 0.55 - sx * half);
+      s.petAim = facing - Math.PI / 2;
+    }
     this.setState(s, 'petted', PET_TIME + 0.4);
-    // a cat turns side-on to be stroked; a dog faces her
     s.vel.set(0, 0, 0);
     this.onSound(s.kind === 'cat' ? 'purr' : 'woof', s);
     if (!s.friend) {
@@ -817,10 +831,9 @@ export class Strays {
     let aim = s.facing;
     if (sp > 0.3) aim = Math.atan2(s.vel.x, s.vel.z);
     else if ((s.state === 'sniff' || s.state === 'wary') && this.biscuit) aim = Math.atan2(this.biscuit.x - s.pos.x, this.biscuit.z - s.pos.z);
-    else if (s.state === 'greet' || s.state === 'petted' || s.state === 'sit' || s.state === 'follow') {
+    else if (s.state === 'petted') aim = s.petAim;
+    else if (s.state === 'greet' || s.state === 'sit' || s.state === 'follow') {
       if (Math.hypot(h.x - s.pos.x, h.z - s.pos.z) < 8) aim = Math.atan2(h.x - s.pos.x, h.z - s.pos.z);
-      // a cat being stroked stands side-on to her
-      if (s.kind === 'cat' && s.state === 'petted') aim += Math.PI / 2;
     }
     s.facing += angleTo(s.facing, aim) * Math.min(1, dt * (sp > 0.3 ? 9 : 4));
   }

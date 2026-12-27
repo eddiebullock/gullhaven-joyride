@@ -116,6 +116,34 @@ describe('strays', () => {
     expect(again.friends).toBe(1);
   });
 
+  it('a petted dog faces her just out of reach of her feet, and a cat stands across her', () => {
+    const st = make();
+    const turned = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    for (const kind of ['dog', 'cat'] as const) {
+      const s = st.all.find((x) => x.kind === kind)!;
+      // she stands a metre south of it, facing north (+z); her left is +x
+      const hero = { x: s.pos.x, y: 0, z: s.pos.z - 1, facing: 0, speed: 0, onFoot: true };
+      st.pet(s, hero.x, hero.z, 0);
+      for (let t = 0; t < PET_TIME; t += 1 / 60) st.update(1 / 60, { hero, dog: null, cars: [], camera: { x: hero.x, z: hero.z - 6 } });
+      expect(s.state, kind).toBe('petted');
+      const ahead = s.pos.z - hero.z;
+      const left = s.pos.x - hero.x;
+      if (kind === 'dog') {
+        // its back feet are well in front of her, so its head is under her hand and not in her legs
+        expect(ahead).toBeGreaterThan(0.7);
+        expect(ahead).toBeLessThan(1.6);
+        expect(Math.abs(left)).toBeLessThan(0.15);
+        expect(turned(s.facing, Math.PI)).toBeLessThan(0.15);
+      } else {
+        // side-on in front of her, nose to her right, back feet to her left
+        expect(ahead).toBeGreaterThan(0.4);
+        expect(ahead).toBeLessThan(0.7);
+        expect(left).toBeGreaterThan(0.1);
+        expect(turned(s.facing, -Math.PI / 2)).toBeLessThan(0.15);
+      }
+    }
+  });
+
   it('a petted dog tags along behind her, and goes home when she drives off', () => {
     const st = make();
     const d = st.all.find((x) => x.kind === 'dog')!;

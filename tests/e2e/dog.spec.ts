@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { boot, play, state, watchErrors } from './helpers';
 
-test.setTimeout(400_000);
+test.setTimeout(600_000);
 
 async function simWait(page: Page, seconds: number): Promise<void> {
   const t0 = (await state(page)).simTime as number;

@@ -151,7 +151,7 @@ Progress on a phone and on a laptop are separate. To move it, open the menu, the
 
 ## Quality
 
-The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Trees, palms, wheels and people swap to cheaper shapes in the distance, and wheels out of view are not drawn at all. Ground and roads wholly past the fog are not drawn, and far ground is drawn a few chunks at a time. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decisions 33, 79, 80, 106 and 119): at the worst view, Low is about 125 draw calls and 386k triangles.
+The menu has Low, Medium, High and Auto. Auto starts on Medium (Low on phones) and changes tier to keep frames smooth. Once Auto is on Low it lowers the render scale a step at a time (down to 60%) before giving up smoothness, and it never switches up from Low mid-game, which would recompile every shader in a visible stall. Low is the setting for integrated graphics: no shadows or bloom, fewer people and cars, and a shorter draw distance. The minimap can be switched off in the menu. Trees, palms, wheels and people swap to cheaper shapes in the distance, and wheels out of view are not drawn at all. Roads wholly past the fog are not drawn, and far ground is drawn a few chunks at a time. Measured budgets are in [DECISIONS.md](DECISIONS.md) (decisions 33, 79, 80, 106 and 119): at the worst view, Low is about 116 draw calls and 379k triangles.
 
 **Loading.** The download is about 1.5 MB compressed (the physics engine is a separate file the browser fetches in parallel), and every shader is compiled behind the loading bar, so the title and the first seconds of play run without a stall.
 
@@ -189,7 +189,7 @@ QUALITY=medium npx playwright test   # run at another quality tier (default low)
 
 ## Deploying
 
-Every push to `main` runs `.github/workflows/deploy.yml`: typecheck, unit tests, build, the browser smoke test, then deploy to GitHub Pages. The itch.io zip is attached to each run as an artifact.
+Every push to `main` runs `.github/workflows/deploy.yml`: typecheck, unit tests and the build on one machine while the browser tests run in three parts on three others, then a deploy to GitHub Pages once all of them pass. A run started by hand on another branch (`gh workflow run deploy.yml --ref <branch>`) tests it without deploying. The itch.io zip is attached to each run as an artifact.
 
 For itch.io, upload `gullhaven-joyride.zip` as an HTML game with "This file will be played in the browser" ticked. A 1280 x 720 viewport with fullscreen allowed works well. The build uses relative paths, so it runs from any folder.
 

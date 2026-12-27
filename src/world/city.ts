@@ -220,9 +220,10 @@ export class City implements WorldLike {
 
   update(dt: number, _time: number, focusX: number, focusZ: number, zoom = 1): void {
     this.water.update(dt);
-    const beyond = this.viewDistance + 20;
-    this.terrain.updateLod(focusX, focusZ, zoom, beyond);
-    this.roads.cullFar(focusX, focusZ, beyond);
+    // roads past the fog go; the ground stays (in coarse groups), or lit towers
+    // seen across the water at night would stand on nothing
+    this.terrain.updateLod(focusX, focusZ, zoom);
+    this.roads.cullFar(focusX, focusZ, this.viewDistance + 20);
     this.features.update(dt, focusX, focusZ, zoom);
     this.highwater.update(dt, focusX, focusZ);
     this.ship.update(dt);

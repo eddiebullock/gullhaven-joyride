@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,22 +31,6 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Cache Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Playwright Chromium
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Playwright system libraries
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      - name: Browser tests - smoke, phone, progress, challenges, context loss (production build from a subpath)
-        run: npx playwright test smoke mobile progress challenges context dog coach highwater ship strays
-        env:
-          CI: 'true'
       - name: Package for itch.io
         run: npm run zip
       - uses: actions/upload-artifact@v7
@@ -59,8 +43,41 @@ jobs:
         with:
           path: dist
 
+  # The browser tests take most of an hour on one machine, so they run in three
+  # parts side by side. Each part builds the game itself and serves it from a subpath.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Playwright system libraries
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Browser tests, part ${{ matrix.shard }} of 3 (production build from a subpath)
+        run: npx playwright test smoke mobile progress challenges context dog coach highwater ship strays --shard=${{ matrix.shard }}/3
+        env:
+          CI: 'true'
+
   deploy:
-    needs: build
+    needs: [build, browser]
     # a run started by hand on another branch only tests it
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
