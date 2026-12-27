@@ -70,6 +70,9 @@ export const BILLBOARDS: string[] = [
   ...PERSONAL.inJokes,
 ];
 
+/** Her second dog, the one who comes and goes (Biscuit is always with her). */
+export const SCOUT_NAME = 'Scout';
+
 export const PET_NAMES: string[] = ['Biscuit', 'Admiral', 'Pudding', 'Sprocket', 'Mrs Tuesday', ...PERSONAL.inJokes];
 
 /** Short complaints from pedestrians. */

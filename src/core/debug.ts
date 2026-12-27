@@ -137,6 +137,9 @@ export function installDebug(game: Game): void {
         strays: game.strays?.count ?? 0,
         straysDrawn: game.strays?.drawn ?? 0,
         friends: game.save.friends.length,
+        scout: game.scout
+          ? { free: game.scout.free, visible: game.scout.root.visible, x: game.scout.pos.x, y: game.scout.pos.y, z: game.scout.pos.z, gap: Math.hypot(game.scout.pos.x - h.pos.x, game.scout.pos.z - h.pos.z) }
+          : null,
         health: h.health,
         bodies: game.physics.bodyCount(),
         drawCalls: info.render.calls,

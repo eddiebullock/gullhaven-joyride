@@ -169,6 +169,25 @@ describe('strays', () => {
     expect(d.state).toBe('home');
   });
 
+  it('with Scout at her right, a dog tagging along falls in behind him', () => {
+    const behind = (rightTaken: boolean) => {
+      const st = make();
+      const d = st.all.find((x) => x.kind === 'dog')!;
+      const hero = { x: d.pos.x, y: 0, z: d.pos.z - 1, facing: 0, speed: 0, onFoot: true };
+      const f = (): StraysFrame => ({ hero, dog: null, cars: [], camera: { x: hero.x, z: hero.z - 6 }, rightTaken });
+      st.pet(d, hero.x, hero.z, 0);
+      for (let t = 0; t < PET_TIME + 0.6; t += 1 / 60) st.update(1 / 60, f());
+      hero.speed = 4;
+      for (let t = 0; t < 6; t += 1 / 60) {
+        hero.z += 4 / 60;
+        st.update(1 / 60, f());
+      }
+      expect(d.state).toBe('follow');
+      return hero.z - d.pos.z;
+    };
+    expect(behind(true)).toBeGreaterThan(behind(false) + 0.6);
+  });
+
   it('a bang sends everything near it running', () => {
     const st = make();
     const s = st.all[0]!;

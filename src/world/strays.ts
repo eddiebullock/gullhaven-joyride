@@ -139,6 +139,8 @@ export interface StraysFrame {
   cars: readonly StrayCar[];
   /** The camera, for what to draw. */
   camera: { x: number; z: number };
+  /** Scout is at her right: dogs tagging along fall in behind him. */
+  rightTaken?: boolean;
 }
 
 /** How close she has to be to pet one. */
@@ -236,6 +238,7 @@ export class Strays {
   private time = 0;
   private hero: StraysFrame['hero'] = { x: 0, y: 0, z: 0, facing: 0, speed: 0, onFoot: false };
   private biscuit: StraysFrame['dog'] = null;
+  private rightTaken = false;
   /** A stray made a sound (game plays it, by distance). */
   onSound: (kind: StraySound, s: Stray) => void = () => {};
   /** She made a new friend: how many she has now. */
@@ -317,6 +320,25 @@ export class Strays {
     let n = 0;
     for (const s of this.all) if (s.friend) n++;
     return n;
+  }
+
+  /**
+   * Somewhere a roaming dog might nose about: near a stray dog's spot at one
+   * of the haunts down on the ground, a little towards the middle of it.
+   */
+  roamSpot(): Vector3 | null {
+    const dogs = this.all.filter((s) => s.kind === 'dog' && s.haunt.from === undefined);
+    const s = dogs[Math.floor(Math.random() * dogs.length)];
+    if (!s) return null;
+    const p = s.home.clone();
+    const dx = s.haunt.x - p.x;
+    const dz = s.haunt.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 1.5) {
+      p.x += (dx / d) * 1.2;
+      p.z += (dz / d) * 1.2;
+    }
+    return p;
   }
 
   /** Strays drawn this frame (tests, perf). */
@@ -434,6 +456,7 @@ export class Strays {
     this.time += dt;
     this.hero = f.hero;
     this.biscuit = f.dog;
+    this.rightTaken = f.rightTaken ?? false;
     let followers = 0;
     for (const s of this.all) if (s.state === 'follow') followers++;
     for (const s of this.all) {
@@ -703,8 +726,8 @@ export class Strays {
         return Math.max(4, h.speed * 1.1);
       }
       case 'follow': {
-        // behind her to the right (Biscuit has the left), one behind another
-        let rank = 0;
+        // behind her to the right (Biscuit has the left), one behind another, and behind Scout
+        let rank = this.rightTaken ? 1 : 0;
         for (const o of this.all) if (o.state === 'follow' && o.id < s.id) rank++;
         const back = 1.6 + rank * 1.1;
         const side = -0.9 - rank * 0.25;

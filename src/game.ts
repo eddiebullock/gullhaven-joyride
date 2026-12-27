@@ -2,6 +2,8 @@
 
 import {
   ACESFilmicToneMapping,
+  Frustum,
+  Matrix4,
   NeutralToneMapping,
   PCFShadowMap,
   Scene,
@@ -12,7 +14,7 @@ import {
 import { AudioSystem } from './audio/audio';
 import { CameraRig } from './camera/rig';
 import { Challenges } from './challenges/challenges';
-import { HERO_FIRST_NAME } from './config/personal';
+import { HERO_FIRST_NAME, SCOUT_NAME } from './config/personal';
 import { VEHICLES, WORLD, type VehicleKind } from './config/tuning';
 import { DEVICE } from './core/device';
 import { EventBus } from './core/events';
@@ -29,7 +31,7 @@ import { Life } from './crime/life';
 import { Feel } from './fx/feel';
 import { Fx } from './fx/fx';
 import { createHeroModel, SMAL_LOOK, type HeroModel } from './player/model';
-import { Dog } from './player/dog';
+import { Dog, SCOUT_LOOK } from './player/dog';
 import { Coach, type CoachMode } from './ui/coach';
 import { RankTracker, XP, type LevelInfo, type RankDef } from './core/rank';
 import { OUTFITS } from './shop/catalogue';
@@ -82,6 +84,11 @@ export class Game {
   private hornAt = -10;
   /** Biscuit, her dog: always with her. */
   dog!: Dog;
+  /** Scout, her other dog: a free spirit who comes and goes. */
+  scout!: Dog;
+  private frustum = new Frustum();
+  private frustumM = new Matrix4();
+  private frustumP = new Vector3();
   /** The town's cats and dogs. */
   strays!: Strays;
   /** Cars further than this from the camera are not drawn (from the quality preset). */
@@ -348,8 +355,28 @@ export class Game {
       bark: (volume) => this.audio.play('bark', { volume, pitch: 0.95 + Math.random() * 0.12 }),
     });
     this.scene.add(this.dog.root);
+    this.scout = new Dog(
+      {
+        hero: this.hero,
+        groundAt: (x, z, from) => this.physics.groundHeight(x, z, from),
+        heightAt: (x, z) => this.world.heightAt(x, z),
+        seaLevel: this.world.seaLevel,
+        // a bigger dog, a deeper bark
+        bark: (volume) => this.audio.play('bark', { volume, pitch: 0.76 + Math.random() * 0.08 }),
+        seen: (x, y, z) => this.onScreen(x, y, z),
+        haunt: () => this.strays.roamSpot(),
+        onRoam: (away) =>
+          this.events.emit('toast', { text: away ? `${SCOUT_NAME} has gone off exploring` : `${SCOUT_NAME} is back`, ms: 2400, tone: away ? 'info' : 'good' }),
+      },
+      { look: SCOUT_LOOK, heel: 1.9, side: -0.9, roams: true },
+    );
+    this.scout.root.name = 'scout';
+    this.scene.add(this.scout.root);
     this.events.on('wanted:level', (e) => {
-      if (e.level > 0) this.dog.bark(0.8);
+      if (e.level > 0) {
+        this.dog.bark(0.8);
+        if (this.scout.withHer) this.scout.bark(0.7);
+      }
     });
     this.strays = new Strays({ groundAt: (x, z, from) => this.physics.groundHeight(x, z, from), seaLevel: this.world.seaLevel, friends: this.save.friends }, SEED + 133);
     this.strays.onSound = (kind, s) => this.straySound(kind, s);
@@ -816,7 +843,10 @@ export class Game {
     hero.render(alpha);
     this.heroModel.update(dt, hero.anim(), hero.vehicle);
     this.chute.update(dt, hero.chute, hero.facing, hero.flaring);
-    if (this.playing) this.dog.update(dt);
+    if (this.playing) {
+      this.dog.update(dt);
+      this.scout.update(dt, this.loop.paused ? 0 : dt * this.loop.timeScale);
+    }
     if (!this.loop.paused) {
       const feet = hero.renderPos;
       this.strays.update(dt * this.loop.timeScale, {
@@ -831,6 +861,7 @@ export class Game {
         dog: this.playing && this.dog.mode === 'follow' ? this.dog.pos : null,
         cars: this.vehicles,
         camera: this.cam.camera.position,
+        rightTaken: this.playing && this.scout.withHer && hero.state === 'foot',
       });
     }
 
@@ -1482,6 +1513,14 @@ export class Game {
     h.facing = Math.atan2(s.pos.x - h.pos.x, s.pos.z - h.pos.z);
     this.strays.pet(s, h.pos.x, h.pos.z, h.facing);
     return true;
+  }
+
+  /** Is this point inside the camera's view? */
+  private onScreen(x: number, y: number, z: number): boolean {
+    const c = this.cam.camera;
+    this.frustumM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.frustumM);
+    return this.frustum.containsPoint(this.frustumP.set(x, y, z));
   }
 
   /** A meow, a purr, a hiss or a woof, as loud as it is near; Biscuit has his say. */

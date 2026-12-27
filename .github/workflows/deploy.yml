@@ -72,7 +72,7 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
       - name: Browser tests, part ${{ matrix.shard }} of 3 (production build from a subpath)
-        run: npx playwright test smoke mobile progress challenges context dog coach highwater ship strays --shard=${{ matrix.shard }}/3
+        run: npx playwright test smoke mobile progress challenges context dog coach highwater ship strays scout --shard=${{ matrix.shard }}/3
         env:
           CI: 'true'
 
