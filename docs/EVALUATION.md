@@ -255,12 +255,45 @@ Built on round two and evaluated again:
 | P4 | Nothing exercised boats, aircraft and the parachute together at random. | minor | A chaos test (decision 107): 20 random rounds, no errors, nothing NaN, never under the ground, 8 MB memory growth. |
 | P5 | Medium, the laptop default, drew up to 225 calls at the pier. | minor | Bigger road tiles and far cars not drawn (decision 106): Medium 191 at worst, Low 123. |
 
+### Round ten (the coach, levels, Highwater, the ship and the strays)
+
+| # | Finding | Severity | Outcome |
+|---|---|---|---|
+| T1 | Nothing told a stuck player what to press. | major | The coach (decision 110) watches for a player who is struggling and shows the one control they need. |
+| T2 | No sense of progress beyond cash. | major | Fifty levels in ten ranks with XP for everything (decision 111). |
+| T3 | The map was full. | major | Highwater, the High Bridge and Camp Kittiwake (decisions 112 to 115). |
+| T4 | Nothing big to climb about on. | minor | The Big Biscuit and Box Hopper (decisions 116 and 117). |
+| T5 | The streets had people and gulls but no animals. | minor | Twenty-five strays to pet and befriend (decision 118). |
+| T6 | With Highwater in, Low drew up to 422k triangles from the old town, over the 400k budget, and Medium drew up to 218 calls at the pier, over 200. Most of it was ground past the fog. | major | Roads wholly past the fog are not drawn, and far ground is drawn four and sixteen chunks to a call (decision 119): Low 116 calls and 379k triangles at worst, Medium 184 calls. Leaving out the far ground as well was tried and dropped, because at night Highwater's lit towers then stood on open water. |
+| T7 | A petted dog stood inside her legs, because a stray's position is its back feet. | minor | A dog faces her just out of reach of her feet and a cat stands side-on across her; a unit test holds both. |
+| T8 | The browser tests outgrew the 50-minute CI job, so a run was cut off before it could deploy. | major | Three Playwright shards side by side (decision 120). |
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.
-2. **Medium's triangle budget (C1)**: 418k at its worst view (was 511k), about 4% over, from its denser crowd and longer draw distance. Close enough that the next step should come from a real phone or laptop profile rather than from the triangle count.
+2. **Medium's triangle budget (C1)**: about 480k at its worst view now that Highwater, the ship and the strays are in (418k before them; 511k at first), from its denser crowd and longer draw distance. Low, the tier the budget is held on, is at 379k. The next step should come from a real phone or laptop profile rather than from the triangle count.
 3. **Watch the new medals in real play.** Drift, big air, speed trap, wrecking and hold-out medals came from test drivers or estimates; if real runs land far from them, move them.
 4. **Watch the shop prices in real play.** Everything in the shops costs about $87,000 together. If the Rocket Launcher still feels out of reach after a few evenings, lower prices or raise what robberies pay.
 5. ~~Zoom and pan on the town map.~~ Done (decision 101): wheel, drag, pinch, keys and buttons.
 6. ~~Medium's draw calls.~~ Done (decision 106): 191 at worst. The rest of this item is kept for the record: Up to 225 at the pier (175 before the shops, the boats and the Downs), against the laptop budget of 200 that Low keeps (143 there). The extra calls are the busier town's vehicles and markers rather than the airfield, whose pieces are batched. If Medium is to fit too, the next step is instancing the boats' and aircraft's separate rotor and hull meshes, or fewer parked vehicles on Medium.
 7. **Watch the flying-course medals in real play** (decision 102): they come from straight-line speeds, not a test pilot.
+8. **Watch the strays in real play** (decision 118): whether 25 is enough to find them without looking, and whether a cat that runs from a sprint is charming or annoying.
+
+### What to add next
+
+The brief puts driving feel first, then never breaking, looking good, toys everywhere and more content. Most of what has been asked for lately is toys and content. These are the additions with the most play in them for the work, in order:
+
+1. **Ghost cars in the races.** Her best run at each race replays as a see-through car beside her next time. Beating your own ghost is the strongest pull back to a race, and it needs no new world: record her position ten times a second and play it back. It rewards the driving, which is what the game does best.
+2. **Rain.** A shower now and then: wet roads with less grip and longer slides, puddles that splash, spray from the wheels, streaks on the camera and a darker sky. It changes how familiar roads drive and makes the town look new. Grip is a single number in the tuning, so the handling change is safe to try.
+3. **Daily tasks for XP.** Three small tasks a day, picked from what the town already has (pet a stray at the docks, a 40 m jump, land on the Big Biscuit from the Puffin), each worth a good lump of XP. It gives the levels something to aim at every time the game is opened, which is how the big shooters keep their levels interesting.
+4. **The dock cranes as a toy.** Climb into a crane cab and drive the spreader along the boom to pick up a container or a car and drop it anywhere, including onto the Big Biscuit or into the sea. The cranes stand beside the ship, so they give another reason to go there.
+5. **Fairground rides.** Ride the Big Wheel (sit in a gondola for a slow loop and a view of both towns), and a dodgem track on the front with bumper cars that push each other about.
+6. **New Year fireworks.** At midnight game time, and all night on 31 December, fireworks go up over the harbour from the end of the pier. It looks spectacular for little cost, since the effects system already does sparks and smoke.
+7. **Keep the cars she steals, and a respray to lose heat.** Her garage only holds cars bought at Gullhaven Motors. Let her drive any stolen car in to keep it for a fee, and add a paint booth to drive through, which changes its colour and takes a star of heat off. It makes a good find on the street worth keeping, and gives a chase another way to end.
+8. **Bigger police chases.** At four and five stars, a police helicopter with a searchlight and roadblocks across the main roads. The heat system has five levels, but the top two feel much like the third.
+9. **Take a stray home.** One befriended stray (any of the 25) can come and live with her as a second companion beside Biscuit, and befriending all 25 unlocks a cat-and-dog outfit at Sandy Bottoms.
+10. **Try it on the real laptop and phone.** Every number above still comes from software rendering in CI. Playing it once on the machines it is for would show whether Auto picks the right setting and whether the controls reach the thumbs, more than any measurement here.
+
+Smaller ideas for later: a tram across the High Bridge between the old town and downtown, a photo mode challenge (find and frame five sights), and a fishing spot at the end of the pier.
+
+Things deliberately left out: missions with stories (the brief rules them out), online play (it needs a server and accounts), and anything that copies a real game's look or names.
