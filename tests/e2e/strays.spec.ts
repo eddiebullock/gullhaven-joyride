@@ -140,7 +140,8 @@ test('strays: at home, petted, a friend that tags along, and out of the way of a
     s.dur = 999;
     return { id: s.id, x: s.pos.x, y: s.pos.y, z: s.pos.z };
   });
-  await page.evaluate(([x, z]) => (window as any).__game.teleport(x - 3, z - 34), [target.x, target.z]);
+  // beside where the car will be, well inside the reach for getting in
+  await page.evaluate(([x, z]) => (window as any).__game.teleport(x - 2.4, z - 30), [target.x, target.z]);
   await simWait(page, 0.3);
   await page.evaluate(([x, z]) => {
     const g = (window as any).__game;
@@ -150,7 +151,7 @@ test('strays: at home, petted, a friend that tags along, and out of the way of a
     v.place(x, y + 0.6, z - 30, 0);
   }, [target.x, target.z]);
   await simWait(page, 0.3);
-  await page.evaluate(() => (window as any).__game.enterNearest());
+  expect(await page.evaluate(() => (window as any).__game.enterNearest())).toBe(true);
   await page.waitForFunction(() => (window as any).__game.state().hero.state === 'driving', null, { timeout: 180_000 });
   await page.evaluate(([x, z]) => {
     const g = (window as any).__game.game;
