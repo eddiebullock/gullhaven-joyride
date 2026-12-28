@@ -146,7 +146,7 @@ export class Life {
       props.onSmash = (kind, x, y, z, byPlayer) => {
         const p = _v.set(x, y, z);
         const vol = this.near(p);
-        const sfx = kind === 'bin' ? 'bin' : kind === 'cone' ? 'pop' : kind === 'lamp' ? 'crunch' : kind === 'barrel' ? 'thud' : 'crunch';
+        const sfx = kind === 'bin' ? 'bin' : kind === 'cone' || kind === 'ball' ? 'pop' : kind === 'lamp' ? 'crunch' : kind === 'barrel' || kind === 'bale' ? 'thud' : 'crunch';
         if (vol > 0) h.audio.play(sfx, { volume: vol, pitch: 0.85 + Math.random() * 0.3 });
         if (kind === 'lamp') {
           h.fx.impact(x, y + 1, z, 1.5);

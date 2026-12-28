@@ -9,6 +9,7 @@
 // zooAnimals.ts.
 
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { groundDistance } from '../core/lod';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { Rng } from '../core/rng';
 import type { Lot } from './buildings';
@@ -69,6 +70,8 @@ export class Zoo {
   private body: RAPIER.RigidBody;
   private rng = new Rng(SEED ^ 0x200);
   private detail: Mesh[] = [];
+  private tiles: Mesh[] = [];
+  private viewDistance = Infinity;
   private fountain: Mesh | null = null;
   private t = 0;
   private lastCull = { x: 1e9, z: 1e9 };
@@ -96,6 +99,8 @@ export class Zoo {
     for (const m of this.g.meshes(mat)) {
       m.castShadow = true;
       m.receiveShadow = true;
+      m.geometry.computeBoundingBox();
+      this.tiles.push(m);
       this.root.add(m);
     }
     for (const m of this.fine.meshes(mat)) {
@@ -141,10 +146,18 @@ export class Zoo {
       if (!s) continue;
       m.visible = Math.hypot(s.center.x - x, s.center.z - z) - s.radius < range;
     }
+    // past the fog's far distance (zoomed in or not) it is all fog: from the
+    // old town's beach the island's far tiles are in the camera's reach but not in sight
+    const far = this.viewDistance + 20;
+    for (const m of this.tiles) {
+      const b = m.geometry.boundingBox;
+      if (b) m.visible = groundDistance(b, x, z) < far;
+    }
   }
 
   /** The fog's far distance: small things are drawn out to under a third of it (126 m on Low, 192 on Medium). */
   setViewDistance(d: number): void {
+    this.viewDistance = d;
     this.detailRange = Math.min(240, Math.max(110, d * 0.3));
     this.lastCull = { x: 1e9, z: 1e9 };
   }
@@ -670,9 +683,9 @@ export class Zoo {
     for (const prop of p.props ?? []) this.prop(prop);
     if (p.trees) for (const [tx, tz] of penTrees(p)) this.tree(p.trees.kind, tx, tz);
     // the board outside, on two posts
-    const [sx, sz, syaw] = p.sign;
     const cell = this.signs.pen.get(p.id);
-    if (cell) {
+    if (cell && p.sign) {
+      const [sx, sz, syaw] = p.sign;
       const sy = this.ground(sx, sz);
       const fx = Math.sin(syaw);
       const fz = Math.cos(syaw);

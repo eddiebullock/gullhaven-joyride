@@ -33,7 +33,7 @@ const CAR_NOTICE = 45;
 const WHITE = 0xffffff;
 
 /** The sounds the animals make (the game plays them by distance). */
-export type ZooSound = 'roar' | 'trumpet' | 'howl' | 'bleat' | 'squawk' | 'thump' | 'quack' | 'cluck' | 'oink' | 'grunt' | 'woof';
+export type ZooSound = 'roar' | 'trumpet' | 'howl' | 'bleat' | 'squawk' | 'thump' | 'quack' | 'cluck' | 'oink' | 'grunt' | 'woof' | 'moo' | 'neigh';
 
 /** Each kind's big moment, and how far it carries. */
 const SPECIAL_SOUND: Partial<Record<Species, [ZooSound, number, number]>> = {
@@ -49,6 +49,8 @@ const SPECIAL_SOUND: Partial<Record<Species, [ZooSound, number, number]>> = {
   penguin: ['squawk', 0.45, 0.4],
   chicken: ['cluck', 1, 0.5],
   duck: ['quack', 1, 0.5],
+  cow: ['moo', 1, 0.75],
+  horse: ['neigh', 1, 0.8],
 };
 /** Everyday noises: the sound, its pitch, and about how often (seconds). */
 const CALLS: Partial<Record<Species, [ZooSound, number, number]>> = {
@@ -63,6 +65,8 @@ const CALLS: Partial<Record<Species, [ZooSound, number, number]>> = {
   sealion: ['woof', 1.25, 30],
   monkey: ['squawk', 1.5, 35],
   rhino: ['grunt', 1.1, 80],
+  cow: ['moo', 1, 50],
+  horse: ['neigh', 1, 90],
 };
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -333,6 +337,8 @@ export class ZooAnimals {
     physics: Physics | null,
     trail: readonly { x: number; z: number }[],
     seed: number,
+    /** The zoo's pens, and any others (the fields of the farm on the Downs). */
+    pens: readonly Pen[] = PENS,
   ) {
     this.physics = physics;
     this.rng = new Rng(seed);
@@ -340,7 +346,7 @@ export class ZooAnimals {
     for (const id of Object.keys(SPECIES) as Species[]) this.kinds.set(id, makeKind(SPECIES[id]));
     const counts = [0, 0, 0];
     let id = 0;
-    for (const pen of PENS) {
+    for (const pen of pens) {
       const info = this.penInfo(pen);
       this.pens.push(info);
       for (const [sp, n] of pen.animals) {
@@ -498,6 +504,7 @@ export class ZooAnimals {
           circles.push({ x: q.x, z: q.z, r: 3.2 });
           break;
         case 'coop':
+        case 'ark':
           circles.push({ x: q.x, z: q.z, r: 1.8 });
           break;
         case 'frame':
@@ -519,6 +526,7 @@ export class ZooAnimals {
       const ez = (along ? b.w : b.d) / 2 + 0.6;
       rects.push({ x0: b.x - ex, z0: b.z - ez, x1: b.x + ex, z1: b.z + ez });
     }
+    for (const [bx0, bz0, bx1, bz1] of pen.blocks ?? []) rects.push({ x0: bx0 - 0.6, z0: bz0 - 0.6, x1: bx1 + 0.6, z1: bz1 + 0.6 });
     for (const id of pen.inside ?? []) {
       const q = PEN_BY_ID[id];
       if (q) rects.push({ x0: q.rect[0] - 1, z0: q.rect[1] - 1, x1: q.rect[2] + 1, z1: q.rect[3] + 1 });

@@ -22,7 +22,8 @@ test('Wildacre Zoo: the bridge, the safari and the farm', async ({ page }) => {
   let s = await state(page);
   console.log('zoo', JSON.stringify({ animals: s.zooAnimals, species: s.zooSpecies }));
   expect(s.zooAnimals).toBeGreaterThan(240);
-  expect(s.zooSpecies).toBe(34);
+  // 34 kinds in the zoo, and the farm's cows and horses on the Downs
+  expect(s.zooSpecies).toBe(36);
 
   // the Harbour Bridge: a point a third of the way along, high over the water
   const deck = await page.evaluate(() => {

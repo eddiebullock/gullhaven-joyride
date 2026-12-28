@@ -18,6 +18,8 @@ import { baseHeight, Terrain } from './terrain';
 import { surfaceTextures } from './textures';
 import { Water } from './water';
 import { Zoo } from './zoo';
+import { Farm } from './farm';
+import { BALES } from './farmPlan';
 
 type Progress = (f: number, msg: string) => void;
 
@@ -56,6 +58,7 @@ export class City implements WorldLike {
   readonly highwater: Highwater;
   readonly ship: Ship;
   readonly zoo: Zoo;
+  readonly farm: Farm;
 
   private constructor(parts: {
     terrain: Terrain;
@@ -68,6 +71,7 @@ export class City implements WorldLike {
     highwater: Highwater;
     ship: Ship;
     zoo: Zoo;
+    farm: Farm;
   }) {
     this.terrain = parts.terrain;
     this.roads = parts.roads;
@@ -79,8 +83,9 @@ export class City implements WorldLike {
     this.highwater = parts.highwater;
     this.ship = parts.ship;
     this.zoo = parts.zoo;
-    this.lots = [...this.buildings.lots, ...this.highwater.lots, ...this.ship.lots, ...this.zoo.lots];
-    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root, this.highwater.root, this.ship.root, this.zoo.root);
+    this.farm = parts.farm;
+    this.lots = [...this.buildings.lots, ...this.highwater.lots, ...this.ship.lots, ...this.zoo.lots, ...this.farm.lots];
+    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root, this.highwater.root, this.ship.root, this.zoo.root, this.farm.root);
 
     for (const [id, l] of Object.entries(LANDMARKS)) {
       this.landmarks[id] = { x: l.x, y: this.heightAt(l.x, l.z), z: l.z, yaw: l.yaw };
@@ -115,13 +120,15 @@ export class City implements WorldLike {
     const ship = new Ship(physics, terrain.heightAt(SHIP.ramp.x, (SHIP.ramp.z0 + SHIP.ramp.z1) / 2), signs);
     await step(0.91, 'Opening the zoo');
     const zoo = new Zoo(physics, terrain, roads);
+    await step(0.925, 'Planting the farm');
+    const farm = new Farm(physics, terrain);
     await step(0.94, 'Filling the sea');
     const water = new Water(terrain);
     // ray casts only see colliders after a step: let the static town register
     // so props and gulls can find the ground, decks and rooftops
     physics.world.step();
-    const props = new Smashables(physics, roads.walkways, buildings.shops, features);
-    const city = new City({ terrain, roads, buildings, water, features, signs, props, highwater, ship, zoo });
+    const props = new Smashables(physics, roads.walkways, buildings.shops, features, BALES.map((b) => ({ kind: 'bale' as const, ...b })));
+    const city = new City({ terrain, roads, buildings, water, features, signs, props, highwater, ship, zoo, farm });
     progress(1, 'Done');
     return city;
   }
@@ -229,6 +236,8 @@ export class City implements WorldLike {
   setViewDistance(d: number): void {
     this.viewDistance = d;
     this.zoo.setViewDistance(d);
+    this.farm.setViewDistance(d);
+    this.props.setViewDistance(d);
   }
 
   update(dt: number, _time: number, focusX: number, focusZ: number, zoom = 1): void {
@@ -240,6 +249,7 @@ export class City implements WorldLike {
     this.features.update(dt, focusX, focusZ, zoom);
     this.highwater.update(dt, focusX, focusZ);
     this.zoo.update(dt, focusX, focusZ, zoom);
+    this.farm.update(dt, focusX, focusZ, zoom);
     this.ship.update(dt);
     this.signs.update();
   }

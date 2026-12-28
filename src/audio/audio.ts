@@ -47,7 +47,9 @@ export type Sfx =
   | 'quack'
   | 'cluck'
   | 'oink'
-  | 'grunt';
+  | 'grunt'
+  | 'moo'
+  | 'neigh';
 
 export interface SfxOpts {
   volume?: number;
@@ -356,6 +358,17 @@ export class AudioSystem {
         // a hippo or a rhino: a deep blowing honk
         this.tone(out, t, 0.6, 'sawtooth', 90 * p, 60 * p, 0.2 * v, 0.05);
         this.noiseBurst(out, t, 0.5, 'lowpass', 400 * p, 150 * p, 0.25 * v, 1);
+        break;
+      case 'moo':
+        // a cow: a hum that opens out and sags away
+        this.tone(out, t, 0.3, 'sawtooth', 120 * p, 150 * p, 0.12 * v, 0.08);
+        this.tone(out, t + 0.25, 0.95, 'sawtooth', 150 * p, 112 * p, 0.15 * v, 0.03);
+        this.noiseBurst(out, t + 0.2, 0.9, 'lowpass', 520 * p, 260 * p, 0.12 * v, 1.2);
+        break;
+      case 'neigh':
+        // a horse: a shaking whinny that falls, then a snort
+        for (let i = 0; i < 9; i++) this.tone(out, t + i * 0.06, 0.07, 'sawtooth', (980 - i * 55) * p * (i % 2 ? 0.93 : 1.05), (900 - i * 55) * p, 0.06 * v, 0.008);
+        this.noiseBurst(out, t + 0.62, 0.22, 'bandpass', 700 * p, 380 * p, 0.14 * v, 1.5);
         break;
       case 'gull':
         for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.16, 0.14, 'sine', 1900 * p, 1100 * p, 0.06 * v, 0.02);

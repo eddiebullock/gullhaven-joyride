@@ -1,7 +1,7 @@
 // Landmarks and set dressing: the pier and its big wheel, the lighthouse,
-// dock cranes and containers, beach huts, palms, railings, ramps, the market
-// square, the airfield on the Downs, and the street lamps with their pools
-// of light.
+// dock cranes and containers, beach huts, parasols, bunting, fishing boats,
+// palms, railings, ramps, the market square, the airfield on the Downs, and
+// the street lamps with their pools of light.
 
 import {
   AdditiveBlending,
@@ -21,11 +21,13 @@ import {
 import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { Rng } from '../core/rng';
+import { FARM_BOUNDS } from './farmPlan';
 import { ChunkBuilder, GeoBuilder, SURFACES } from './geo';
-import { AIRFIELD, HARBOUR_BRIDGE_QUAY, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, SHIP, ZONES } from './layout';
+import { AIRFIELD, DROP_ZONE, HARBOUR_BRIDGE_QUAY, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, SHIP, ZONES } from './layout';
 import { NIGHT, worldMaterial } from './materials';
 import { InstancedLod } from './instancedLod';
 import { ShadowShape } from './shadowProxy';
+import type { PropKind } from './props';
 import type { Road, RoadNetwork } from './roads';
 import type { Terrain } from './terrain';
 
@@ -73,6 +75,8 @@ export class Landmarks {
   readonly streetLamps: { base: Vector3; yaw: number; collider: RAPIER.Collider; pool: number }[] = [];
   lampMesh: InstancedMesh | null = null;
   poolMesh: InstancedMesh | null = null;
+  /** Deckchairs and beach balls on the sand, for world/props.ts to make loose. */
+  readonly beachProps: { kind: PropKind; x: number; z: number; yaw: number }[] = [];
 
   constructor(
     private physics: Physics,
@@ -87,6 +91,9 @@ export class Landmarks {
     this.containers();
     this.beachHuts();
     this.promenade();
+    this.beachDay();
+    this.bunting();
+    this.boats();
     this.marketSquare();
     this.ramps_();
     for (const h of HELIPADS) this.helipad(h.x, h.z);
@@ -602,6 +609,109 @@ export class Landmarks {
     }
   }
 
+  /**
+   * A day at the beach: towels on the sand below the huts, and striped
+   * parasols, deckchairs and beach balls beside them (loose props, made by
+   * world/props.ts), kept clear of the pier and the two beach ramps.
+   */
+  private beachDay(): void {
+    const rng = new Rng(SEED ^ 0xbeac);
+    const towels = [0xf4d68a, 0x9ec4d8, 0xe8a49a, 0xc8dba6, 0xffffff, 0xd8412f];
+    let n = 0;
+    for (let x = -104; x < 148; x += rng.range(11, 17)) {
+      if (x > 16 && x < 64) continue;
+      if (Math.abs(x + 64) < 9 || Math.abs(x - 106) < 9) continue;
+      // the dry sand between the huts (z 213) and the water's edge (about z 234)
+      const z = rng.range(219, 222.5);
+      const y = this.ground(x, z);
+      if (y < 0.9 || this.terrain.coastDistance(x, z) < 6) continue;
+      const g = this.g.at(x, z);
+      // the parasol (a loose prop: a car bowls it over)
+      this.beachProps.push({ kind: 'parasol', x, z, yaw: rng.range(0, Math.PI * 2) });
+      // a towel or two on the sand
+      for (let t = 0; t < 1 + (n % 2); t++) {
+        const tx = x + (t ? 1.3 : -1.2) + rng.range(-0.3, 0.3);
+        const tz = z + rng.range(0.2, 1.2);
+        g.box(tx, this.ground(tx, tz) + 0.03, tz, 0.9, 0.03, 1.8, rng.pick(towels), { surf: SURFACES.fabric }, rng.range(-0.3, 0.3));
+      }
+      // deckchairs facing the sea, and now and then a beach ball
+      const dry = (px: number, pz: number) => this.ground(px, pz) > 0.8 && this.terrain.coastDistance(px, pz) > 3;
+      for (const dx of [-1.4, 1.4]) {
+        const yaw = rng.range(-0.3, 0.3);
+        if (rng.chance(0.25) || !dry(x + dx, z + 2.6)) continue;
+        this.beachProps.push({ kind: 'deckchair', x: x + dx, z: z + 2.6, yaw });
+      }
+      const bx = x + rng.range(-3, 3);
+      const bz = z + rng.range(1.5, 4);
+      if (n % 3 === 1 && dry(bx, bz)) this.beachProps.push({ kind: 'ball', x: bx, z: bz, yaw: 0 });
+      n++;
+    }
+  }
+
+  /** Bunting along the promenade: strings of little flags sagging between tall poles. */
+  private bunting(): void {
+    const z = 204.6;
+    const cols = [PALETTE.postbox, PALETTE.marmalade, 0xf4d68a, PALETTE.seaGlass, 0x5b8fd8, 0xffffff];
+    const poles: number[] = [];
+    for (let x = -126; x <= 158; x += 18) if (!(x > 22 && x < 58) && this.ground(x, z) > 1.5) poles.push(x);
+    let flag = 0;
+    for (const x of poles) {
+      const y = this.ground(x, z);
+      this.g.at(x, z).box(x, y + 2.4, z, 0.12, 4.8, 0.12, PALETTE.seaGlass, { surf: SURFACES.metal });
+      this.boxCollider(x, y + 2.4, z, 0.16, 4.8, 0.16);
+    }
+    for (let i = 1; i < poles.length; i++) {
+      const x0 = poles[i - 1]!;
+      const x1 = poles[i]!;
+      if (x1 - x0 > 20) continue;
+      const y0 = this.ground(x0, z) + 4.7;
+      const y1 = this.ground(x1, z) + 4.7;
+      const g = this.g.at((x0 + x1) / 2, z);
+      const at = (t: number) => new Vector3(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 1.1, z);
+      const seg = 6;
+      for (let k = 0; k < seg; k++) g.beam(at(k / seg), at((k + 1) / seg), 0.02, 0.02, 0xf2f0ea, { surf: SURFACES.plain });
+      const nFlags = Math.floor((x1 - x0) / 0.7);
+      for (let k = 1; k < nFlags; k++) {
+        const t = k / nFlags;
+        const p = at(t);
+        const c = cols[flag++ % cols.length]!;
+        const a = new Vector3(p.x - 0.17, p.y, z);
+        const b = new Vector3(p.x + 0.17, p.y, z);
+        const tip = new Vector3(p.x, p.y - 0.36, z);
+        g.tri(a, b, tip, c, 0, undefined, undefined, SURFACES.fabric);
+        g.tri(b, a, tip, c, 0, undefined, undefined, SURFACES.fabric);
+      }
+    }
+  }
+
+  /** A few fishing boats moored in the harbour, east of the quay. */
+  private boats(): void {
+    const spots: [number, number, number, number][] = [
+      [214, 196, 0.1, 0x2e5a8a],
+      [222, 204, -0.15, 0xd8412f],
+      [214, 214, 0.05, 0x2e5a4a],
+      [228, 222, 0.2, 0xf2f0ea],
+    ];
+    for (const [x, z, yaw, hull] of spots) {
+      // only on open water
+      if ([[0, 0], [0, 4], [0, -4]].some(([dx, dz]) => this.ground(x + dx!, z + dz!) > -1)) continue;
+      const g = this.g.at(x, z);
+      g.pushTRS(x, 0, z, yaw);
+      g.box(0, 0.1, 0, 2.6, 1.2, 7, hull, { surf: SURFACES.paint, taperX: 1.15, bevel: 0.1 });
+      g.box(0, 0.35, 3.6, 1.6, 0.7, 1.4, hull, { surf: SURFACES.paint, taperX: 0.3, taperZ: 0.5 });
+      g.box(0, 0.72, 0, 2.8, 0.1, 7.2, 0xf6f2ea, { surf: SURFACES.wood });
+      g.box(0, 1.6, -1.2, 1.7, 1.7, 2.0, 0xf6f2ea, { surf: SURFACES.paint });
+      g.box(0, 1.9, -0.18, 1.5, 0.7, 0.05, 0x2c3e5c, { surf: SURFACES.window, glow: 0.3, unitUV: true });
+      g.box(0, 2.5, -1.2, 1.9, 0.12, 2.2, hull, { surf: SURFACES.paint });
+      g.box(0, 3.6, 1.2, 0.1, 5.4, 0.1, 0x5a4a3a, { surf: SURFACES.wood });
+      g.box(0, 2.4, 2.4, 0.06, 0.06, 2.4, 0x5a4a3a, { surf: SURFACES.wood });
+      g.box(0.5, 0.95, 2.2, 1.0, 0.4, 1.0, 0x8a9a6a, { surf: SURFACES.fabric });
+      g.box(-0.6, 0.9, 2.6, 0.6, 0.3, 0.6, 0xf2932e, { surf: SURFACES.plain });
+      g.pop();
+      this.boxCollider(x, 0.6, z, 2.8, 2.2, 7.4, yaw);
+    }
+  }
+
   private promenade(): void {
     // railing between the promenade and the beach
     const z = 205.5;
@@ -965,6 +1075,9 @@ export class Landmarks {
       if (clear < 3 || clear > 45) continue;
       if (this.terrain.coastDistance(x, z) < 10) continue;
       if (ZONES.some((zn) => zn.reserve && x > zn.x0 - 14 && x < zn.x1 + 14 && z > zn.z0 - 14 && z < zn.z1 + 14)) continue;
+      // (the farm plants its own, round its fields, and the Drop Zone's target is open grass)
+      if (Math.hypot(x - DROP_ZONE.x, z - DROP_ZONE.z) < DROP_ZONE.clear) continue;
+      if (x > FARM_BOUNDS.x0 - 3 && x < FARM_BOUNDS.x1 + 3 && z > FARM_BOUNDS.z0 - 3 && z < FARM_BOUNDS.z1 + 3) continue;
       // not on the ridges' rock faces
       const slope = Math.abs(this.ground(x + 2, z) - this.ground(x - 2, z)) + Math.abs(this.ground(x, z + 2) - this.ground(x, z - 2));
       if (slope > 2.2) continue;

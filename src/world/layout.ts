@@ -446,6 +446,13 @@ export const CAMP = {
   parade: { x: 560, z: -600 },
 } as const;
 
+/**
+ * Drop Zone's target on the Downs (challenges/challenges.ts): open grass west
+ * of Hollin Farm, 148 m from the start ring on the runway, kept clear of trees.
+ * (It was in the middle of the Downs, where the farm's wheat now grows.)
+ */
+export const DROP_ZONE = { x: -196, z: -540, clear: 34 } as const;
+
 /** The airfield on the Downs: a runway running east and west, the apron, hangars and tower to the south of it. */
 export const AIRFIELD = {
   runway: { x0: -196, x1: 196, z: -482, width: 26 },

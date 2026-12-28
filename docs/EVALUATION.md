@@ -279,6 +279,14 @@ Asked for the whole map bigger and more detailed, with a massive zoo full of ani
 - **Calls and the map** (decision 127): ten synthesised animal calls, and the pens painted on both maps.
 - **The render budget** (decision 127): bins, barrels and lamp posts lost a few sides each, which saves about 15k triangles in every view. With the zoo in, Low stays under 400k everywhere measured.
 
+### Round twelve (more detail: Hollin Farm)
+
+The Downs were the emptiest part of the map: grass between the runway and the ring road. Decision 128 puts Hollin Farm there. It has a patchwork of fields behind dry-stone walls, sheep, pigs, hens and ducks, horses, and cows (two new kinds for the animal system), a wheat field to drive through, a hay meadow with round bales to bowl over, a farmyard with a farmhouse, two barns, a stable block and a silo, and wind turbines turning on the ridge behind. The Drop Zone's target moved to open grass beside it. Low stays under 400k triangles at every spot on the Downs.
+
+### Round thirteen (the beach, bunting and boats)
+
+Smaller touches round the old town, from decision 129. The beach has parasols, towels, deckchairs and beach balls, and all but the towels go flying when she drives through. Bunting hangs along the promenade, and fishing boats lie moored in the harbour. The new props pushed Medium just over 200 draw calls in town. A count of one frame's draw calls found the farm and the zoo being drawn from the town in the band between the fog's far edge and the camera's reach, where everything is fog-coloured. With those skipped, and the grade folded into the output pass, Medium is under 200 at the pier, the front, the beach and the spawn.
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.
@@ -305,7 +313,7 @@ The brief puts driving feel first, then never breaking, looking good, toys every
 9. **Take a stray home.** One befriended stray (any of the 25) can come and live with her as a second companion beside Biscuit, and befriending all 25 unlocks a cat-and-dog outfit at Sandy Bottoms.
 10. **Try it on the real laptop and phone.** Every number above still comes from software rendering in CI. Playing it once on the machines it is for would show whether Auto picks the right setting and whether the controls reach the thumbs, more than any measurement here.
 
-After the zoo, the plan is more detail across the rest of the map, starting with farms on the Downs whose sheep and cows use the zoo's animals, then smaller touches round town.
+The zoo, the farm and the touches round town (things on the beach, bunting, boats in the harbour) are done (decisions 122 to 129).
 
 Smaller ideas for later: a tram across the High Bridge between the old town and downtown, a photo mode challenge (find and frame five sights), and a fishing spot at the end of the pier.
 

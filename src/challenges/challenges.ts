@@ -27,7 +27,7 @@ import {
 import type { EventBus } from '../core/events';
 import type { SaveData } from '../core/save';
 import type { WorldLike } from '../core/types';
-import { SHIP } from '../world/layout';
+import { DROP_ZONE, SHIP } from '../world/layout';
 import type { Vehicle } from '../vehicles/vehicle';
 import {
   followsLine,
@@ -121,8 +121,8 @@ const SURVIVE_MEDALS: Medals = [40, 75, 120];
  * timed onto the middle (DECISIONS 105).
  */
 const DROP_MEDALS: Medals = [25, 10, 3];
-/** Open grass on the Downs, flat and clear of trees, houses and roads for 34 m round. */
-export const DROP_TARGET = { x: 110, z: -550 };
+/** Open grass on the Downs beside the farm, flat and clear of trees, houses, walls and roads for 34 m round. */
+export const DROP_TARGET = { x: DROP_ZONE.x, z: DROP_ZONE.z };
 /** She must leave the aircraft at least this high above the ground. */
 const DROP_MIN = 20;
 

@@ -47,7 +47,8 @@ import { el } from './ui/dom';
 import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS, SEED, SHIP } from './world/layout';
 import { Strays, type Stray, type StraySound } from './world/strays';
 import { ZooAnimals } from './world/zooAnimals';
-import { zooAreas } from './world/zooPlan';
+import { FARM_PENS, FARM_YARD, farmAreas } from './world/farmPlan';
+import { PENS, zooAreas } from './world/zooPlan';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -392,7 +393,9 @@ export class Game {
     this.events.on('explosion', (e) => this.strays.scare(e.x, e.z, 60));
     if ('zoo' in this.world) {
       const trail = this.world.roads?.roads.find((r) => r.def.name === 'Safari Trail');
-      this.zooAnimals = new ZooAnimals((x, z) => this.world.heightAt(x, z), this.physics, trail?.pts ?? [], SEED + 211);
+      // the farm's fields on the Downs are pens too, after the zoo's (so the zoo's animals are as they were)
+      const pens = 'farm' in this.world ? [...PENS, ...FARM_PENS] : PENS;
+      this.zooAnimals = new ZooAnimals((x, z) => this.world.heightAt(x, z), this.physics, trail?.pts ?? [], SEED + 211, pens);
       this.scene.add(this.zooAnimals.root);
       this.zooAnimals.onSound = (sound, x, y, z, pitch, loud) => {
         const d = Math.hypot(x - this.cam.camera.position.x, y - this.cam.camera.position.y, z - this.cam.camera.position.z);
@@ -1035,7 +1038,8 @@ export class Game {
       ...place('launch', 'Jumpers Point', false, 0, -16),
       ...place('crane', 'The Quay', false, -46, 60),
       ...(w.ship ? [{ name: 'Big Biscuit', x: (SHIP.stern + SHIP.tip) / 2, z: SHIP.z1 + 12, big: false }] : []),
-      ...place('downs', DISTRICTS.downs.name, true),
+      ...place('downs', DISTRICTS.downs.name, true, 0, -88),
+      ...('farm' in w ? [{ name: 'Hollin Farm', x: (FARM_YARD.x0 + FARM_YARD.x1) / 2, z: (FARM_YARD.z0 + FARM_YARD.z1) / 2, big: false }] : []),
       ...place('notch', 'The Notch', false, 34, 0),
       ...place('runway', 'Airfield', false, 170, 36),
       ...place('highwater', DISTRICTS.city.name, true, 0, -10),
@@ -1060,7 +1064,7 @@ export class Game {
       moorings: w.vehicleSpawns.filter((s) => s.kind === 'skipjack').map((s) => ({ x: s.pose.x, z: s.pose.z })),
       runways: w.roads ? [AIRFIELD.runway] : [],
       planes: w.vehicleSpawns.filter((s) => s.kind === 'puffin').map((s) => ({ x: s.pose.x, z: s.pose.z, yaw: s.pose.yaw })),
-      areas: this.zooAnimals ? zooAreas() : [],
+      areas: [...(this.zooAnimals ? zooAreas() : []), ...('farm' in w ? farmAreas() : [])],
     };
     return this.mapDataCache;
   }

@@ -42,7 +42,9 @@ export type Species =
   | 'rhino'
   | 'antelope'
   | 'ostrich'
-  | 'camel';
+  | 'camel'
+  | 'cow'
+  | 'horse';
 
 /** What the ground of a pen is painted (world/terrain.ts). */
 export type Floor = 'grass' | 'sand' | 'savanna' | 'dirt' | 'snow' | 'bark' | 'mud';
@@ -92,7 +94,9 @@ export type PenProp =
   | { kind: 'hutch'; x: number; z: number; yaw: number }
   | { kind: 'coop'; x: number; z: number; yaw: number }
   | { kind: 'feeder'; x: number; z: number }
-  | { kind: 'boulder'; x: number; z: number; r: number };
+  | { kind: 'boulder'; x: number; z: number; r: number }
+  | { kind: 'ark'; x: number; z: number; yaw: number }
+  | { kind: 'apple'; x: number; z: number };
 
 export interface Pen {
   id: string;
@@ -119,8 +123,10 @@ export interface Pen {
   trees?: { kind: TreeKind; n: number };
   props?: PenProp[];
   animals: [Species, number][];
-  /** The board outside: x, z and the way it faces. */
-  sign: [number, number, number];
+  /** The board outside: x, z and the way it faces (none for a farm field). */
+  sign?: [number, number, number];
+  /** Buildings and such standing in it, which its animals keep out of: x0, z0, x1, z1. */
+  blocks?: [number, number, number, number][];
   /** Other pens inside this one: its animals keep out of them (the farm's sty and paddock). */
   inside?: string[];
 }

@@ -1,5 +1,6 @@
-// Things to smash: litter bins, sandwich boards, benches, cones, crates and
-// barrels are loose physics bodies that sleep until something hits them;
+// Things to smash: litter bins, sandwich boards, benches, cones, crates,
+// barrels, the beach's parasols, deckchairs and balls, and the farm's round
+// bales are loose physics bodies that sleep until something hits them;
 // street lamps snap off and topple when a car hits them hard. Each kind is
 // one instanced mesh. Knocked-about props far from Smal quietly tidy
 // themselves back into place.
@@ -16,7 +17,7 @@ import { HARBOUR_BRIDGE_QUAY, HELIPAD, SEED, ZONES } from './layout';
 import { worldMaterial } from './materials';
 import type { Walkway } from './roads';
 
-export type PropKind = 'bin' | 'board' | 'bench' | 'cone' | 'crate' | 'barrel';
+export type PropKind = 'bin' | 'board' | 'bench' | 'cone' | 'crate' | 'barrel' | 'bale' | 'deckchair' | 'ball' | 'parasol';
 
 interface KindDef {
   geo: () => BufferGeometry;
@@ -24,6 +25,9 @@ interface KindDef {
   mass: number;
   /** Height of the body centre above the ground. */
   lift: number;
+  /** Bounce (default 0.2), and continuous collision for small fast things. */
+  restitution?: number;
+  ccd?: boolean;
 }
 
 const DEFS: Record<PropKind, KindDef> = {
@@ -104,6 +108,92 @@ const DEFS: Record<PropKind, KindDef> = {
     mass: 38,
     lift: 0.49,
   },
+  bale: {
+    // a round bale of hay lying on its side (the farm's meadow): it rolls
+    geo: () => {
+      const g = new GeoBuilder();
+      g.cylinder(0, 0, 0, 0.75, 1.2, 12, 0xd8b85e, 'x', 0xe6ca78, 0.75, 0, SURFACES.fabric);
+      for (const x of [-0.3, 0.3]) g.cylinder(x, 0, 0, 0.765, 0.05, 12, 0xc8a850, 'x', 0xc8a850, 0.765, 0, SURFACES.fabric);
+      return g.build();
+    },
+    collider: () => R.ColliderDesc.cylinder(0.6, 0.75).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }),
+    mass: 180,
+    lift: 0.75,
+  },
+  deckchair: {
+    // a striped deckchair on the beach, leaning back
+    geo: () => {
+      const g = new GeoBuilder();
+      for (const x of [-0.3, 0.3]) {
+        g.beam(new Vector3(x, -0.3, 0.35), new Vector3(x, 0.32, -0.35), 0.04, 0.04, 0xb08a58, { surf: SURFACES.wood });
+        g.beam(new Vector3(x, -0.3, -0.2), new Vector3(x, 0.05, 0.3), 0.04, 0.04, 0xb08a58, { surf: SURFACES.wood });
+      }
+      const stripes = [0xd8412f, 0xf6f2ea, 0x5b8fd8, 0xf6f2ea, 0xd8412f];
+      stripes.forEach((c, k) => {
+        const x = -0.26 + k * 0.13;
+        g.beam(new Vector3(x, 0.3, -0.33), new Vector3(x, -0.12, 0.25), 0.13, 0.02, c, { surf: SURFACES.fabric });
+      });
+      return g.build();
+    },
+    collider: () => R.ColliderDesc.cuboid(0.32, 0.3, 0.38),
+    mass: 7,
+    lift: 0.3,
+  },
+  parasol: {
+    // a beach parasol: a pole and a canopy of red and white panels
+    geo: () => {
+      const g = new GeoBuilder();
+      g.cylinder(0, 0, 0, 0.035, 2.4, 5, 0xf2f0ea, 'y', 0xf2f0ea, 0.035, 0, SURFACES.metal);
+      const segs = 8;
+      const r = 1.3;
+      const apex = new Vector3(0, 1.55, 0);
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k / segs) * Math.PI * 2;
+        const a1 = ((k + 1) / segs) * Math.PI * 2;
+        const p0 = new Vector3(Math.sin(a0) * r, 1.15, Math.cos(a0) * r);
+        const p1 = new Vector3(Math.sin(a1) * r, 1.15, Math.cos(a1) * r);
+        const c = k % 2 ? 0xf6f2ea : [0xd8412f, 0x5fb8a5, 0xf2932e, 0x5b8fd8][Math.floor(k / 2)]!;
+        g.tri(apex, p1, p0, c, 0, undefined, undefined, SURFACES.fabric);
+        g.tri(apex, p0, p1, c, 0, undefined, undefined, SURFACES.fabric);
+      }
+      return g.build();
+    },
+    collider: () => R.ColliderDesc.cylinder(1.2, 0.12),
+    mass: 4,
+    lift: 1.2,
+  },
+  ball: {
+    // a beach ball: light and bouncy, with coloured panels
+    geo: () => {
+      const g = new GeoBuilder();
+      const cols = [0xd8412f, 0xf6f2ea, 0x5b8fd8, 0xf4d030, 0xf6f2ea, 0x5fb8a5];
+      const r = 0.35;
+      const segs = 6;
+      const rings = 5;
+      const pt = (i: number, j: number) => {
+        const a = (i / segs) * Math.PI * 2;
+        const b = (j / rings) * Math.PI;
+        return new Vector3(Math.sin(b) * Math.sin(a) * r, Math.cos(b) * r, Math.sin(b) * Math.cos(a) * r);
+      };
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < rings; j++) {
+          const c = cols[i]!;
+          const a = pt(i, j);
+          const b = pt(i + 1, j);
+          const cc = pt(i + 1, j + 1);
+          const d = pt(i, j + 1);
+          if (j > 0) g.tri(a, cc, b, c, 0, undefined, undefined, SURFACES.gloss);
+          if (j < rings - 1) g.tri(a, d, cc, c, 0, undefined, undefined, SURFACES.gloss);
+        }
+      }
+      return g.build();
+    },
+    collider: () => R.ColliderDesc.ball(0.35),
+    mass: 1.2,
+    lift: 0.35,
+    restitution: 0.75,
+    ccd: true,
+  },
 };
 
 interface Prop {
@@ -146,6 +236,8 @@ export class Smashables {
     walkways: readonly Walkway[],
     shops: readonly ShopSpot[],
     private landmarks: Landmarks,
+    /** More loose things from elsewhere (the farm's round bales), placed after the town's. */
+    extra: readonly { kind: PropKind; x: number; z: number; yaw: number }[] = [],
   ) {
     const rng = new Rng(SEED + 77);
     const spots: { kind: PropKind; x: number; z: number; yaw: number; y?: number }[] = [];
@@ -197,14 +289,17 @@ export class Smashables {
       }
     }
 
+    // the beach's deckchairs and balls, then anything from elsewhere (after the town's, so those stay put)
+    spots.push(...landmarks.beachProps, ...extra);
     const counts = new Map<PropKind, number>();
     for (const s of spots) counts.set(s.kind, (counts.get(s.kind) ?? 0) + 1);
     const meshes = new Map<PropKind, InstancedMesh>();
     for (const [kind, n] of counts) {
       const m = new InstancedMesh(DEFS[kind].geo(), worldMaterial(), n);
+      m.name = `props: ${kind}`;
       m.castShadow = true;
       m.receiveShadow = true;
-      // instances move about; bounds would go stale
+      // instances move about: culled by a padded sphere once they are placed (below)
       m.frustumCulled = false;
       meshes.set(kind, m);
       this.root.add(m);
@@ -223,9 +318,10 @@ export class Smashables {
           .setLinearDamping(0.15)
           .setAngularDamping(0.4)
           .setCanSleep(true)
-          .setSleeping(true),
+          .setSleeping(true)
+          .setCcdEnabled(def.ccd ?? false),
       );
-      physics.world.createCollider(def.collider().setMass(def.mass).setFriction(0.7).setRestitution(0.2).setCollisionGroups(GROUPS.prop), body);
+      physics.world.createCollider(def.collider().setMass(def.mass).setFriction(0.7).setRestitution(def.restitution ?? 0.2).setCollisionGroups(GROUPS.prop), body);
       const mesh = meshes.get(s.kind)!;
       const index = used.get(s.kind) ?? 0;
       used.set(s.kind, index + 1);
@@ -235,6 +331,26 @@ export class Smashables {
     }
     landmarks.streetLamps.forEach((l, i) => this.lampByCollider.set(l.collider.handle, i));
     this.syncAll();
+    // each kind is culled as one: round where its props stand, with room for
+    // the ones knocked about (they tidy home before they get far)
+    for (const [kind, m] of meshes) {
+      m.count = used.get(kind) ?? 0;
+      m.computeBoundingSphere();
+      if (!m.boundingSphere) continue;
+      this.kindMeshes.push({ m, r: m.boundingSphere.radius });
+      m.boundingSphere.radius += 160;
+      m.frustumCulled = true;
+    }
+  }
+
+  /** Each kind's mesh, with the radius round its props' homes before padding. */
+  private kindMeshes: { m: InstancedMesh; r: number }[] = [];
+  /** Kinds with a prop knocked away from home (not yet tidied back). */
+  private loose = new Set<InstancedMesh>();
+  /** Fog's far distance: a kind wholly past it, all at home, is not drawn. */
+  private viewDistance = Infinity;
+  setViewDistance(d: number): void {
+    this.viewDistance = d;
   }
 
   /** Small casters only on High; fallen lamps follow the same rule. */
@@ -359,12 +475,19 @@ export class Smashables {
         const lv = p.body.linvel();
         if (lv.x * lv.x + lv.y * lv.y + lv.z * lv.z > 6) {
           p.hit = true;
+          this.loose.add(p.mesh);
           const t = p.body.translation();
           this.onSmash(p.kind, t.x, t.y, t.z, playerNear(t.x, t.z));
         }
       }
     }
     for (const m of touched) m.instanceMatrix.needsUpdate = true;
+    // the camera reaches 300 m past the fog, so frustum culling alone draws
+    // the farm's bales from the town; a kind whose props are all at home in the fog is skipped
+    for (const { m, r } of this.kindMeshes) {
+      const b = m.boundingSphere!;
+      m.visible = this.loose.has(m) || Math.hypot(b.center.x - fx, b.center.z - fz) - r < this.viewDistance + 20;
+    }
     for (let i = this.fallen.length - 1; i >= 0; i--) {
       const f = this.fallen[i]!;
       f.t += dt;
@@ -378,6 +501,8 @@ export class Smashables {
     this.tidyTimer -= dt;
     if (this.tidyTimer <= 0) {
       this.tidyTimer = 2;
+      this.loose.clear();
+      for (const p of this.props) if (p.hit) this.loose.add(p.mesh);
       for (const p of this.props) {
         if (!p.hit || !p.body.isSleeping()) continue;
         if (Math.hypot(p.home.x - fx, p.home.z - fz) < 140) continue;

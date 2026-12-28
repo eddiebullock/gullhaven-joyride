@@ -39,7 +39,8 @@ describe('zoo animals', () => {
     const zoo = new ZooAnimals(() => GROUND, null, trail(), 7);
     const planned = PENS.reduce((n, p) => n + p.animals.reduce((m, [, k]) => m + k, 0), 0);
     expect(zoo.count).toBe(planned);
-    expect(zoo.speciesCount).toBe(Object.keys(SPECIES).length);
+    expect(zoo.speciesCount).toBe(new Set(PENS.flatMap((p) => p.animals.map(([sp]) => sp))).size);
+    expect(zoo.speciesCount).toBe(Object.keys(SPECIES).length - 2);
     for (const a of zoo.animals) expect(inside(a)).toBeGreaterThan(0);
   });
 

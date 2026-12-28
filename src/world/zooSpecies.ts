@@ -1882,6 +1882,136 @@ function crocodile(): SpeciesDef {
   };
 }
 
+function cow(): SpeciesDef {
+  const { bones, rig } = quad({
+    hip: 0.95,
+    body: [0.8, 0.84, 1.75],
+    legX: 0.25,
+    frontZ: 0.62,
+    backZ: -0.64,
+    legTop: -0.26,
+    legW: 0.15,
+    foot: 'dark',
+    neck: { at: [0, 0.12, 0.8], len: 0.32, w: 0.38, d: 0.52 },
+    head: { at: [0, 0.0, 0.26], size: [0.34, 0.38, 0.56], box: true },
+    muzzle: { at: [0, -0.1, 0.52], size: [0.3, 0.22, 0.14], tone: 'belly' },
+    ears: { kind: 'flop', at: [0.22, 0.1, 0.02], s: 0.18 },
+    eyes: { at: [0.17, 0.08, 0.2], s: 0.04 },
+    tail: { at: [0, 0.3, -0.86], len: 0.85, w: 0.05, tuft: 'dark' },
+    jaw: { at: [0, -0.14, 0.32], size: [0.24, 0.08, 0.3] },
+  });
+  // a white blaze down the face (or the same colour, on a plain coat)
+  rig.box('head', [0, 0.04, 0.29], [0.16, 0.28, 0.02], 'mark', undefined, true);
+  // a bony back and hips
+  rig.box('body', [0, 0.36, -0.1], [0.42, 0.14, 1.3], 'coat');
+  // black patches on the first coat (the black and white one)
+  const patch = (at: V3, size: V3) => rig.parts.push({ bone: BONE.body, prim: BALL, at, size, tone: 'dark', coat: 0 });
+  patch([0.02, 0.1, 0.42], [0.84, 0.62, 0.56]);
+  patch([-0.03, 0.06, -0.12], [0.86, 0.7, 0.5]);
+  patch([0.03, 0.16, -0.55], [0.8, 0.5, 0.42]);
+  rig.parts.push({ bone: BONE.head, prim: BOX, at: [0, 0.1, 0.05], size: [0.36, 0.22, 0.4], tone: 'dark', coat: 0 });
+  // long horns on the second coat (the shaggy ginger one), a fringe and a shaggy coat
+  for (const s of [-1, 1]) rig.parts.push({ bone: BONE.head, prim: CONE, at: [0.28 * s, 0.2, 0.0], size: [0.07, 0.5, 0.07], tone: 0xe8dcc0, rot: [0.3, 0, -1.2 * s], coat: 1 });
+  rig.parts.push({ bone: BONE.head, prim: BOX, at: [0, 0.16, 0.2], size: [0.38, 0.14, 0.28], tone: 'coat', coat: 1 });
+  rig.parts.push({ bone: BONE.body, prim: BALL, at: [0, -0.06, 0], size: [0.9, 0.88, 1.8], tone: 'coat', coat: 1 });
+  return {
+    id: 'cow',
+    label: 'cow',
+    bones,
+    parts: rig.parts,
+    coats: [
+      { coat: 0xf2efe8, belly: 0xf0c8c0, dark: 0x1e1c1c, mark: 0xf2efe8 },
+      { coat: 0xb8642e, belly: 0x3a2a24, dark: 0x5a3018, mark: 0xb8642e },
+      { coat: 0x8a4a2a, belly: 0xe8c8b8, dark: 0x3a2018, mark: 0xf2ece0 },
+    ],
+    bodyY: 0.95,
+    motion: motion({ swing: 0.4, stride: 1.3, lieDrop: 0.52, neckRest: 0.9, neckGraze: 0.9, headRest: 0.3, headGraze: 0.5, tailUp: -1.4, tailSwish: 0.45, tailRate: 1.4, jaw: 0.4, bob: 0.03 }),
+    life: {
+      walk: 0.85,
+      run: 3.6,
+      acts: [
+        ['graze', 8, 6, 16],
+        ['walk', 3, 4, 10],
+        ['lie', 3, 12, 30],
+        ['idle', 2, 3, 8],
+        ['special', 0.5, 2, 3],
+      ],
+      water: 'no',
+      margin: 1.8,
+      shy: 2.5,
+      herd: 10,
+      special: 'yawn',
+      turn: 1.2,
+    },
+    size: [0.92, 1.06],
+    young: [0.17, 0.58],
+    solid: [0.4, 0.62, 0.9],
+  };
+}
+
+function horse(): SpeciesDef {
+  const { bones, rig } = quad({
+    hip: 1.22,
+    body: [0.64, 0.76, 1.62],
+    legX: 0.19,
+    frontZ: 0.56,
+    backZ: -0.56,
+    legTop: -0.22,
+    legW: 0.12,
+    foot: 0x2a2420,
+    neck: { at: [0, 0.18, 0.66], len: 0.82, w: 0.26, d: 0.46 },
+    head: { at: [0, 0.02, 0.3], size: [0.25, 0.3, 0.7], box: true },
+    muzzle: { at: [0, -0.06, 0.64], size: [0.22, 0.22, 0.16], tone: 'dark' },
+    ears: { kind: 'point', at: [0.08, 0.24, 0.0], s: 0.15 },
+    eyes: { at: [0.14, 0.08, 0.18], s: 0.04 },
+    tail: { at: [0, 0.24, -0.8], len: 0.8, w: 0.12, bushy: true },
+  });
+  for (const p of rig.parts) if (p.bone === BONE.tail) p.tone = 'dark';
+  // the mane along the top of the neck, a forelock, and dark lower legs
+  rig.box('neck', [0, 0.38, -0.2], [0.08, 0.92, 0.14], 'dark');
+  rig.box('head', [0, 0.18, 0.04], [0.1, 0.14, 0.12], 'dark', undefined, true);
+  for (const leg of ['fl', 'fr', 'bl', 'br'] as const) rig.box(leg, [0, -0.8, 0], [0.135, 0.4, 0.135], 'dark', undefined, true);
+  // a white blaze
+  rig.box('head', [0, 0.06, 0.36], [0.08, 0.04, 0.5], 'mark', undefined, true);
+  return {
+    id: 'horse',
+    label: 'horse',
+    bones,
+    parts: rig.parts,
+    coats: [
+      { coat: 0x7a4a2a, belly: 0x6a3e22, dark: 0x1e1814, mark: 0x7a4a2a },
+      { coat: 0xa85a2a, belly: 0x9a5024, dark: 0x8a4420, mark: 0xf2ece0 },
+      { coat: 0xc8c4bc, belly: 0xbab6ae, dark: 0x8a8680, mark: 0xc8c4bc },
+      { coat: 0x26221f, belly: 0x221e1b, dark: 0x161412, mark: 0xf2ece0 },
+      { coat: 0xd8b880, belly: 0xceae78, dark: 0xf0e6d0, mark: 0xf2ece0 },
+    ],
+    bodyY: 1.22,
+    motion: motion({ swing: 0.5, stride: 1.7, lieDrop: 0.7, standPitch: 0.75, neckRest: 0.45, neckGraze: 1.35, headRest: 0.55, headGraze: 0.4, tailUp: -1.2, tailSwish: 0.5, tailRate: 1.3, bob: 0.03 }),
+    life: {
+      walk: 1.4,
+      run: 7,
+      acts: [
+        ['graze', 6, 5, 14],
+        ['walk', 4, 4, 10],
+        ['idle', 2, 3, 8],
+        ['run', 1, 4, 8],
+        ['stand', 0.25, 2, 3],
+        ['lie', 0.5, 10, 20],
+        ['special', 0.4, 4, 6],
+      ],
+      water: 'no',
+      margin: 2.2,
+      shy: 3.5,
+      herd: 12,
+      special: 'sprint',
+      turn: 1.6,
+    },
+    size: [0.94, 1.06],
+    young: [0.17, 0.62],
+    solid: [0.34, 0.7, 0.85],
+  };
+}
+
 /** Every species, by id. */
 export const SPECIES: Record<Species, SpeciesDef> = {
   elephant: elephant(),
@@ -1918,6 +2048,8 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   parrot: parrot(false),
   toucan: parrot(true),
   crocodile: crocodile(),
+  cow: cow(),
+  horse: horse(),
 };
 
 /** Climbing, swimming and what they do up on a perch, by species. */
@@ -1936,6 +2068,8 @@ const EXTRA: Partial<Record<Species, Partial<Life>>> = {
   sheep: { curious: true },
   pig: { curious: true },
   llama: { curious: true },
+  cow: { curious: true },
+  horse: { curious: true },
   penguin: { jump: 1.6, perchPose: 'idle', swimSpeed: 2.2 },
   sealion: { jump: 0.8, perchPose: 'lie', swimSpeed: 2.6 },
   hippo: { swimSpeed: 0.5 },

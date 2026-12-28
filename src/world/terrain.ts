@@ -7,6 +7,7 @@ import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { CAMP, COASTS, districtAt, GULL_PARK, HIGHWATER_X, MAP, ZONES, ZOO_Z, type CoastType } from './layout';
 import { terrainMaterial } from './terrainMaterial';
+import { farmTint } from './farmPlan';
 import { FLOOR_TINT, penAt } from './zooPlan';
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -389,6 +390,9 @@ export class Terrain {
       c.add(_tmp.copy(district === 'docks' || district === 'camp' ? colConcrete : colPave).multiplyScalar(tw[k * 4 + 3]!));
       // and are painted them: sand, savanna, mud, snow
       if (pen && pen.floor !== 'grass') c.lerp(_tmp.setHex(FLOOR_TINT[pen.floor]), 0.85 * (1 - rock));
+      // the farm on the Downs: its yard and lane, the pig field's mud, the wheat's stubble, a patchwork of grazing
+      const farm = district === 'downs' ? farmTint(x, z) : null;
+      if (farm) c.lerp(_tmp.setHex(farm[0]), farm[1] * (1 - rock));
       col[k * 3] = c.r;
       col[k * 3 + 1] = c.g;
       col[k * 3 + 2] = c.b;

@@ -2,57 +2,72 @@
 // cinematic grade (split toning, saturation, contrast, vignette, fine grain).
 // Low quality renders straight to the screen instead.
 
-import { HalfFloatType, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { HalfFloatType, UniformsUtils, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uTime: { value: 0 },
-    uVignette: { value: 0.32 },
-    uSaturation: { value: 1.12 },
-    uContrast: { value: 1.08 },
-    uWarmth: { value: 0.06 },
-    uGrain: { value: 0.025 },
-    uFlash: { value: 0 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uTime, uVignette, uSaturation, uContrast, uWarmth, uGrain, uFlash;
-    varying vec2 vUv;
-    float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      // split toning: teal shadows, warm highlights
-      vec3 shadowTint = vec3(-0.02, 0.01, 0.035);
-      vec3 highTint = vec3(0.05, 0.02, -0.035);
-      c += mix(shadowTint, highTint, smoothstep(0.15, 0.75, l)) * uWarmth * 8.0 * (1.0 - abs(l - 0.5));
-      // saturation and contrast around mid grey
-      c = mix(vec3(l), c, uSaturation);
-      c = (c - 0.5) * uContrast + 0.5;
-      // vignette
-      vec2 d = vUv - 0.5;
-      float v = 1.0 - dot(d, d) * uVignette * 2.2;
-      c *= clamp(v, 0.0, 1.0);
-      // grain
-      c += (rand(vUv * 731.0 + uTime) - 0.5) * uGrain;
-      c = mix(c, vec3(1.0), uFlash);
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
+const GRADE_UNIFORMS = {
+  uTime: { value: 0 },
+  uVignette: { value: 0.32 },
+  uSaturation: { value: 1.12 },
+  uContrast: { value: 1.08 },
+  uWarmth: { value: 0.06 },
+  uGrain: { value: 0.025 },
+  uFlash: { value: 0 },
 };
+
+const GRADE_PARS = /* glsl */ `
+  uniform float uTime, uVignette, uSaturation, uContrast, uWarmth, uGrain, uFlash;
+  float gradeRand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+`;
+
+/** Runs on the tone-mapped, sRGB-encoded colour, last thing before the screen. */
+const GRADE_MAIN = /* glsl */ `
+  {
+    vec3 c = gl_FragColor.rgb;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // split toning: teal shadows, warm highlights
+    vec3 shadowTint = vec3(-0.02, 0.01, 0.035);
+    vec3 highTint = vec3(0.05, 0.02, -0.035);
+    c += mix(shadowTint, highTint, smoothstep(0.15, 0.75, l)) * uWarmth * 8.0 * (1.0 - abs(l - 0.5));
+    // saturation and contrast around mid grey
+    c = mix(vec3(l), c, uSaturation);
+    c = (c - 0.5) * uContrast + 0.5;
+    // vignette
+    vec2 d = vUv - 0.5;
+    float v = 1.0 - dot(d, d) * uVignette * 2.2;
+    c *= clamp(v, 0.0, 1.0);
+    // grain
+    c += (gradeRand(vUv * 731.0 + uTime) - 0.5) * uGrain;
+    c = mix(c, vec3(1.0), uFlash);
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+  }
+`;
+
+/**
+ * three's output pass (tone mapping and sRGB) with the grade on the end, so
+ * the two cost one full-screen draw instead of two.
+ */
+class GradedOutputPass extends OutputPass {
+  constructor() {
+    super();
+    Object.assign(this.uniforms, UniformsUtils.clone(GRADE_UNIFORMS));
+    const src = this.material.fragmentShader;
+    const end = src.lastIndexOf('}');
+    this.material.fragmentShader = src
+      .slice(0, end)
+      .replace('varying vec2 vUv;', `varying vec2 vUv;\n${GRADE_PARS}`)
+      .concat(GRADE_MAIN, '}');
+    if (!this.material.fragmentShader.includes('gradeRand(vec2')) throw new Error('grade: output shader changed shape');
+  }
+}
 
 export class Post {
   composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
-  private grade: ShaderPass | null = null;
+  private grade: GradedOutputPass | null = null;
   enabled = false;
   /** Brief white flash (camera shutter, explosions). */
   flash = 0;
@@ -89,8 +104,7 @@ export class Post {
     composer.addPass(new RenderPass(this.scene, this.camera));
     const bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.55, 0.5, 1.05);
     composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-    const grade = new ShaderPass(GradeShader);
+    const grade = new GradedOutputPass();
     composer.addPass(grade);
     this.composer = composer;
     this.bloom = bloom;

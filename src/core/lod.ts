@@ -3,7 +3,7 @@
 // camera can zoom to an 18 degree view, which makes a car 60 m off look as
 // close as one at 17 m, and the chase camera widens at speed.
 
-import type { Camera, PerspectiveCamera } from 'three';
+import type { Box3, Camera, PerspectiveCamera } from 'three';
 import { CAMERA } from '../config/tuning';
 
 const BASE = Math.tan((CAMERA.fov * Math.PI) / 360);
@@ -18,4 +18,15 @@ export function zoomOf(camera: Camera): number {
   if (!c.isPerspectiveCamera || !c.fov) return 1;
   const z = (BASE / Math.tan((c.fov * Math.PI) / 360)) * (c.zoom ?? 1);
   return Math.min(4, Math.max(0.5, z));
+}
+
+/**
+ * How far a point is from a box across the ground (0 inside it). Tiles past
+ * the fog's far distance by this measure are all fog: bounding spheres round
+ * a flat tile reach far past its ground and keep it drawn.
+ */
+export function groundDistance(b: Box3, x: number, z: number): number {
+  const dx = Math.max(b.min.x - x, 0, x - b.max.x);
+  const dz = Math.max(b.min.z - z, 0, z - b.max.z);
+  return Math.hypot(dx, dz);
 }
