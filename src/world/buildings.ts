@@ -185,16 +185,16 @@ export class Buildings {
     const b = MAP.bounds;
     // from the ridge south: the Downs are open country, with no blocks to fill
     // (and only the old island: Highwater's towers are laid out by world/towers)
-    for (let z = TOWN_NORTH; z < b.maxZ; z += 9) {
+    for (let z = TOWN_NORTH; z < MAP.townSouth; z += 9) {
       for (let x = b.minX; x < MAP.townEast; x += 9) {
         const px = x + rng.range(-2, 2);
         const pz = z + rng.range(-2, 2);
         const district = districtAt(px, pz);
         // (and none up on the ridge either side of the Notch)
         if (district === 'head' || district === 'downs' || pz < RIDGE_FOOT) continue;
-        const clear = this.roads.lotClearance(px, pz);
+        const clear = this.roads.lotClearance(px, pz, true);
         if (clear < 5 || clear > 60) continue;
-        const pose = this.roads.nearestPose(px, pz);
+        const pose = this.roads.nearestPose(px, pz, undefined, true);
         if (!pose) continue;
         const st = STYLE[district];
         const w = rng.range(st.w[0], st.w[1]) * (district === 'docks' ? 1 : 1.2);
@@ -235,8 +235,8 @@ export class Buildings {
     let lo = Infinity;
     let hi = -Infinity;
     for (const [px, pz] of pts) {
-      if (px < b.minX || px > b.maxX || pz < b.minZ || pz > b.maxZ) return null;
-      if (this.roads.lotClearance(px, pz) < 0.15) return null;
+      if (px < b.minX || px > b.maxX || pz < b.minZ || pz > MAP.townSouth) return null;
+      if (this.roads.lotClearance(px, pz, true) < 0.15) return null;
       const cd = this.terrain.coastDistance(px, pz);
       if (cd < 4) return null;
       if (district === 'front' && cd < 42) return null;
@@ -599,4 +599,5 @@ const STYLE: Record<DistrictId, Style> = {
   // never used for houses (towers.ts and camp.ts build these), but every district needs a style
   city: { w: [10, 16], d: [10, 14], floors: [4, 6], bay: 3.2, shops: 0.8, awnings: 0.3, roof: 'flat', gap: 0 },
   camp: { w: [8, 12], d: [6, 8], floors: [1, 1], bay: 3, shops: 0, awnings: 0, roof: 'flat', gap: 8 },
+  zoo: { w: [8, 12], d: [6, 8], floors: [1, 1], bay: 3, shops: 0, awnings: 0, roof: 'gable', gap: 8 },
 };

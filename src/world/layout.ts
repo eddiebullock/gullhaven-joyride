@@ -8,18 +8,22 @@
 // and a second ridge closes the Downs. Across the strait to the east is
 // Highwater: an island with a downtown of towers on its waterfront and Camp
 // Kittiwake, the army base, on the heights behind, joined to the Downs by the
-// High Bridge.
+// High Bridge. South of Highwater, across a channel, and east of the docks is
+// the zoo island: Wildacre Zoo inside a ring road, joined to the docks by the
+// Harbour Bridge and to Highwater's waterfront by the Zoo Bridge.
 
 export const SEED = 0x6a11;
 
 export const MAP = {
   /** The heightfield's rectangle: the town, the ridge and the Downs behind it, and Highwater. */
-  grid: { minX: -360, maxX: 760, minZ: -760, maxZ: 360 },
+  grid: { minX: -360, maxX: 760, minZ: -760, maxZ: 480 },
   cell: 4,
   /** Where the player may roam. */
-  bounds: { minX: -330, maxX: 735, minZ: -705, maxZ: 350 },
+  bounds: { minX: -330, maxX: 735, minZ: -705, maxZ: 468 },
   /** The old island's east edge: its houses are laid out as before Highwater was added. */
   townEast: 330,
+  /** And its south edge, likewise (the map grew south for the zoo island). */
+  townSouth: 350,
   /** Downtown Highwater, on the island's waterfront. */
   cityLevel: 5,
   townLevel: 3.2,
@@ -28,6 +32,8 @@ export const MAP = {
   stepsRise: 22,
   /** The Downs, high behind the ridge, and the airfield on them. */
   downsLevel: 31,
+  /** The zoo island, flat and a little above the waterfront's quay. */
+  zooLevel: 4.6,
 } as const;
 
 export type CoastType = 'beach' | 'cliff' | 'quay' | 'none';
@@ -88,15 +94,35 @@ export const HIGHWATER_COAST: [number, number, CoastType][] = [
   [394, -600, 'cliff'],
 ];
 
-/** Every coastline: the old island, then Highwater. */
-export const COASTS: readonly (readonly [number, number, CoastType][])[] = [COAST, HIGHWATER_COAST];
+/** The zoo island, south of Highwater and east of the docks, in the same order (land inside). */
+export const ZOO_COAST: [number, number, CoastType][] = [
+  [404, 66, 'quay'],
+  [520, 60, 'quay'],
+  [600, 62, 'beach'],
+  [688, 74, 'cliff'],
+  [722, 112, 'cliff'],
+  [728, 220, 'cliff'],
+  [726, 330, 'cliff'],
+  [720, 440, 'beach'],
+  [660, 458, 'beach'],
+  [540, 456, 'cliff'],
+  [440, 462, 'cliff'],
+  [390, 420, 'cliff'],
+  [384, 300, 'quay'],
+  [384, 130, 'cliff'],
+];
+
+/** Every coastline: the old island, Highwater, then the zoo island. */
+export const COASTS: readonly (readonly [number, number, CoastType][])[] = [COAST, HIGHWATER_COAST, ZOO_COAST];
 
 /** Highwater starts east of here (the strait is between). */
 export const HIGHWATER_X = 340;
 /** On Highwater, north of here is the heights (Camp Kittiwake), south of it downtown. */
 export const HEIGHTS_Z = -430;
+/** East of HIGHWATER_X and south of here is the zoo island (the channel is between). */
+export const ZOO_Z = 30;
 
-export type DistrictId = 'front' | 'steps' | 'market' | 'docks' | 'head' | 'downs' | 'city' | 'camp';
+export type DistrictId = 'front' | 'steps' | 'market' | 'docks' | 'head' | 'downs' | 'city' | 'camp' | 'zoo';
 
 export const DISTRICTS: Record<DistrictId, { name: string; blurb: string }> = {
   front: { name: 'The Front', blurb: 'Promenade, beach huts and the pier' },
@@ -107,10 +133,11 @@ export const DISTRICTS: Record<DistrictId, { name: string; blurb: string }> = {
   downs: { name: 'The Downs', blurb: 'Big skies, the ring road and the airfield' },
   city: { name: 'Highwater', blurb: 'Towers, avenues and the waterfront' },
   camp: { name: 'Camp Kittiwake', blurb: 'The army base on the Highwater heights' },
+  zoo: { name: 'Wildacre Zoo', blurb: 'Two hundred and fifty animals on their own island' },
 };
 
 export function districtAt(x: number, z: number): DistrictId {
-  if (x > HIGHWATER_X) return z < HEIGHTS_Z ? 'camp' : 'city';
+  if (x > HIGHWATER_X) return z > ZOO_Z ? 'zoo' : z < HEIGHTS_Z ? 'camp' : 'city';
   if (z < -300) return 'downs';
   if (x < -150 || (x < -120 && z > 120)) return 'head';
   if (x > 135 && z > -80) return 'docks';
@@ -190,6 +217,13 @@ export const NODES: Record<string, [number, number]> = {
   // the top of the hill, where the High Bridge lands; and the camp gate
   hb: [420, -505],
   cg: [474, -560],
+  // the zoo island: where the Harbour Bridge and the Zoo Bridge meet the ring
+  // road, the zoo's main gate, and the two ends of the safari trail
+  zw: [404, 156],
+  zn: [510, 88],
+  zg: [478, 88],
+  zs1: [706, 236],
+  zs2: [706, 380],
 };
 
 export type RoadKind = 'main' | 'street' | 'lane' | 'plaza' | 'pier' | 'yard';
@@ -209,6 +243,16 @@ export interface RoadDef {
   bridge?: boolean;
   /** No houses along it (Highwater's towers and the camp are laid out by their own code). */
   lots?: false;
+  /** A bridge's rise in the middle above the straight line between its ends (default 2.2 m). */
+  arch?: number;
+  /** What holds a bridge up: H pylons and cables (default), a steel arch over the deck, or truss sides. */
+  style?: 'cable' | 'arch' | 'truss';
+  /**
+   * Added after the town was laid out: the town's houses are placed as if it
+   * were not there, so not one of them moves (a unit test checks that none
+   * stands on it).
+   */
+  afterTown?: true;
 }
 
 export const ROADS: RoadDef[] = [
@@ -287,6 +331,57 @@ export const ROADS: RoadDef[] = [
   { name: 'Second Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq2', 'h12', 'h22', 'h32', 'h42'] },
   { name: 'Third Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq3', 'h13', 'h23', 'h33', 'h43'] },
   { name: 'Fourth Avenue', kind: 'main', width: 12, traffic: true, outskirts: true, lots: false, path: ['hq4', 'h14', 'h24', 'h34', 'h44'] },
+  // ---- The zoo island (after everything above, so nothing above moves) ----
+  {
+    name: 'The Harbour Bridge',
+    kind: 'main',
+    width: 12,
+    traffic: true,
+    outskirts: true,
+    bridge: true,
+    lots: false,
+    afterTown: true,
+    arch: 5.5,
+    style: 'arch',
+    path: ['ds', [190, 141.2], [250, 145.4], [320, 150.2], [380, 154.3], 'zw'],
+  },
+  {
+    name: 'The Zoo Bridge',
+    kind: 'main',
+    width: 12,
+    traffic: true,
+    outskirts: true,
+    bridge: true,
+    lots: false,
+    afterTown: true,
+    arch: 3,
+    style: 'truss',
+    path: ['hq2', [510, -24], [510, 0], [510, 40], [510, 70], 'zn'],
+  },
+  {
+    name: 'Wildacre Ring',
+    kind: 'main',
+    width: 11,
+    traffic: true,
+    outskirts: true,
+    lots: false,
+    afterTown: true,
+    path: [
+      'zw', [404, 250], [404, 330], [406, 380], [414, 408], [432, 426], [458, 436], [540, 437], [620, 437], [674, 435],
+      [696, 422], [705, 400], 'zs2', [706, 300], 'zs1', [705, 170], [703, 130], [694, 104], [676, 91], [610, 88], [560, 88],
+      'zn', 'zg', [446, 90], [424, 98], [410, 114], [405, 134], 'zw',
+    ],
+  },
+  {
+    name: 'Safari Trail',
+    kind: 'lane',
+    width: 8,
+    traffic: false,
+    outskirts: true,
+    lots: false,
+    afterTown: true,
+    path: ['zs1', [688, 240], [662, 252], [636, 276], [622, 312], [634, 342], [664, 352], [688, 366], 'zs2'],
+  },
 ];
 
 // ---- Zones -----------------------------------------------------------------
@@ -369,6 +464,9 @@ export const AIRFIELD = {
 
 // ---- Landmarks and named places -----------------------------------------------
 
+/** Where the Harbour Bridge crosses the quay: a gap in the container stacks and crates there. */
+export const HARBOUR_BRIDGE_QUAY = { z: 141, clear: 9 } as const;
+
 /** The helicopter's pad: a gap in the container stacks on the quay. */
 export const HELIPAD = { x: 186, z: 188, yaw: Math.PI, clear: 9 };
 
@@ -379,7 +477,8 @@ export const HELIPADS: readonly { x: number; z: number; yaw: number }[] = [HELIP
 export const MOORINGS: readonly { x: number; z: number; yaw: number }[] = [
   { x: 64, z: 262, yaw: 0 },
   { x: -40, z: 262, yaw: 0 },
-  { x: 203, z: 150, yaw: 0 },
+  // (moved down the quay from z 150, out from under the Harbour Bridge)
+  { x: 205, z: 176, yaw: 0 },
 ];
 
 export const LANDMARKS = {
@@ -405,6 +504,11 @@ export const LANDMARKS = {
   waterfront: { x: 550, z: -36, yaw: Math.PI / 2 },
   highBridge: { x: 240, z: -468, yaw: Math.PI / 2 },
   camp: { x: 560, z: -580, yaw: Math.PI / 2 },
+  harbourBridge: { x: 196, z: 141, yaw: Math.PI / 2 },
+  zooBridge: { x: 510, z: -30, yaw: 0 },
+  zoo: { x: 478, z: 78, yaw: 0 },
+  zooPlaza: { x: 478, z: 124, yaw: 0 },
+  safari: { x: 700, z: 236, yaw: -Math.PI / 2 },
 } as const;
 
 export type LandmarkId = keyof typeof LANDMARKS;

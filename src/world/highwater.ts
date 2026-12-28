@@ -27,6 +27,8 @@ const STONE = [0xddd5c5, 0xc4bbab, 0xa39d93, 0xe8e0d0, 0x8f949b, 0xb8a48c];
 const OLIVE = 0x5b6a3a;
 const OLIVE_DARK = 0x434f2a;
 const SAND = 0xc9b48a;
+/** Where the Zoo Bridge crosses the quay (layout.ts NODES hq2). */
+const ZOO_BRIDGE_X = 510;
 
 interface Face {
   /** Outward normal (axis-aligned). */
@@ -248,7 +250,14 @@ export class Highwater {
         this.solid(x, bed + h / 2, z, 2.2, h, 2.2, 0xa8a59c, SURFACES.concrete, Math.atan2(p.tx, p.tz));
       }
     }
-    // two H pylons a third and two thirds across, with fans of cables
+    if (r.def.style === 'arch') this.archSpan(r, i0, i1, half);
+    else if (r.def.style === 'truss') this.trussSides(r, i0, i1, half);
+    else this.pylons(r, i0, i1, half);
+  }
+
+  /** Two H pylons a third and two thirds across, with fans of cables (the High Bridge). */
+  private pylons(r: Road, i0: number, i1: number, half: number): void {
+    const pts = r.pts;
     const spanLen = pts[i1]!.s - pts[i0]!.s;
     for (const frac of [0.3, 0.7]) {
       const s = pts[i0]!.s + spanLen * frac;
@@ -286,6 +295,102 @@ export class Highwater {
           }
         }
       }
+    }
+  }
+
+  /**
+   * A tied steel arch over the middle of the span, one rib each side of the
+   * deck, braced across the top, with hangers down to the deck edge (the
+   * Harbour Bridge, in marmalade like the cranes).
+   */
+  private archSpan(r: Road, i0: number, i1: number, half: number): void {
+    const pts = r.pts;
+    const spanLen = pts[i1]!.s - pts[i0]!.s;
+    const sA = pts[i0]!.s + spanLen * 0.2;
+    const sB = pts[i0]!.s + spanLen * 0.8;
+    const a = pts.findIndex((p) => p.s >= sA);
+    const b = pts.findIndex((p) => p.s >= sB);
+    const rise = 24;
+    const color = 0xf2932e;
+    const off = half + 0.5;
+    const at = (i: number, side: number, lift: number) => {
+      const p = pts[i]!;
+      return new Vector3(p.x - p.tz * off * side, p.y + lift, p.z + p.tx * off * side);
+    };
+    const n = b - a;
+    const height = (i: number) => {
+      const t = (i - a) / n;
+      return 1 + rise * 4 * t * (1 - t);
+    };
+    for (const side of [-1, 1]) {
+      // the rib, in short straight pieces; its feet on the deck edge
+      for (let i = a; i < b; i += 2) {
+        const j = Math.min(b, i + 2);
+        const A = at(i, side, height(i));
+        const B = at(j, side, height(j));
+        this.g.at(A.x, A.z).beam(A, B, 1.1, 1.6, color, { surf: SURFACES.metal });
+      }
+      // hangers every 8 m, and the feet
+      for (let i = a + 4; i < b - 1; i += 4) {
+        const top = at(i, side, height(i) - 0.5);
+        const foot = at(i, side, 1.1);
+        this.g.at(foot.x, foot.z).beam(top, foot, 0.14, 0.14, 0xf6e7c8, { surf: SURFACES.steel });
+      }
+      for (const i of [a, b]) {
+        const foot = at(i, side, 0.6);
+        this.g.at(foot.x, foot.z).box(foot.x, foot.y + 0.6, foot.z, 2.2, 2.4, 3.4, color, { surf: SURFACES.metal, bevel: 0.2 }, Math.atan2(pts[i]!.tx, pts[i]!.tz));
+        this.collider(foot.x, foot.y + 0.6, foot.z, 2.2, 2.4, 3.4, Math.atan2(pts[i]!.tx, pts[i]!.tz));
+      }
+    }
+    // braces across the top, and lamps along the crown
+    for (let i = a + 6; i < b - 5; i += 6) {
+      const L = at(i, -1, height(i) - 0.2);
+      const R = at(i, 1, height(i) - 0.2);
+      this.g.at(L.x, L.z).beam(L, R, 0.6, 0.7, color, { surf: SURFACES.metal });
+    }
+    const mid = Math.round((a + b) / 2);
+    for (const side of [-1, 1]) {
+      const top = at(mid, side, height(mid) + 1);
+      this.g.at(top.x, top.z).box(top.x, top.y, top.z, 0.6, 0.6, 0.6, 0xff3a2a, { surf: SURFACES.plain, glow: 1 });
+    }
+  }
+
+  /**
+   * Steel truss sides along the span: a top chord on posts with crossed
+   * diagonals (the Zoo Bridge, in sea glass), and lamps on the posts.
+   */
+  private trussSides(r: Road, i0: number, i1: number, half: number): void {
+    const pts = r.pts;
+    const color = 0x5fb8a5;
+    const off = half + 0.35;
+    const H = 4.2;
+    const at = (i: number, side: number, lift: number) => {
+      const p = pts[i]!;
+      return new Vector3(p.x - p.tz * off * side, p.y + lift, p.z + p.tx * off * side);
+    };
+    const a = i0 + 2;
+    const b = i1 - 2;
+    for (const side of [-1, 1]) {
+      for (let i = a; i < b; i += 3) {
+        const j = Math.min(b, i + 3);
+        const g = this.g.at(at(i, side, 0).x, at(i, side, 0).z);
+        // a post, the top chord, and a cross of diagonals in each bay
+        g.beam(at(i, side, 0.9), at(i, side, H), 0.32, 0.32, color, { surf: SURFACES.metal });
+        g.beam(at(i, side, H), at(j, side, H), 0.4, 0.45, color, { surf: SURFACES.metal });
+        g.beam(at(i, side, 1.0), at(j, side, H - 0.1), 0.18, 0.18, color, { surf: SURFACES.metal });
+        g.beam(at(j, side, 1.0), at(i, side, H - 0.1), 0.18, 0.18, color, { surf: SURFACES.metal });
+        if (((i - a) / 3) % 3 === 1) {
+          const l = at(i, side, H + 0.5);
+          g.box(l.x, l.y, l.z, 0.5, 0.35, 0.5, 0xffe2a8, { surf: SURFACES.lamp, glow: -0.22 });
+        }
+      }
+      this.g.at(at(b, side, 0).x, at(b, side, 0).z).beam(at(b, side, 0.9), at(b, side, H), 0.32, 0.32, color, { surf: SURFACES.metal });
+    }
+    // portals across the road at each end
+    for (const i of [a, b]) {
+      const L = at(i, -1, H + 0.2);
+      const R = at(i, 1, H + 0.2);
+      this.g.at(L.x, L.z).beam(L, R, 0.45, 0.6, color, { surf: SURFACES.metal });
     }
   }
 
@@ -510,6 +615,8 @@ export class Highwater {
         const z = az + ((bz - az) * s) / len - nz * 2;
         const y = this.ground(x, z);
         if (y < 2) continue;
+        // the Zoo Bridge leaves the quay here
+        if (Math.abs(x + ((bx - ax) / len) * 4 - ZOO_BRIDGE_X) < 13) continue;
         const g = this.g.at(x, z);
         g.box(x, y + 0.55, z, 0.18, 1.1, 0.18, 0x2b3240, { surf: SURFACES.steel });
         g.box(x + ((bx - ax) / len) * 4, y + 1.05, z + ((bz - az) / len) * 4, 0.12, 0.1, 8.1, 0x2b3240, { surf: SURFACES.steel }, yaw);

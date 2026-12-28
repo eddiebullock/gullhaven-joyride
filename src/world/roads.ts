@@ -71,7 +71,7 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const TOWN: Record<DistrictId, boolean> = { front: true, market: true, steps: true, docks: false, head: false, downs: false, city: true, camp: false };
+const TOWN: Record<DistrictId, boolean> = { front: true, market: true, steps: true, docks: false, head: false, downs: false, city: true, camp: false, zoo: true };
 
 interface SegHit {
   road: Road;
@@ -237,7 +237,7 @@ export class RoadNetwork implements Flattener {
         const y1 = y[m - 1]!;
         y = r.pts.map((p) => {
           const t = p.s / r.length;
-          return y0 + (y1 - y0) * t + 2.2 * Math.sin(Math.PI * t);
+          return y0 + (y1 - y0) * t + (r.def.arch ?? 2.2) * Math.sin(Math.PI * t);
         });
       }
       for (let pass = 0; pass < 3; pass++) {
@@ -447,17 +447,18 @@ export class RoadNetwork implements Flattener {
     return best;
   }
 
-  /** Clearance from roads including their pavements. */
-  lotClearance(x: number, z: number): number {
+  /** Clearance from roads including their pavements; `town`: as the town's houses see them (see RoadDef.afterTown). */
+  lotClearance(x: number, z: number, town = false): number {
     let best = Infinity;
     this.eachNear(x, z, (hit) => {
+      if (town && hit.road.def.afterTown) return;
       best = Math.min(best, hit.d - hit.road.half - hit.road.pavement);
     });
     return best;
   }
 
   /** Nearest pose on a carriageway, in the left-hand lane. */
-  nearestPose(x: number, z: number, heading?: number): Pose | null {
+  nearestPose(x: number, z: number, heading?: number, town = false): Pose | null {
     let best: SegHit | null = null;
     let radius = 0;
     // widen the search if nothing is close
@@ -467,6 +468,7 @@ export class RoadNetwork implements Flattener {
       for (const [ox, oz] of offsets) {
         this.eachNear(x + ox!, z + oz!, (hit) => {
           if (hit.road.def.kind === 'pier' || hit.road.def.kind === 'plaza') return;
+          if (town && hit.road.def.afterTown) return;
           const a = hit.road.pts[hit.i]!;
           const b = hit.road.pts[(hit.i + 1) % hit.road.pts.length]!;
           const px = a.x + (b.x - a.x) * hit.t;

@@ -12,7 +12,7 @@ import { Rng } from '../core/rng';
 import type { ShopSpot } from './buildings';
 import { GeoBuilder, SURFACES } from './geo';
 import type { Landmarks } from './landmarks';
-import { HELIPAD, SEED, ZONES } from './layout';
+import { HARBOUR_BRIDGE_QUAY, HELIPAD, SEED, ZONES } from './layout';
 import { worldMaterial } from './materials';
 import type { Walkway } from './roads';
 
@@ -30,8 +30,8 @@ const DEFS: Record<PropKind, KindDef> = {
   bin: {
     geo: () => {
       const g = new GeoBuilder();
-      g.cylinder(0, 0, 0, 0.27, 0.86, 12, 0x2f5a44, 'y', 0x2f5a44, 0.3, 0, SURFACES.metal);
-      g.cylinder(0, 0.46, 0, 0.31, 0.08, 12, 0x24262e, 'y', 0x24262e, 0.31, 0, SURFACES.metal);
+      g.cylinder(0, 0, 0, 0.27, 0.86, 8, 0x2f5a44, 'y', 0x2f5a44, 0.3, 0, SURFACES.metal);
+      g.cylinder(0, 0.46, 0, 0.31, 0.08, 8, 0x24262e, 'y', 0x24262e, 0.31, 0, SURFACES.metal);
       g.box(0, 0.2, 0.29, 0.22, 0.12, 0.02, 0xd9c27a);
       return g.build();
     },
@@ -96,8 +96,8 @@ const DEFS: Record<PropKind, KindDef> = {
   barrel: {
     geo: () => {
       const g = new GeoBuilder();
-      g.cylinder(0, 0, 0, 0.34, 0.98, 12, 0x2f6db5, 'y', 0x24262e, 0.34, 0, SURFACES.metal);
-      for (const y of [-0.3, 0.3]) g.cylinder(0, y, 0, 0.355, 0.05, 12, 0x24262e, 'y', 0x24262e, 0.355, 0, SURFACES.metal);
+      g.cylinder(0, 0, 0, 0.34, 0.98, 10, 0x2f6db5, 'y', 0x24262e, 0.34, 0, SURFACES.metal);
+      for (const y of [-0.3, 0.3]) g.cylinder(0, y, 0, 0.355, 0.05, 10, 0x24262e, 'y', 0x24262e, 0.355, 0, SURFACES.metal);
       return g.build();
     },
     collider: () => R.ColliderDesc.cylinder(0.49, 0.34),
@@ -188,8 +188,9 @@ export class Smashables {
           const kind: PropKind = rng.next() < 0.55 ? 'crate' : 'barrel';
           const yaw = rng.next() * 6.28;
           const two = rng.next() < 0.5;
-          // nothing on the helipad
+          // nothing on the helipad, or on the Harbour Bridge's way over the quay
           if (Math.hypot(x - HELIPAD.x, zz - HELIPAD.z) < HELIPAD.clear) continue;
+          if (Math.abs(zz - HARBOUR_BRIDGE_QUAY.z) < HARBOUR_BRIDGE_QUAY.clear) continue;
           spots.push({ kind, x, z: zz, yaw });
           if (two) spots.push({ kind, x: x - 1.1, z: zz + 0.3, yaw: rng.next() * 6.28 });
         }

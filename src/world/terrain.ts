@@ -5,8 +5,9 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh } from 'three';
 import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
-import { CAMP, COASTS, districtAt, GULL_PARK, HIGHWATER_X, MAP, ZONES, type CoastType } from './layout';
+import { CAMP, COASTS, districtAt, GULL_PARK, HIGHWATER_X, MAP, ZONES, ZOO_Z, type CoastType } from './layout';
 import { terrainMaterial } from './terrainMaterial';
+import { FLOOR_TINT, penAt } from './zooPlan';
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -71,9 +72,21 @@ function downsHeight(x: number, z: number): number {
  * the heights (Downs level) where Camp Kittiwake is.
  */
 function islandHeight(x: number, z: number): number {
+  if (z > ZOO_Z) return zooHeight(x, z);
   const city = MAP.cityLevel + 0.15 * Math.sin(x * 0.02) * Math.cos(z * 0.02);
   const heights = MAP.downsLevel + 1.6 * Math.sin(x * 0.011 + 0.4) * Math.cos(z * 0.013 + 1.1) + 0.6 * Math.sin(x * 0.03 + z * 0.02);
   return lerp(city, heights, smoothstep(-340, -500, z));
+}
+
+/**
+ * The zoo island: nearly flat, so the pens, pools and walks sit true, with
+ * a gentle roll across the Safari Plains for the trail to ride over.
+ */
+function zooHeight(x: number, z: number): number {
+  let h = MAP.zooLevel + 0.18 * Math.sin(x * 0.031 + 0.4) * Math.cos(z * 0.027 + 1.2);
+  const plains = smoothstep(600, 614, x) * smoothstep(222, 238, z) * smoothstep(700, 690, x) * smoothstep(428, 414, z);
+  if (plains > 0) h += plains * (0.9 + 0.9 * Math.sin(x * 0.052 + 0.7) * Math.cos(z * 0.041 + 0.3));
+  return h;
 }
 
 /** Height of the land ignoring the coast. */
@@ -352,6 +365,9 @@ export class Terrain {
       const paved = this.paved[i]!;
       let sand = cd < 40 && y < 3.0 && (district === 'front' || cd < 0) ? 1 : 0;
       if (cd < 0) sand = 1;
+      // the zoo's pens have their own floors: sand and snow take the sand texture
+      const pen = district === 'zoo' && cd > 0 ? penAt(x, z) : null;
+      if (pen && (pen.floor === 'sand' || pen.floor === 'snow')) sand = 1;
       const park = x > GULL_PARK.x0 && x < GULL_PARK.x1 && z > GULL_PARK.z0 && z < GULL_PARK.z1;
       const dense = district === 'market' || district === 'docks' || (district === 'city' && !park) || (district === 'front' && z < 200);
       // the camp's yard is concrete inside the fence
@@ -371,6 +387,8 @@ export class Terrain {
       c.add(_tmp.copy(colGrass).lerp(colGrassDark, 0.5 + 0.5 * Math.sin(x * 0.05) * Math.cos(z * 0.04)).multiplyScalar(tw[k * 4 + 1]!));
       c.add(_tmp.copy(colRock).lerp(colRockDark, 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.05)).multiplyScalar(rock));
       c.add(_tmp.copy(district === 'docks' || district === 'camp' ? colConcrete : colPave).multiplyScalar(tw[k * 4 + 3]!));
+      // and are painted them: sand, savanna, mud, snow
+      if (pen && pen.floor !== 'grass') c.lerp(_tmp.setHex(FLOOR_TINT[pen.floor]), 0.85 * (1 - rock));
       col[k * 3] = c.r;
       col[k * 3 + 1] = c.g;
       col[k * 3 + 2] = c.b;

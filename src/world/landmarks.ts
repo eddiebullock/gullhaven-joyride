@@ -22,7 +22,7 @@ import { PALETTE } from '../config/palette';
 import { GROUPS, RAPIER, type Physics } from '../core/physics';
 import { Rng } from '../core/rng';
 import { ChunkBuilder, GeoBuilder, SURFACES } from './geo';
-import { AIRFIELD, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, SHIP, ZONES } from './layout';
+import { AIRFIELD, HARBOUR_BRIDGE_QUAY, HELIPAD, HELIPADS, LANDMARKS, LAUNCH_RAMP, SEED, SHIP, ZONES } from './layout';
 import { NIGHT, worldMaterial } from './materials';
 import { InstancedLod } from './instancedLod';
 import { ShadowShape } from './shadowProxy';
@@ -552,6 +552,8 @@ export class Landmarks {
         const h = rng.int(1, 3);
         // the helipad's gap (the dice still roll, so the other stacks stay put)
         if (Math.abs(z - HELIPAD.z) < 6 + HELIPAD.clear + 2) continue;
+        // the Harbour Bridge's way over the quay (likewise after the dice)
+        if (Math.abs(z - HARBOUR_BRIDGE_QUAY.z) < 6 + HARBOUR_BRIDGE_QUAY.clear) continue;
         // and the first row, where the ship's stern ramp comes down
         if (z < SHIP.ramp.z1 + 4) continue;
         const ground = this.ground(x, z);
@@ -1048,8 +1050,8 @@ export class Landmarks {
       }
     }
     const g = new GeoBuilder();
-    g.cylinder(0, 0.3, 0, 0.2, 0.6, 8, PALETTE.ink, 'y', PALETTE.ink, 0.16, 0, SURFACES.metal);
-    g.cylinder(0, 3.3, 0, 0.09, 6, 8, PALETTE.ink, 'y', PALETTE.ink, 0.07, 0, SURFACES.metal);
+    g.cylinder(0, 0.3, 0, 0.2, 0.6, 6, PALETTE.ink, 'y', PALETTE.ink, 0.16, 0, SURFACES.metal);
+    g.cylinder(0, 3.3, 0, 0.09, 6, 6, PALETTE.ink, 'y', PALETTE.ink, 0.07, 0, SURFACES.metal);
     g.box(0, 6.25, 0.6, 0.1, 0.1, 1.3, PALETTE.ink, { surf: SURFACES.metal });
     g.box(0, 6.15, 1.25, 0.42, 0.18, 0.7, PALETTE.ink, { surf: SURFACES.metal });
     g.box(0, 6.03, 1.25, 0.34, 0.06, 0.56, 0xffe2a8, { surf: SURFACES.lamp, glow: -0.22 });

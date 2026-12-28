@@ -17,6 +17,7 @@ import { SignAtlas } from './signs';
 import { baseHeight, Terrain } from './terrain';
 import { surfaceTextures } from './textures';
 import { Water } from './water';
+import { Zoo } from './zoo';
 
 type Progress = (f: number, msg: string) => void;
 
@@ -54,6 +55,7 @@ export class City implements WorldLike {
   readonly props: Smashables;
   readonly highwater: Highwater;
   readonly ship: Ship;
+  readonly zoo: Zoo;
 
   private constructor(parts: {
     terrain: Terrain;
@@ -65,6 +67,7 @@ export class City implements WorldLike {
     props: Smashables;
     highwater: Highwater;
     ship: Ship;
+    zoo: Zoo;
   }) {
     this.terrain = parts.terrain;
     this.roads = parts.roads;
@@ -75,8 +78,9 @@ export class City implements WorldLike {
     this.props = parts.props;
     this.highwater = parts.highwater;
     this.ship = parts.ship;
-    this.lots = [...this.buildings.lots, ...this.highwater.lots, ...this.ship.lots];
-    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root, this.highwater.root, this.ship.root);
+    this.zoo = parts.zoo;
+    this.lots = [...this.buildings.lots, ...this.highwater.lots, ...this.ship.lots, ...this.zoo.lots];
+    this.root.add(this.terrain.root, this.water.mesh, this.buildings.root, this.features.root, this.props.root, this.highwater.root, this.ship.root, this.zoo.root);
 
     for (const [id, l] of Object.entries(LANDMARKS)) {
       this.landmarks[id] = { x: l.x, y: this.heightAt(l.x, l.z), z: l.z, yaw: l.yaw };
@@ -109,13 +113,15 @@ export class City implements WorldLike {
     await step(0.88, 'Building Highwater');
     const highwater = new Highwater(physics, terrain, roads);
     const ship = new Ship(physics, terrain.heightAt(SHIP.ramp.x, (SHIP.ramp.z0 + SHIP.ramp.z1) / 2), signs);
+    await step(0.91, 'Opening the zoo');
+    const zoo = new Zoo(physics, terrain, roads);
     await step(0.94, 'Filling the sea');
     const water = new Water(terrain);
     // ray casts only see colliders after a step: let the static town register
     // so props and gulls can find the ground, decks and rooftops
     physics.world.step();
     const props = new Smashables(physics, roads.walkways, buildings.shops, features);
-    const city = new City({ terrain, roads, buildings, water, features, signs, props, highwater, ship });
+    const city = new City({ terrain, roads, buildings, water, features, signs, props, highwater, ship, zoo });
     progress(1, 'Done');
     return city;
   }
@@ -198,6 +204,12 @@ export class City implements WorldLike {
       const x = shedX - 14 + k * 14;
       this.vehicleSpawns.push({ kind, pose: { x, y: this.terrain.heightAt(x, shedZ) + 0.1, z: shedZ, yaw: Math.PI }, color: 0x55613a });
     });
+    // cars in the zoo's car park, free to borrow
+    const zooCars: VehicleKind[] = ['pip', 'swift', 'loaf', 'brannigan', 'pip'];
+    this.zoo.parking.forEach((p, k) => {
+      if (k % 2 === 1 || k >= 10) return;
+      this.vehicleSpawns.push({ kind: zooCars[(k / 2) % zooCars.length]!, pose: { x: p.x, y: this.terrain.heightAt(p.x, p.z) + 0.12, z: p.z, yaw: p.yaw }, color: CAR_COLOURS[(k * 3 + 1) % CAR_COLOURS.length] });
+    });
     // a van that came aboard the container ship by its stern ramp, pointing at the bow
     this.vehicleSpawns.push({ kind: 'loaf', pose: { x: 292, y: SHIP.deck + 0.1, z: 75, yaw: Math.PI / 2 }, color: 0xf2932e });
     const pl = AIRFIELD.plane;
@@ -216,6 +228,7 @@ export class City implements WorldLike {
   private viewDistance = Infinity;
   setViewDistance(d: number): void {
     this.viewDistance = d;
+    this.zoo.setViewDistance(d);
   }
 
   update(dt: number, _time: number, focusX: number, focusZ: number, zoom = 1): void {
@@ -226,6 +239,7 @@ export class City implements WorldLike {
     this.roads.cullFar(focusX, focusZ, this.viewDistance + 20);
     this.features.update(dt, focusX, focusZ, zoom);
     this.highwater.update(dt, focusX, focusZ);
+    this.zoo.update(dt, focusX, focusZ, zoom);
     this.ship.update(dt);
     this.signs.update();
   }

@@ -58,6 +58,10 @@ const _ln = new Vector3();
 const _m = new Matrix4();
 const _v = new Vector3();
 const _off = new Vector3();
+const _bd = new Vector3();
+const _bu = new Vector3();
+const _bx = new Vector3();
+const _bm = new Matrix4();
 
 export interface BoxOpts {
   bevel?: number;
@@ -295,6 +299,25 @@ export class GeoBuilder {
       }
     }
     for (const a of s) for (const c of s) for (const d of s) add([P(a, c, d, 0), P(a, c, d, 1), P(a, c, d, 2)], color, surf, false);
+  }
+
+  /**
+   * A square beam of width w and height h from a to b, at any angle: posts,
+   * braces, arch ribs, ropes. Its height stays as upright as the line allows.
+   */
+  beam(a: Vector3, b: Vector3, w: number, h: number, color: number, o: BoxOpts = {}): void {
+    const len = a.distanceTo(b);
+    if (len < 1e-6) return;
+    _bd.subVectors(b, a).divideScalar(len);
+    _bu.set(0, 1, 0);
+    if (Math.abs(_bd.y) > 0.98) _bu.set(1, 0, 0);
+    _bx.crossVectors(_bu, _bd).normalize();
+    _bu.crossVectors(_bd, _bx);
+    _bm.makeBasis(_bx, _bu, _bd);
+    _bm.setPosition((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    this.push(_bm.clone());
+    this.boxLocal(w, h, len, color, o);
+    this.pop();
   }
 
   /** Cylinder (or cone when radiusTop differs) along an axis. */
