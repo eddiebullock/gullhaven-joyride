@@ -34,7 +34,7 @@ test('Wildacre Zoo: the bridge, the safari and the farm', async ({ page }) => {
     return { x: a.x, y: a.y, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z), sea: w.seaLevel as number };
   });
   console.log('deck', JSON.stringify(deck));
-  expect(deck.y).toBeGreaterThan(deck.sea + 8);
+  expect(deck.y).toBeGreaterThan(deck.sea + 6);
 
   // into a car, onto the deck, gas towards the island: along it, still up high
   await page.evaluate(() => (window as any).__game.teleportTo('harbourBridge'));

@@ -268,6 +268,17 @@ Built on round two and evaluated again:
 | T7 | A petted dog stood inside her legs, because a stray's position is its back feet. | minor | A dog faces her just out of reach of her feet and a cat stands side-on across her; a unit test holds both. |
 | T8 | The browser tests outgrew the 50-minute CI job, so a run was cut off before it could deploy. | major | Three Playwright shards side by side (decision 120). |
 
+### Round eleven (a bigger map and the zoo)
+
+Asked for the whole map bigger and more detailed, with a massive zoo full of animals. What was built:
+
+- **A new island and two bridges** (decisions 122 and 123): the map runs 118 m further south. The Harbour Bridge, a steel arch, leaves the docks' quay, and the Zoo Bridge, a truss, leaves Highwater's waterfront. Not one house in town moved: a dump of all 620 lots matched before and after.
+- **Wildacre Zoo** (decision 124): a main gate, a plaza with a fountain, a shop, a cafe and a car park, seven walks and twenty-five pens, each with its own ground, fence, pools, rocks, decks, trees and a board with a fact. There are an elephant house, a reptile house, a farm barn, an aviary dome, keepers' huts and stands by the sea lions.
+- **About 250 animals of 34 kinds** (decision 125), each kind with its own build, gait and day: herds, swimmers, climbers, flyers, young with their mothers, and their own turns (trumpeting, roaring, chest drumming, sprinting, howling, yawning).
+- **The Safari Plains** (decision 126): drive through the herds. They step off the trail for a car, and the big ones are solid. Gunfire sends everything running, and nothing is ever hurt.
+- **Calls and the map** (decision 127): ten synthesised animal calls, and the pens painted on both maps.
+- **The render budget** (decision 127): bins, barrels and lamp posts lost a few sides each, which saves about 15k triangles in every view. With the zoo in, Low stays under 400k everywhere measured.
+
 ### Still open, in priority order
 
 1. **Check on real phones** (still the biggest unknown): frame rate on Low and Medium, thumb reach, the share sheet, and now the minimap's cost on a slow phone. The first real report (M1, double-tap zoom) is fixed; confirm it on the phone it came from.
@@ -293,6 +304,8 @@ The brief puts driving feel first, then never breaking, looking good, toys every
 8. **Bigger police chases.** At four and five stars, a police helicopter with a searchlight and roadblocks across the main roads. The heat system has five levels, but the top two feel much like the third.
 9. **Take a stray home.** One befriended stray (any of the 25) can come and live with her as a second companion beside Biscuit, and befriending all 25 unlocks a cat-and-dog outfit at Sandy Bottoms.
 10. **Try it on the real laptop and phone.** Every number above still comes from software rendering in CI. Playing it once on the machines it is for would show whether Auto picks the right setting and whether the controls reach the thumbs, more than any measurement here.
+
+After the zoo, the plan is more detail across the rest of the map, starting with farms on the Downs whose sheep and cows use the zoo's animals, then smaller touches round town.
 
 Smaller ideas for later: a tram across the High Bridge between the old town and downtown, a photo mode challenge (find and frame five sights), and a fishing spot at the end of the pier.
 
