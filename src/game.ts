@@ -46,6 +46,8 @@ import { Minimap } from './ui/minimap';
 import { el } from './ui/dom';
 import { AIRFIELD, DISTRICTS, HELIPADS, MAP, MOORINGS, SEED, SHIP } from './world/layout';
 import { Strays, type Stray, type StraySound } from './world/strays';
+import { ZooAnimals } from './world/zooAnimals';
+import { zooAreas } from './world/zooPlan';
 import { PauseMenu } from './ui/pause';
 import { TouchControls, type TouchMode } from './ui/touch';
 import { Vehicle, vehicleColliders, wheelPool } from './vehicles/vehicle';
@@ -58,6 +60,8 @@ export interface GameOptions {
 }
 
 const _focus = new Vector3();
+/** How far off the zoo's animals are drawn, by quality tier (bigger kinds further). */
+const ZOO_RANGE = { low: 130, medium: 170, high: 220 } as const;
 
 export class Game {
   readonly renderer: WebGLRenderer;
@@ -91,6 +95,8 @@ export class Game {
   private frustumP = new Vector3();
   /** The town's cats and dogs. */
   strays!: Strays;
+  /** The animals of Wildacre Zoo (the city only). */
+  zooAnimals: ZooAnimals | null = null;
   /** Cars further than this from the camera are not drawn (from the quality preset). */
   private vehicleDraw = 230;
   readonly cam: CameraRig;
@@ -384,6 +390,18 @@ export class Game {
     this.scene.add(this.strays.root);
     this.events.on('shot', (e) => this.strays.scare(e.x, e.z, 40));
     this.events.on('explosion', (e) => this.strays.scare(e.x, e.z, 60));
+    if ('zoo' in this.world) {
+      const trail = this.world.roads?.roads.find((r) => r.def.name === 'Safari Trail');
+      this.zooAnimals = new ZooAnimals((x, z) => this.world.heightAt(x, z), this.physics, trail?.pts ?? [], SEED + 211);
+      this.scene.add(this.zooAnimals.root);
+      this.zooAnimals.onSound = (sound, x, y, z, pitch, loud) => {
+        const d = Math.hypot(x - this.cam.camera.position.x, y - this.cam.camera.position.y, z - this.cam.camera.position.z);
+        const vol = Math.max(0, 1 - d / (40 + 120 * loud)) * (0.4 + 0.6 * loud);
+        if (vol > 0.03) this.audio.play(sound, { volume: vol, pitch });
+      };
+      this.events.on('shot', (e) => this.zooAnimals?.scare(e.x, e.z, 45));
+      this.events.on('explosion', (e) => this.zooAnimals?.scare(e.x, e.z, 80));
+    }
     this.cam.snapBehind(sp.yaw);
     this.feel = new Feel({
       fx: this.fx,
@@ -915,6 +933,15 @@ export class Game {
     this.sky.updateEnv(this.renderer, this.scene);
     // distance shapes follow the camera (the photo camera roams 80 m from her)
     this.world.update(dt, this.sky.time, camPos.x, camPos.z, zoomOf(this.cam.camera));
+    if (this.zooAnimals) {
+      const feet = hero.renderPos;
+      this.zooAnimals.update(this.loop.paused ? 0 : dt * this.loop.timeScale, {
+        hero: { x: feet.x, y: feet.y - hero.footOffset, z: feet.z, onFoot: this.playing && hero.state === 'foot' },
+        cars: this.vehicles,
+        camera: this.cam.camera,
+        range: ZOO_RANGE[this.quality.tier] * zoomOf(this.cam.camera),
+      });
+    }
     if (!this.loop.paused) this.life.frame(dt * this.loop.timeScale, alpha);
     this.hud.update(dt);
     this.feel.update(dt * this.loop.timeScale, this.loop.paused, this.playing);
@@ -1016,6 +1043,10 @@ export class Game {
       ...place('highBridge', 'The High Bridge', false, 92, -30),
       ...place('waterfront', 'The Waterfront', false, 0, 6),
       ...place('highwater', 'Gull Park', false, 80, -72),
+      ...place('zooPlaza', DISTRICTS.zoo.name, true, 82, 134),
+      ...place('safari', 'Safari Plains', false, -48, 84),
+      ...place('harbourBridge', 'The Harbour Bridge', false, 92, 16),
+      ...place('zooBridge', 'The Zoo Bridge', false, 16, 52),
     ];
     this.mapDataCache = {
       bounds: w.bounds,
@@ -1029,6 +1060,7 @@ export class Game {
       moorings: w.vehicleSpawns.filter((s) => s.kind === 'skipjack').map((s) => ({ x: s.pose.x, z: s.pose.z })),
       runways: w.roads ? [AIRFIELD.runway] : [],
       planes: w.vehicleSpawns.filter((s) => s.kind === 'puffin').map((s) => ({ x: s.pose.x, z: s.pose.z, yaw: s.pose.yaw })),
+      areas: this.zooAnimals ? zooAreas() : [],
     };
     return this.mapDataCache;
   }

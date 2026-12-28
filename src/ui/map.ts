@@ -27,6 +27,8 @@ export interface MapData {
   /** The airfield's runway, and where the plane waits. */
   runways?: readonly { x0: number; x1: number; z: number; width: number }[];
   planes?: readonly { x: number; z: number; yaw: number }[];
+  /** Ground painted a colour (the zoo's pens and pools), drawn under the buildings. */
+  areas?: readonly { pts: readonly (readonly [number, number])[]; color: string; edge?: string }[];
 }
 
 export interface MapLive {
@@ -761,6 +763,24 @@ export function paintTown(d: MapData, w: number, h: number, v: TownView): HTMLCa
   c.imageSmoothingQuality = 'high';
   const [x0, y0] = px(b.minX, b.minZ);
   c.drawImage(small, x0, y0, small.width * step * v.scale, small.height * step * v.scale);
+
+  // painted ground: the zoo's pens and pools
+  for (const a of d.areas ?? []) {
+    c.beginPath();
+    a.pts.forEach(([ax, az], i) => {
+      const [x, y] = px(ax, az);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    });
+    c.closePath();
+    c.fillStyle = a.color;
+    c.fill();
+    if (a.edge) {
+      c.strokeStyle = a.edge;
+      c.lineWidth = 1 * dpr;
+      c.stroke();
+    }
+  }
 
   // buildings
   c.fillStyle = BUILDING;

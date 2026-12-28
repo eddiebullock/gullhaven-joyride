@@ -37,7 +37,17 @@ export type Sfx =
   | 'meow'
   | 'purr'
   | 'hiss'
-  | 'woof';
+  | 'woof'
+  | 'roar'
+  | 'trumpet'
+  | 'howl'
+  | 'bleat'
+  | 'squawk'
+  | 'thump'
+  | 'quack'
+  | 'cluck'
+  | 'oink'
+  | 'grunt';
 
 export interface SfxOpts {
   volume?: number;
@@ -296,6 +306,56 @@ export class AudioSystem {
         // a bigger dog than Biscuit: one deep rough woof
         this.tone(out, t, 0.17, 'sawtooth', 300 * p, 165 * p, 0.17 * v, 0.008);
         this.noiseBurst(out, t, 0.14, 'bandpass', 900 * p, 420 * p, 0.12 * v, 1.8);
+        break;
+      case 'roar':
+        // a big cat: a rough swell that rumbles away
+        this.tone(out, t, 1.3, 'sawtooth', 150 * p, 70 * p, 0.2 * v, 0.18);
+        this.tone(out, t, 1.3, 'sawtooth', 112 * p, 55 * p, 0.12 * v, 0.2);
+        this.noiseBurst(out, t, 1.2, 'lowpass', 700 * p, 180 * p, 0.25 * v, 1.2);
+        break;
+      case 'trumpet':
+        // an elephant: a brassy blare that climbs and cracks
+        this.tone(out, t, 0.9, 'sawtooth', 420 * p, 760 * p, 0.14 * v, 0.06);
+        this.tone(out, t, 0.9, 'square', 630 * p, 1120 * p, 0.05 * v, 0.08);
+        this.noiseBurst(out, t + 0.05, 0.8, 'bandpass', 1500 * p, 2600 * p, 0.1 * v, 2);
+        break;
+      case 'howl':
+        // a wolf: a long rise, a hold, a fall
+        this.tone(out, t, 0.7, 'sine', 380 * p, 620 * p, 0.12 * v, 0.25);
+        this.tone(out, t + 0.65, 1.3, 'sine', 620 * p, 420 * p, 0.12 * v, 0.02);
+        this.tone(out, t, 2, 'triangle', 760 * p, 840 * p, 0.015 * v, 0.4);
+        break;
+      case 'bleat':
+        // a goat or a sheep: a wavering baa
+        for (let i = 0; i < 5; i++) this.tone(out, t + i * 0.07, 0.08, 'sawtooth', 420 * p * (i % 2 ? 0.94 : 1.04), 380 * p, 0.07 * v, 0.01);
+        this.noiseBurst(out, t, 0.36, 'bandpass', 1200 * p, 900 * p, 0.05 * v, 2);
+        break;
+      case 'squawk':
+        // a parrot: a harsh screech
+        this.tone(out, t, 0.22, 'sawtooth', 1400 * p, 900 * p, 0.07 * v, 0.01);
+        this.noiseBurst(out, t, 0.2, 'bandpass', 2600 * p, 1800 * p, 0.12 * v, 3);
+        break;
+      case 'thump':
+        // a gorilla drumming on its chest
+        for (let i = 0; i < 6; i++) this.tone(out, t + i * 0.09, 0.08, 'sine', 120 * p, 70 * p, 0.35 * v, 0.004);
+        break;
+      case 'quack':
+        for (let i = 0; i < 2; i++) {
+          this.tone(out, t + i * 0.2, 0.12, 'sawtooth', 600 * p, 420 * p, 0.06 * v, 0.01);
+          this.noiseBurst(out, t + i * 0.2, 0.1, 'bandpass', 1100 * p, 800 * p, 0.08 * v, 3);
+        }
+        break;
+      case 'cluck':
+        for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.12, 0.05, 'triangle', 900 * p, 600 * p, 0.07 * v, 0.004);
+        break;
+      case 'oink':
+        this.tone(out, t, 0.18, 'sawtooth', 260 * p, 200 * p, 0.09 * v, 0.01);
+        this.noiseBurst(out, t, 0.16, 'bandpass', 700 * p, 500 * p, 0.12 * v, 2.5);
+        break;
+      case 'grunt':
+        // a hippo or a rhino: a deep blowing honk
+        this.tone(out, t, 0.6, 'sawtooth', 90 * p, 60 * p, 0.2 * v, 0.05);
+        this.noiseBurst(out, t, 0.5, 'lowpass', 400 * p, 150 * p, 0.25 * v, 1);
         break;
       case 'gull':
         for (let i = 0; i < 3; i++) this.tone(out, t + i * 0.16, 0.14, 'sine', 1900 * p, 1100 * p, 0.06 * v, 0.02);
