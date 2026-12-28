@@ -650,10 +650,18 @@ export class Landmarks {
 
   /** Bunting along the promenade: strings of little flags sagging between tall poles. */
   private bunting(): void {
-    const z = 204.6;
+    // the poles stand in the promenade's railing, each on one of its posts
+    // (every 2.5 m from x -128, with every sixteenth left out as a way down
+    // to the sand), so they are in nobody's way
+    const z = 205.5;
     const cols = [PALETTE.postbox, PALETTE.marmalade, 0xf4d68a, PALETTE.seaGlass, 0x5b8fd8, 0xffffff];
     const poles: number[] = [];
-    for (let x = -126; x <= 158; x += 18) if (!(x > 22 && x < 58) && this.ground(x, z) > 1.5) poles.push(x);
+    for (let x = -126; x <= 158; x += 18) {
+      let n = Math.round((x + 128) / 2.5);
+      if (n % 16 === 15) n++;
+      const px = -128 + n * 2.5;
+      if (!(px > 22 && px < 58) && px <= 160 && this.ground(px, z) > 1.5) poles.push(px);
+    }
     let flag = 0;
     for (const x of poles) {
       const y = this.ground(x, z);
@@ -663,7 +671,7 @@ export class Landmarks {
     for (let i = 1; i < poles.length; i++) {
       const x0 = poles[i - 1]!;
       const x1 = poles[i]!;
-      if (x1 - x0 > 20) continue;
+      if (x1 - x0 > 21) continue;
       const y0 = this.ground(x0, z) + 4.7;
       const y1 = this.ground(x1, z) + 4.7;
       const g = this.g.at((x0 + x1) / 2, z);
